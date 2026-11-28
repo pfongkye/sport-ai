@@ -13,7 +13,8 @@ export const config = {
      * - _next/image (image optimization)
      * - favicon.ico, sitemap.xml, robots.txt
      * - public folder files
+     * - api/integrations/strava/webhook (called by Strava, no user session)
      */
-    '/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mjs)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|api/integrations/strava/webhook|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mjs)$).*)',
   ],
 }
