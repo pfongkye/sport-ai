@@ -27,13 +27,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ### 75. Strava webhook: store first, process inside the request (no work after the response), migration 020 (apply MANUALLY)
 Route `api/integrations/strava/webhook` (excluded from the auth proxy matcher in `proxy.ts`), logic in `lib/integrations/strava/webhook.ts`.
 GET = subscription handshake (`hub.mode=subscribe` and `hub.verify_token` == `STRAVA_WEBHOOK_VERIFY_TOKEN`, else 403; unset env = 403). POST = event; 400 when malformed,
-403 when `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set and differs. Strava events are UNSIGNED, so set the subscription id in production: without it anyone can POST a fake
-event (a fake "deauthorize" would delete a connection).
+403 when `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set and differs; 413 over 16 KB. Strava events are UNSIGNED and the subscription id is only a filter (small integer, and it cannot be
+mandatory: it is unknown until the subscription exists, which needs the GET handshake first). Safeguards: events for athletes with no stored connection are not stored; a
+deauthorization only deletes the connection after Strava confirms the token is revoked (401 on `/athlete` or refused refresh), otherwise it is ignored (transient errors retry).
 Why not "respond 200, then process": Cloud Run only gives CPU while a request is served, so background work after the response can freeze mid-import. Instead the event is
 saved in `strava_webhook_events` (unique key owner_id+object_type+object_id+aspect_type+event_time, so Strava retries are no-ops), processed in the request with a ~1.5 s
-race (Strava wants a 200 within 2 s), and whatever is unfinished stays `processed_at IS NULL` and is drained at the start of the next webhook call (max 5 attempts). There is
-no cron, so a pending event waits for the next call. Imports dedup on `external_id`, so a timed-out attempt that finishes late plus a retry is harmless.
-Activity create and update both call `importStravaActivities` (an update to an already imported activity is skipped, NOT refreshed); delete events and other object types are
+race (Strava wants a 200 within 2 s), and whatever is unfinished stays `processed_at IS NULL` and is drained at the start of the next webhook call. Rows are claimed
+atomically (`claim_until`, 30 s) so concurrent calls do not double-process; a budget cut-off does NOT use an attempt, only real errors do (max 5, then logged and abandoned).
+Processed rows older than 7 days are purged on webhook calls. There is no cron, so a pending event waits for the next call. Imports dedup on `external_id`.
+Activity create and update both call `importStravaActivities` (known limitation: an update to an already imported activity is skipped, NOT refreshed; no AbortSignal on cut-off imports); delete events and other object types are
 ignored. Athlete lookup uses `strava_connections.athlete_id` (nullable, gotcha: connections saved without it never match). Deauthorization (`object_type=athlete`,
 `updates.authorized="false"`) calls `deleteConnection`, same as the disconnect route. Subscription: `node app/scripts/strava-webhook.mjs create|view|delete` (see README).
 Deploy: `STRAVA_WEBHOOK_VERIFY_TOKEN` via `--set-secrets` (secret must exist), `STRAVA_WEBHOOK_SUBSCRIPTION_ID` as plain env. Not verified against live Strava.

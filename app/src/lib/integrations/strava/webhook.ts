@@ -17,7 +17,8 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { importStravaActivities } from './sync'
-import { deleteConnection } from './tokens'
+import { deleteConnection, getValidAccessToken } from './tokens'
+import { getAuthenticatedAthlete, STRAVA_UNAUTHORIZED } from './client'
 import { STRAVA_NOT_CONNECTED } from './errors'
 
 /** Whole request budget for processing; Strava needs a 200 within 2 s. */
@@ -26,6 +27,10 @@ export const PROCESS_BUDGET_MS = 1500
 export const MAX_ATTEMPTS = 5
 /** How many older pending events one call tries to drain. */
 const DRAIN_LIMIT = 10
+/** A row being processed is claimed for this long; other calls skip it meanwhile. */
+export const CLAIM_MS = 30_000
+/** Processed rows older than this are purged (opportunistically, on webhook calls). */
+export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface StravaWebhookEvent {
   object_type: string
@@ -86,6 +91,52 @@ type AnyClient = SupabaseClient<any>
 const events = (admin: SupabaseClient<Database>) =>
   (admin as unknown as AnyClient).from('strava_webhook_events')
 
+/** Is there a stored connection for this Strava athlete id? Used to avoid storing noise. */
+export async function isKnownAthlete(
+  admin: SupabaseClient<Database>,
+  ownerId: number
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from('strava_connections')
+    .select('user_id')
+    .eq('athlete_id', String(ownerId))
+    .maybeSingle()
+  if (error) throw new Error(`Failed to look up Strava athlete: ${error.message}`)
+  return !!data
+}
+
+/** Best-effort delete of processed rows older than RETENTION_MS. Never throws. */
+async function purgeOld(admin: SupabaseClient<Database>): Promise<void> {
+  try {
+    const cutoff = new Date(Date.now() - RETENTION_MS).toISOString()
+    await events(admin).delete().lt('processed_at', cutoff)
+  } catch (err) {
+    console.error('[strava-webhook] purge failed', err)
+  }
+}
+
+/**
+ * Deauthorization events are unsigned, so before deleting we ask Strava whether the
+ * stored token is really revoked: a 401 on /athlete, or a refused refresh, means yes.
+ * Any other outcome (token still works, 5xx, network) means "do not delete": a
+ * transient error is thrown so the event is retried.
+ */
+async function isRevokedAtStrava(
+  admin: SupabaseClient<Database>,
+  userId: string
+): Promise<boolean> {
+  try {
+    const token = await getValidAccessToken(admin, userId)
+    await getAuthenticatedAthlete(token)
+    return false
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : ''
+    if (msg === STRAVA_UNAUTHORIZED || /token refresh failed \((400|401)\)/.test(msg)) return true
+    if (msg === STRAVA_NOT_CONNECTED) return false
+    throw err
+  }
+}
+
 /** Store the event once (retries of the same event are ignored). Returns the row. */
 export async function recordEvent(
   admin: SupabaseClient<Database>,
@@ -142,7 +193,9 @@ async function handleEvent(admin: SupabaseClient<Database>, row: EventRow): Prom
   if (isAthlete) {
     if (String(row.updates?.authorized) === 'false') {
       // Same removal as POST /api/integrations/strava/disconnect. Activities stay.
-      await deleteConnection(admin, userId)
+      // Only when Strava confirms the token is revoked (the event itself is forgeable).
+      if (await isRevokedAtStrava(admin, userId)) await deleteConnection(admin, userId)
+      else console.error('[strava-webhook] deauthorization ignored: token still valid', row.id)
     }
     return
   }
@@ -164,10 +217,25 @@ async function handleEvent(admin: SupabaseClient<Database>, row: EventRow): Prom
   }
 }
 
-async function processRow(admin: SupabaseClient<Database>, row: EventRow): Promise<boolean> {
-  await events(admin)
-    .update({ attempts: row.attempts + 1 })
+/** Atomically claim a pending row so two calls do not process it at once. */
+async function claimRow(admin: SupabaseClient<Database>, row: EventRow): Promise<boolean> {
+  const now = Date.now()
+  const { data } = await events(admin)
+    .update({ claim_until: now + CLAIM_MS })
     .eq('id', row.id)
+    .is('processed_at', null)
+    .lt('claim_until', now)
+    .select('id')
+  return Array.isArray(data) && data.length > 0
+}
+
+/**
+ * Attempts count real failures only. A run cut off by the time budget keeps its claim
+ * (so the next call does not duplicate it) and is retried after CLAIM_MS without
+ * using up an attempt.
+ */
+async function processRow(admin: SupabaseClient<Database>, row: EventRow): Promise<boolean> {
+  if (!(await claimRow(admin, row))) return false
   try {
     await handleEvent(admin, row)
     await events(admin)
@@ -175,9 +243,17 @@ async function processRow(admin: SupabaseClient<Database>, row: EventRow): Promi
       .eq('id', row.id)
     return true
   } catch (err) {
+    const attempts = row.attempts + 1
     console.error('[strava-webhook] processing failed', row.id, err)
+    if (attempts >= MAX_ATTEMPTS) {
+      console.error('[strava-webhook] giving up on event after max attempts', row.id)
+    }
     await events(admin)
-      .update({ last_error: err instanceof Error ? err.message : String(err) })
+      .update({
+        attempts,
+        claim_until: 0,
+        last_error: err instanceof Error ? err.message : String(err),
+      })
       .eq('id', row.id)
     return false
   }
@@ -194,12 +270,14 @@ export async function processPending(
 ): Promise<void> {
   const deadline = Date.now() + budgetMs
   const work = async () => {
+    await purgeOld(admin)
     const queue: EventRow[] = []
     if (current && !current.processed_at && current.attempts < MAX_ATTEMPTS) queue.push(current)
     const { data } = await events(admin)
       .select('id, owner_id, object_type, object_id, aspect_type, attempts, updates')
       .is('processed_at', null)
       .lt('attempts', MAX_ATTEMPTS)
+      .lt('claim_until', Date.now())
       .order('received_at', { ascending: true })
       .limit(DRAIN_LIMIT)
     for (const r of (data as EventRow[] | null) ?? []) {
@@ -217,7 +295,10 @@ export async function processPending(
   })
   try {
     // Errors are recorded per row; a rejected `work` must not fail the 200 response.
-    await Promise.race([work().catch((e) => console.error('[strava-webhook] drain failed', e)), timeout])
+    await Promise.race([
+      work().catch((e) => console.error('[strava-webhook] drain failed', e)),
+      timeout,
+    ])
   } finally {
     clearTimeout(timer)
   }

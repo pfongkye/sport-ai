@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import {
+  isKnownAthlete,
   parseWebhookEvent,
   processPending,
   recordEvent,
@@ -43,6 +44,10 @@ export async function GET(request: Request) {
  * after the response); anything unfinished is drained on the next call.
  */
 export async function POST(request: Request) {
+  const declared = Number(request.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
+  }
   let raw: string
   try {
     raw = await request.text()
@@ -63,7 +68,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid event payload' }, { status: 400 })
   }
 
-  // Strava events are unsigned, so the subscription id is the only check we have.
+  // Strava events are unsigned. The subscription id is a filter, not authentication
+  // (a small guessable integer). It cannot be required: it is only known after the
+  // subscription exists, and creating it needs the GET handshake first. The dangerous
+  // event (deauthorization) is therefore verified against Strava before it deletes.
   const expectedSub = process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID
   if (expectedSub && String(event.subscription_id) !== expectedSub.trim()) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -71,6 +79,10 @@ export async function POST(request: Request) {
 
   try {
     const admin = await createAdminClient()
+    // Unknown athletes are ignored anyway: do not store them (bounds forged-event noise).
+    if (!(await isKnownAthlete(admin, event.owner_id))) {
+      return NextResponse.json({ received: true })
+    }
     const row = await recordEvent(admin, event)
     await processPending(admin, row)
   } catch (err) {

@@ -512,9 +512,11 @@ per-day Sync are unchanged.
 
    ```bash
    STRAVA_WEBHOOK_VERIFY_TOKEN=any-long-random-string   # secret, mounted from Secret Manager on Cloud Run
-   STRAVA_WEBHOOK_SUBSCRIPTION_ID=                       # fill in after step 3; rejects events from other subscriptions
+   STRAVA_WEBHOOK_SUBSCRIPTION_ID=                       # fill in after step 3; rejects events from other subscriptions (a filter, not authentication)
    ```
 
+   The subscription id is only known after step 3, so POST events are accepted until you set it;
+   that is why a deauthorization is always checked against Strava before a connection is deleted.
    Deploy the app first: Strava calls it during creation, and without the token it answers 403.
    For CI deploys set the GitHub variable `STRAVA_WEBHOOK_ENABLED=true` (the
    `STRAVA_WEBHOOK_VERIFY_TOKEN` secret must exist in Secret Manager) and later
@@ -546,9 +548,12 @@ per-day Sync are unchanged.
 How it behaves: each event is stored first, then imported inside the request (about 1.5 s
 budget, Strava needs a 200 within 2 s). Cloud Run gives no CPU after the response, so work
 is not deferred; an event that does not finish stays pending and is retried on the next
-webhook call (up to 5 attempts). Events for athletes without a connection (or a connection
-saved without `athlete_id`) are ignored. When an athlete revokes the app on Strava, the
-connection is removed like Settings > Disconnect (imported activities stay). Not
+webhook call (up to 5 failed attempts; a time-budget cut-off does not count). Events for
+athletes without a connection (or a connection saved without `athlete_id`) are ignored and
+not stored; processed events are purged after 7 days. When an athlete revokes the app on
+Strava, the connection is removed like Settings > Disconnect, but only after Strava confirms
+the token is revoked (imported activities stay). Limitation: an edit of an already imported
+activity is not applied (the import skips existing activities). Not
 verified against live Strava.
 
 ### Letting more than one athlete connect

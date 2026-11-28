@@ -9,6 +9,8 @@
 -- The unique key makes Strava's retries (it re-sends when it does not get a 200
 -- in 2 s) idempotent: the same event is stored once.
 --
+-- Processed rows older than 7 days are purged by the webhook route itself.
+--
 -- Service role only: RLS is enabled with NO policies, so anon/authenticated
 -- users cannot read or write. The service role bypasses RLS.
 --
@@ -28,9 +30,14 @@ CREATE TABLE IF NOT EXISTS public.strava_webhook_events (
   processed_at    timestamptz,            -- NULL = still pending
   attempts        integer     NOT NULL DEFAULT 0,
   last_error      text,
+  claim_until     bigint      NOT NULL DEFAULT 0,  -- epoch ms; row is being processed until then
   CONSTRAINT strava_webhook_events_dedupe
     UNIQUE (owner_id, object_type, object_id, aspect_type, event_time)
 );
+
+-- For databases that ran an earlier draft of this migration.
+ALTER TABLE public.strava_webhook_events
+  ADD COLUMN IF NOT EXISTS claim_until bigint NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS strava_webhook_events_pending_idx
   ON public.strava_webhook_events (received_at)
