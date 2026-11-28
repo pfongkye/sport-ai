@@ -515,6 +515,28 @@ per-day Sync are unchanged.
    STRAVA_WEBHOOK_SUBSCRIPTION_ID=                       # fill in after step 3; rejects events from other subscriptions (a filter, not authentication)
    ```
 
+   The verify token is a random string you choose; Strava does not issue it. Generate one with
+   `openssl rand -hex 32` and do not commit it. Use the same value in `app/.env.local`, in the
+   secret, and as `STRAVA_WEBHOOK_VERIFY_TOKEN` when you run `create` in step 3.
+
+   On Cloud Run the token lives in Secret Manager. Running `deploy/gcp/04_deploy_app_cloudrun.sh`
+   with `STRAVA_WEBHOOK_VERIFY_TOKEN` exported (and Strava enabled) creates the secret, adds
+   the value as a new version and grants the Cloud Run service account
+   `roles/secretmanager.secretAccessor` on it. To do it by hand instead:
+
+   ```bash
+   printf '%s' "<token>" | gcloud secrets create STRAVA_WEBHOOK_VERIFY_TOKEN --data-file=- --replication-policy=automatic
+   # secret already exists:
+   printf '%s' "<token>" | gcloud secrets versions add STRAVA_WEBHOOK_VERIFY_TOKEN --data-file=-
+   gcloud secrets add-iam-policy-binding STRAVA_WEBHOOK_VERIFY_TOKEN \
+     --member="serviceAccount:<PROJECT_NUMBER>-compute@developer.gserviceaccount.com" \
+     --role="roles/secretmanager.secretAccessor"
+   ```
+
+   Use `printf '%s'`, not `echo`: a trailing newline in the secret would make the token
+   comparison fail. To rotate, add a new secret version, redeploy, then delete and recreate
+   the subscription with the new token.
+
    The subscription id is only known after step 3, so POST events are accepted until you set it;
    that is why a deauthorization is always checked against Strava before a connection is deleted.
    Deploy the app first: Strava calls it during creation, and without the token it answers 403.
