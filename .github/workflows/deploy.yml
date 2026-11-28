@@ -69,6 +69,11 @@ jobs:
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       ALLOWED_EMAILS: ${{ vars.ALLOWED_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
+      # Strava webhook (optional). ENABLED=true mounts the STRAVA_WEBHOOK_VERIFY_TOKEN
+      # secret (must exist in Secret Manager). SUBSCRIPTION_ID is the id Strava returns
+      # when the subscription is created; once set, events from other ids are rejected.
+      STRAVA_WEBHOOK_ENABLED: ${{ vars.STRAVA_WEBHOOK_ENABLED }}
+      STRAVA_WEBHOOK_SUBSCRIPTION_ID: ${{ vars.STRAVA_WEBHOOK_SUBSCRIPTION_ID }}
       # ── GitHub SECRETS (Settings → Secrets and variables → Actions → Secrets)
       GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
       GCP_DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
@@ -162,6 +167,13 @@ jobs:
             ENV_VARS="${ENV_VARS}|STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID}"
             RUN_SECRETS="${RUN_SECRETS},STRAVA_CLIENT_SECRET=STRAVA_CLIENT_SECRET:latest"
             echo "Strava import ENABLED"
+            if [ "$STRAVA_WEBHOOK_ENABLED" = "true" ]; then
+              RUN_SECRETS="${RUN_SECRETS},STRAVA_WEBHOOK_VERIFY_TOKEN=STRAVA_WEBHOOK_VERIFY_TOKEN:latest"
+              if [ -n "$STRAVA_WEBHOOK_SUBSCRIPTION_ID" ]; then
+                ENV_VARS="${ENV_VARS}|STRAVA_WEBHOOK_SUBSCRIPTION_ID=${STRAVA_WEBHOOK_SUBSCRIPTION_ID}"
+              fi
+              echo "Strava webhook ENABLED"
+            fi
           fi
 
           gcloud run deploy "$APP_SERVICE" \

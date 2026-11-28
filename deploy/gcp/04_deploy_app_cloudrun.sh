@@ -82,6 +82,21 @@ elif [[ -n "${STRAVA_CLIENT_ID:-}" || -n "${STRAVA_CLIENT_SECRET:-}" ]]; then
   echo "   WARNING: only one of STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET set — Strava stays DISABLED (need both)."
 fi
 
+# Strava webhook is optional and needs Strava enabled. Export
+# STRAVA_WEBHOOK_VERIFY_TOKEN (stored in Secret Manager, mounted like
+# STRAVA_CLIENT_SECRET) to enable it; STRAVA_WEBHOOK_SUBSCRIPTION_ID (plain env)
+# is the id returned when the subscription is created (see README) and makes the
+# app reject events from any other subscription.
+STRAVA_WEBHOOK_ENABLED=0
+if [[ "$STRAVA_ENABLED" == "1" && -n "${STRAVA_WEBHOOK_VERIFY_TOKEN:-}" ]]; then
+  STRAVA_WEBHOOK_ENABLED=1
+  ensure_secret STRAVA_WEBHOOK_VERIFY_TOKEN
+  printf '%s' "$STRAVA_WEBHOOK_VERIFY_TOKEN" | gcloud secrets versions add STRAVA_WEBHOOK_VERIFY_TOKEN --data-file=- >/dev/null
+  echo "   Strava webhook ENABLED (VERIFY_TOKEN in Secret Manager)"
+elif [[ -n "${STRAVA_WEBHOOK_VERIFY_TOKEN:-}" ]]; then
+  echo "   WARNING: STRAVA_WEBHOOK_VERIFY_TOKEN set but Strava is not enabled, so webhook stays DISABLED."
+fi
+
 echo "[04] Building + pushing image via Cloud Build (amd64/linux for Cloud Run)…"
 # Build on Cloud Build so the image is amd64/linux regardless of your laptop's
 # architecture (Apple Silicon builds arm64 locally, which Cloud Run rejects).
@@ -133,12 +148,18 @@ fi
 if [[ "$STRAVA_ENABLED" == "1" ]]; then
   ENV_VARS="${ENV_VARS}|STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID}"
 fi
+if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" && -n "${STRAVA_WEBHOOK_SUBSCRIPTION_ID:-}" ]]; then
+  ENV_VARS="${ENV_VARS}|STRAVA_WEBHOOK_SUBSCRIPTION_ID=${STRAVA_WEBHOOK_SUBSCRIPTION_ID}"
+fi
 
 # Secrets mounted into the service. The Strava client secret is appended only
 # when Strava is enabled.
 RUN_SECRETS="OPENAI_API_KEY=OPENAI_API_KEY:latest,SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,ORS_API_KEY=ORS_API_KEY:latest"
 if [[ "$STRAVA_ENABLED" == "1" ]]; then
   RUN_SECRETS="${RUN_SECRETS},STRAVA_CLIENT_SECRET=STRAVA_CLIENT_SECRET:latest"
+fi
+if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" ]]; then
+  RUN_SECRETS="${RUN_SECRETS},STRAVA_WEBHOOK_VERIFY_TOKEN=STRAVA_WEBHOOK_VERIFY_TOKEN:latest"
 fi
 
 gcloud run deploy "$APP_SERVICE" \
@@ -167,4 +188,8 @@ if [[ "$STRAVA_ENABLED" == "1" ]]; then
   echo "[04] Strava: set the API app's 'Authorization Callback Domain' to the Cloud Run host"
   echo "     (domain only, no scheme/path): ${RUN_URL#https://}"
   echo "     (the callback route is ${RUN_URL}/api/integrations/strava/callback)"
+  if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" ]]; then
+    echo "     Webhook callback URL: ${RUN_URL}/api/integrations/strava/webhook"
+    echo "     Create the subscription with: node app/scripts/strava-webhook.mjs create (see README)"
+  fi
 fi

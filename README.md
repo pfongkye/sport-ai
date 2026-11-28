@@ -25,7 +25,7 @@ sportai/
 │       ├── db/           # Postgres init scripts (roles, jwt, _supabase, ...)
 │       └── pooler/       # Supavisor pooler config
 ├── supabase/
-│   └── migrations/       # Ordered SQL migration files (001–008)
+│   └── migrations/       # Ordered SQL migration files (001–020)
 ├── AGENTS.md             # Notes for AI agents working in this repo
 └── .kiro/specs/          # Feature specs (requirements, design, tasks)
 ```
@@ -494,6 +494,62 @@ Tokens are stored **encrypted** (same pgcrypto key as AI API keys — so the one
     on your confirmation, imports.
 - **Disconnect**: Settings → "Disconnect" removes the stored tokens. Already-imported
   activities are kept.
+
+### Strava webhook (automatic import of new activities)
+
+Optional. Strava pushes an event when an athlete creates or updates an activity or
+revokes access, and the app imports the activity without anyone pressing a button. It
+reuses the manual import (duplicates skipped via `external_id`); the manual import and the
+per-day Sync are unchanged.
+
+1. **Apply the migration** (adds the `strava_webhook_events` inbox table, service role only):
+
+   ```bash
+   docker exec -i sportai-db psql -U postgres -d postgres < supabase/migrations/020_strava_webhook_events.sql
+   ```
+
+2. **Set the env vars** (`app/.env.local`; on Cloud Run see `deploy/gcp/.deploy.env.example`):
+
+   ```bash
+   STRAVA_WEBHOOK_VERIFY_TOKEN=any-long-random-string   # secret, mounted from Secret Manager on Cloud Run
+   STRAVA_WEBHOOK_SUBSCRIPTION_ID=                       # fill in after step 3; rejects events from other subscriptions
+   ```
+
+   Deploy the app first: Strava calls it during creation, and without the token it answers 403.
+   For CI deploys set the GitHub variable `STRAVA_WEBHOOK_ENABLED=true` (the
+   `STRAVA_WEBHOOK_VERIFY_TOKEN` secret must exist in Secret Manager) and later
+   `STRAVA_WEBHOOK_SUBSCRIPTION_ID`.
+
+3. **Create the subscription.** The callback must be a public HTTPS URL (Cloud Run, or an
+   ngrok URL locally). One subscription exists per Strava API app.
+
+   ```bash
+   cd app
+   node scripts/strava-webhook.mjs create https://YOUR-HOST/api/integrations/strava/webhook
+   node scripts/strava-webhook.mjs view
+   node scripts/strava-webhook.mjs delete <subscription_id>
+   ```
+
+   The same calls with curl:
+
+   ```bash
+   curl -X POST https://www.strava.com/api/v3/push_subscriptions \
+     -F client_id=$STRAVA_CLIENT_ID -F client_secret=$STRAVA_CLIENT_SECRET \
+     -F callback_url=https://YOUR-HOST/api/integrations/strava/webhook \
+     -F verify_token=$STRAVA_WEBHOOK_VERIFY_TOKEN
+   curl "https://www.strava.com/api/v3/push_subscriptions?client_id=$STRAVA_CLIENT_ID&client_secret=$STRAVA_CLIENT_SECRET"
+   curl -X DELETE "https://www.strava.com/api/v3/push_subscriptions/<id>?client_id=$STRAVA_CLIENT_ID&client_secret=$STRAVA_CLIENT_SECRET"
+   ```
+
+   `create` returns `{"id": 12345}`; put it in `STRAVA_WEBHOOK_SUBSCRIPTION_ID` and redeploy.
+
+How it behaves: each event is stored first, then imported inside the request (about 1.5 s
+budget, Strava needs a 200 within 2 s). Cloud Run gives no CPU after the response, so work
+is not deferred; an event that does not finish stays pending and is retried on the next
+webhook call (up to 5 attempts). Events for athletes without a connection (or a connection
+saved without `athlete_id`) are ignored. When an athlete revokes the app on Strava, the
+connection is removed like Settings > Disconnect (imported activities stay). Not
+verified against live Strava.
 
 ### Letting more than one athlete connect
 
