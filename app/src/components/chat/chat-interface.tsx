@@ -329,7 +329,7 @@ export function ChatInterface() {
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let acc = ''
-      for (;;) {
+      for (; ;) {
         const { done, value } = await reader.read()
         if (done) break
         acc += decoder.decode(value, { stream: true })
@@ -380,15 +380,13 @@ export function ChatInterface() {
           <div className="max-w-2xl mx-auto space-y-5">
             <section aria-label={t('coach.chats')} className="space-y-2">
               <h2 className="text-sm font-semibold text-[var(--foreground)]">{t('coach.chats')}</h2>
-            {sessionId && (
-              <RecallToggle
-                checked={sessions.find((x) => x.id === sessionId)?.recall_other_chats ?? false}
-                disabled={streaming}
-                onChange={(v) => void setRecall(v)}
-              />
-            )}
-            <section aria-label="Chats" className="space-y-2">
-              <h2 className="text-sm font-semibold text-[var(--foreground)]">Chats</h2>
+              {sessionId && (
+                <RecallToggle
+                  checked={sessions.find((x) => x.id === sessionId)?.recall_other_chats ?? false}
+                  disabled={streaming}
+                  onChange={(v) => void setRecall(v)}
+                />
+              )}
               <SessionList
                 sessions={sessions}
                 activeId={sessionId}
