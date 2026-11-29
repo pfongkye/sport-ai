@@ -128,3 +128,28 @@ test('onboarding (French browser): form and title are translated', async ({ brow
   await page.screenshot({ path: `${dir}/i18n-fr-onboarding-2.png`, style, fullPage: true })
   await ctx.close()
 })
+
+// A raw API error (English, technical) must never reach a French user. The UI maps the HTTP status
+// to a plain French message instead.
+const FAILURES = [
+  { status: 401, raw: 'Unauthorized', friendly: 'Votre session a expiré. Veuillez vous reconnecter.' },
+  { status: 500, raw: 'Internal server error: db timeout', friendly: 'Un problème est survenu de notre côté. Réessayez dans un instant.' },
+  { status: 429, raw: 'Rate limit exceeded', friendly: 'Trop de demandes. Patientez un instant puis réessayez.' },
+] as const
+
+for (const f of FAILURES) {
+  test(`French: ${f.status} from the route suggester shows a friendly message`, async ({ page }) => {
+    await setFrench(page)
+    await page.route('**/api/routes/suggest', (r) =>
+      r.fulfill({ status: f.status, json: { error: f.raw } })
+    )
+    await page.goto('/routes')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('radio', { name: 'Un lieu' }).click()
+    await page.getByPlaceholder('ex. : Jardin du Luxembourg, Paris').fill('Bordeaux')
+    await page.getByRole('button', { name: 'Proposer un parcours' }).click()
+    await expect(page.getByText(f.friendly)).toBeVisible()
+    await expect(page.getByText(f.raw)).toHaveCount(0)
+    await expect(page.getByText(/HTTP|Error \d+/)).toHaveCount(0)
+  })
+}
