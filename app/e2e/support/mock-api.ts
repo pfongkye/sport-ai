@@ -7,6 +7,24 @@ const PNG = Buffer.from(
   'base64'
 )
 
+const SUGGESTED_ROUTE_RESULT = {
+  routeId: SUGGESTED_ROUTE.id,
+  requestedDistanceM: 10000,
+  distanceM: SUGGESTED_ROUTE.distanceM,
+  ascentM: SUGGESTED_ROUTE.ascentM,
+  descentM: SUGGESTED_ROUTE.descentM,
+  terrain: 'flat',
+  bbox: [-0.5792, 44.83, -0.565, 44.84],
+  geometry: SUGGESTED_ROUTE.geometry,
+  elevationProfile: [
+    { distM: 0, eleM: 10 },
+    { distM: 5000, eleM: 30 },
+    { distM: 10120, eleM: 12 },
+  ],
+  start: { lng: -0.5792, lat: 44.8378, label: 'Bordeaux' },
+  distanceWithinTolerance: true,
+}
+
 /** Browser-side mocks: our own /api/* routes (AI, ORS, Strava) and external tiles. */
 export async function mockBrowserApis(page: Page) {
   await page.route(/tile\.openstreetmap\.org/, (r) =>
@@ -39,6 +57,6 @@ export async function mockBrowserApis(page: Page) {
     })
   )
   await page.route('**/api/ai/chat', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'Mocked reply' }))
-  await page.route('**/api/routes/suggest', (r) => r.fulfill({ json: { routes: [SUGGESTED_ROUTE] } }))
+  await page.route('**/api/routes/suggest', (r) => r.fulfill({ json: { route: SUGGESTED_ROUTE_RESULT } }))
   await page.route('**/api/integrations/strava/**', (r) => r.fulfill({ json: { activities: [] } }))
 }
