@@ -264,6 +264,8 @@ export const en = {
   'plan.viewActivity': 'View activity',
   'plan.status.pending': 'Planned',
   'plan.status.completed': 'Done',
+  'plan.completionAria': '{percent}% of planned session completed',
+  'plan.status.completedPercent': '{percent}% done',
   'plan.status.skipped': 'Skipped',
   'plan.status.modified': 'Moved/adjusted',
   'plan.sessionAria': '{type}, {day}, {status}',

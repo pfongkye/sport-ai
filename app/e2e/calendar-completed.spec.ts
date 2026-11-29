@@ -43,6 +43,8 @@ test('completed activities render before the planned session and link to the act
   // The activity linked to the completed session is not duplicated as a card.
   const linkedId = '00000000-0000-4000-8000-000000000101'
   await expect(page.locator(`[data-testid="activity-card"] a[href="/activities/${linkedId}"]`)).toHaveCount(0)
+  // Session 1 (8 km planned, 9.3 km done) shows a ring (116%); only the session with nothing to compare keeps the Done badge.
+  await expect(page.getByRole('article', { name: /116% done/ })).toHaveCount(1)
   await expect(page.getByRole('article', { name: /Done/ })).toHaveCount(1)
 
   await day.scrollIntoViewIfNeeded()

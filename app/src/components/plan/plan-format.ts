@@ -52,3 +52,26 @@ export function weekdayName(index: number, locale: Locale = 'en', style: 'long' 
     weekday: style,
   })
 }
+
+/**
+ * Completion of a planned session as a whole percent (70 = 70% of the target; may exceed 100).
+ * Uses distance when both the target and the actual distance are known, else duration; null when neither is computable.
+ */
+export function completionPercent(s: {
+  target_distance_m: number | null
+  target_duration_s: number | null
+  completed_distance_m?: number | null
+  completed_duration_s?: number | null
+}): number | null {
+  const ratio = (actual: number | null | undefined, target: number | null) =>
+    target && target > 0 && actual && actual > 0 ? Math.round((actual / target) * 100) : null
+  return ratio(s.completed_distance_m, s.target_distance_m) ?? ratio(s.completed_duration_s, s.target_duration_s)
+}
+
+/** Ring colour for a completion percentage: amber under 50, blue 50-89, green 90-110, purple above 110. */
+export function completionColor(percent: number): string {
+  if (percent < 50) return '#f59e0b'
+  if (percent < 90) return '#3b82f6'
+  if (percent <= 110) return '#22c55e'
+  return '#a855f7'
+}

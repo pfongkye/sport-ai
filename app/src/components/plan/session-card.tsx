@@ -13,7 +13,8 @@ import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import { sessionTypeLabel, sportLabel } from '@/lib/i18n/labels'
-import { dayLabel, targetSummary } from './plan-format'
+import { completionPercent, dayLabel, targetSummary } from './plan-format'
+import { CompletionRing } from './completion-ring'
 
 const STATUS_KEY: Record<PlanSessionRow['status'], DictKey> = {
   pending: 'plan.status.pending',
@@ -63,7 +64,11 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deleteErrId = useId()
-  const badge = { label: t(STATUS_KEY[session.status]), variant: STATUS_VARIANT[session.status] }
+  const percent = session.status === 'completed' ? completionPercent(session) : null
+  const badge = {
+    label: percent === null ? t(STATUS_KEY[session.status]) : t('plan.status.completedPercent', { percent }),
+    variant: STATUS_VARIANT[session.status],
+  }
   const typeLabel = session.session_type
     ? sessionTypeLabel(t, session.session_type)
     : sportLabel(t, session.sport_type)
@@ -124,9 +129,13 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
           <span aria-hidden>{SPORT_EMOJI[session.sport_type]} </span>
           {typeLabel}
         </h4>
-        <Badge variant={badge.variant} className="shrink-0">
-          {badge.label}
-        </Badge>
+        {percent === null ? (
+          <Badge variant={badge.variant} className="shrink-0">
+            {badge.label}
+          </Badge>
+        ) : (
+          <CompletionRing percent={percent} className="shrink-0" />
+        )}
       </div>
       {targets && <p className="text-sm text-[var(--foreground)]">{targets}</p>}
       {session.description && (
