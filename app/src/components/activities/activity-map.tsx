@@ -1,42 +1,88 @@
 'use client'
 
-import { MapContainer, TileLayer, Polyline, CircleMarker } from 'react-leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useEffect, useMemo } from 'react'
+import type * as maplibregl from 'maplibre-gl'
+import { useT } from '@/lib/i18n/client'
+import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
+import { lineBounds, toLngLatLine } from '../map/activity-geo'
+import { SvgTrackFallback } from '../map/svg-track-fallback'
+import { setTrackSource } from '../map/track-layers'
 
 interface ActivityMapProps {
-  /** Array of [lat, lng] points */
+  /** Array of [lat, lng] points (activity stream order). Converted to lng-first once, here. */
   path: [number, number][]
 }
 
+const SOURCE_ID = 'activity'
+const ENDPOINTS_ID = 'activity-endpoints'
+/** Activity line color: orange, distinct from the red planned-route styling. */
+export const ACTIVITY_COLOR = '#f97316'
+const START_COLOR = '#22c55e'
+const END_COLOR = '#ef4444'
+
+/**
+ * Activity track on the shared MapLibre base, or the shared SVG fallback when
+ * WebGL2 is unavailable. Loaded via `next/dynamic` with `ssr: false`.
+ */
 export default function ActivityMap({ path }: ActivityMapProps) {
-  if (!path.length) return null
+  const t = useT()
+  const line = useMemo(() => toLngLatLine(path), [path])
+  const { containerRef, map, unavailable } = useBaseMap()
 
-  // Compute bounds center
-  const lats = path.map((p) => p[0])
-  const lngs = path.map((p) => p[1])
-  const center: [number, number] = [
-    (Math.min(...lats) + Math.max(...lats)) / 2,
-    (Math.min(...lngs) + Math.max(...lngs)) / 2,
-  ]
+  useEffect(() => {
+    if (!map || !line.length) return
+    const bounds = lineBounds(line)!
+    const apply = () => {
+      if (line.length > 1) {
+        setTrackSource(
+          map,
+          SOURCE_ID,
+          { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } },
+          { color: ACTIVITY_COLOR }
+        )
+      }
+      const endpoints: GeoJSON.FeatureCollection<GeoJSON.Point> = {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { color: START_COLOR }, geometry: { type: 'Point', coordinates: line[0] } },
+          ...(line.length > 1
+            ? [{ type: 'Feature' as const, properties: { color: END_COLOR }, geometry: { type: 'Point' as const, coordinates: line[line.length - 1] } }]
+            : []),
+        ],
+      }
+      const src = map.getSource(ENDPOINTS_ID) as maplibregl.GeoJSONSource | undefined
+      if (src) {
+        src.setData(endpoints)
+      } else {
+        map.addSource(ENDPOINTS_ID, { type: 'geojson', data: endpoints })
+        map.addLayer({
+          id: ENDPOINTS_ID,
+          type: 'circle',
+          source: ENDPOINTS_ID,
+          paint: {
+            'circle-radius': 6,
+            'circle-color': ['get', 'color'],
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 2,
+          },
+        })
+      }
+      fitMapToBounds(map, bounds)
+    }
+    return whenMapReady(map, apply)
+  }, [map, line])
 
-  const start = path[0]
-  const end = path[path.length - 1]
-
+  if (!line.length) return null
+  const ariaLabel = t('map.activityAria')
+  if (unavailable) {
+    return <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel} />
+  }
   return (
-    <MapContainer
-      center={center}
-      zoom={14}
-      scrollWheelZoom={false}
-      style={{ height: '320px', width: '100%', borderRadius: '0.5rem' }}
-      bounds={path.length > 1 ? (path as [number, number][]) : undefined}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <Polyline positions={path} pathOptions={{ color: '#f97316', weight: 4 }} />
-      <CircleMarker center={start} radius={6} pathOptions={{ color: '#22c55e', fillColor: '#22c55e', fillOpacity: 1 }} />
-      <CircleMarker center={end} radius={6} pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 1 }} />
-    </MapContainer>
+    <div
+      ref={containerRef}
+      className="h-[320px] w-full rounded-lg overflow-hidden"
+      role="img"
+      aria-label={ariaLabel}
+    />
   )
 }

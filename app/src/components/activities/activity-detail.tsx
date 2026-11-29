@@ -20,7 +20,7 @@ import {
 } from '@/lib/utils'
 import type { Activity } from '@/types/database'
 
-// Leaflet touches window — load client-only, no SSR.
+// MapLibre touches window / WebGL — load client-only, no SSR.
 const ActivityMap = dynamic(() => import('./activity-map'), {
   ssr: false,
   loading: () => (

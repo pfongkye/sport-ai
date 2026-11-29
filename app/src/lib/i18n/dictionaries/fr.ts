@@ -489,6 +489,8 @@ export const fr: Dictionary = {
   'routes.closeFullscreen': 'Fermer la carte plein écran',
   'routes.fit': 'Ajuster le parcours à l’écran',
   'routes.mapAria': 'Carte du parcours de course proposé',
+  'map.basemapUnavailable': 'Fond de carte indisponible',
+  'map.activityAria': "Carte du tracé de l'activité",
   'routes.title': 'Parcours',
   'routes.subtitle': 'Obtenez un parcours de course en boucle pour la distance et le terrain souhaités, au départ de votre position, de votre domicile ou de n’importe quel lieu.',
   'home.locDenied': 'Autorisation de localisation refusée. Vous pouvez quand même saisir un nom de lieu et enregistrer.',
