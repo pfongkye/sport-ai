@@ -988,6 +988,10 @@ These are rules of thumb pending coach review. Tune them in `DISTANCE_PROFILES` 
 
 Activities you logged that are not linked to a planned session show on their day as a green "Completed" card with distance, time and a link to the activity, above that day's planned sessions. Each day up to today has a Sync button that imports that day's Strava activities (when Strava is connected). The cards are read-only; no database change is involved.
 
+## Activities list: Load more
+
+The Activities page shows the 20 most recent activities and a **Load more** button that fetches the next 20 (`GET /api/activities?cursor=...&limit=20`). The sport filter is applied by the server, so a filtered list also pages through all matching activities. When there is nothing left the page says "No more activities"; a failed load shows a message and a **Try again** button. The cursor is opaque (`started_at` + `id` of the last row), so activities that share a start time are never skipped or repeated. No database change is involved.
+
 ## End-to-end / screenshot tests (Playwright)
 
 Purpose: catch layout bugs (horizontal overflow, displaced bottom nav) that otherwise only show on a real phone.

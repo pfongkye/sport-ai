@@ -10,6 +10,7 @@
 //   PATCH /rest/v1/user_settings {language} -> remembered per access token (GET returns it back)
 //   PATCH /rest/v1/profiles {primary_goal} -> remembered per access token (GET returns it back; null clears it)
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
+//   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
 //   other /rest/v1 writes  -> 201 with an empty body
 //
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
@@ -17,7 +18,7 @@
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
-import { USER, TABLES, planFixtures, planActivities } from './fixtures.mjs'
+import { USER, TABLES, planFixtures, planActivities, manyActivities } from './fixtures.mjs'
 
 const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 
@@ -25,6 +26,7 @@ const PLAN_TOKEN_PREFIX = 'e2e-plan-'
 /** token -> { deleted: Set<sessionId> } */
 const planState = new Map()
 const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+const MANY_TOKEN_PREFIX = 'e2e-many-'
 const isPlanToken = (t) => t.startsWith(PLAN_TOKEN_PREFIX)
 
 function applyFilters(rows, params) {
@@ -38,6 +40,19 @@ function applyFilters(rows, params) {
     }
     return true
   })
+}
+
+// `e2e-many-` tokens: activities honour eq filters, `or=(started_at.lt.X,and(started_at.eq.X,id.lt.Y))`,
+// `order=started_at.desc,id.desc` and `limit`, like PostgREST (keyset pagination).
+function manyActivitiesPage(params) {
+  let rows = applyFilters(manyActivities(), params)
+  const or = params.get('or')
+  if (or) {
+    const m = /^\(?started_at\.lt\.([^,]+)(?:,and\(started_at\.eq\.[^,]+,id\.lt\.([^)]+)\))?\)?$/.exec(or)
+    if (m) rows = rows.filter((r) => r.started_at < m[1] || (m[2] && r.started_at === m[1] && r.id < m[2]))
+  }
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+  return rows.sort((a, b) => cmp(b.started_at, a.started_at) || cmp(b.id, a.id))
 }
 
 const send = (res, status, body, headers = {}) => {
@@ -120,6 +135,7 @@ http
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)
+      if (token.startsWith(MANY_TOKEN_PREFIX) && table === 'activities') rows = manyActivitiesPage(url.searchParams)
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)
       const limit = Number(url.searchParams.get('limit'))
       if (limit > 0) rows = rows.slice(0, limit)

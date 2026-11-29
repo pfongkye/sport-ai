@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getT } from '@/lib/i18n/server'
+import { ACTIVITIES_PAGE_SIZE, paginateRows } from '@/lib/activities/cursor'
 import { ActivitiesView } from '@/components/activities/activities-view'
 import type { Metadata } from 'next'
 
@@ -21,7 +22,10 @@ export default async function ActivitiesPage() {
     )
     .eq('user_id', user!.id)
     .order('started_at', { ascending: false })
-    .limit(20)
+    .order('id', { ascending: false })
+    .limit(ACTIVITIES_PAGE_SIZE + 1) // one extra row tells whether another page exists
 
-  return <ActivitiesView initialActivities={activities ?? []} />
+  const { rows, nextCursor } = paginateRows(activities ?? [], ACTIVITIES_PAGE_SIZE)
+
+  return <ActivitiesView initialActivities={rows} initialNextCursor={nextCursor} />
 }
