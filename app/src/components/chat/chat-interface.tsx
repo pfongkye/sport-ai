@@ -315,11 +315,11 @@ export function ChatInterface() {
       })
 
       if (!res.ok || !res.body) {
-        const err = await res.json().catch(() => ({ error: t('coach.requestFailed') }))
+        const err = await res.json().catch(() => ({ error: t('coach.requestFailed', { status: res.status }) }))
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: `⚠️ ${err.error ?? t('coach.requestFailed')}` }
+              ? { ...m, content: `⚠️ ${err.error ?? t('coach.requestFailed', { status: res.status })}` }
               : m
           )
         )

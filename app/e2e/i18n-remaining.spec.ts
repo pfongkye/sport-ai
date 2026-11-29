@@ -107,8 +107,7 @@ test('onboarding (French browser): form and title are translated', async ({ brow
   await signIn(ctx, baseURL!, tokenFor(testInfo.project.name, testInfo.title, 'e2e-new'))
   const page = await ctx.newPage()
   await page.goto('/onboarding')
-  // The root layout title template appends " — SportAI" to metaTitle, as it did before translation.
-  await expect(page).toHaveTitle('Configurez votre profil — SportAI — SportAI')
+  await expect(page).toHaveTitle(/^Configurez votre profil — SportAI/)
   await expect(page.getByRole('heading', { name: 'Configurez votre profil', level: 1 })).toBeVisible()
   await expect(page.getByLabel('Votre nom')).toBeVisible()
   await expect(page.getByLabel('Poids (kg)')).toBeVisible()

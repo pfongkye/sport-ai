@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { apiError, apiT } from '@/lib/i18n/api-error'
+import { apiError, apiLocale } from '@/lib/i18n/api-error'
+import { makeT } from '@/lib/i18n/translate'
 import { createClient } from '@/lib/supabase/server'
 import { parseActivityFile, isSupportedFormat } from '@/lib/importers'
 import { insertNormalizedActivity } from '@/lib/activities/insert-normalized'
@@ -58,18 +59,21 @@ async function handleUpload(request: Request) {
     message?: string
   }> = []
 
+  // Resolve the locale once: it costs an auth + settings lookup.
+  const t = makeT(await apiLocale())
+
   for (const file of files) {
     try {
       if (!isSupportedFormat(file.name)) {
         results.push({
           filename: file.name,
           status: 'error',
-          message: await apiT('api.unsupportedFormat'),
+          message: t('api.unsupportedFormat'),
         })
         continue
       }
       if (file.size > MAX_FILE_SIZE_BYTES) {
-        results.push({ filename: file.name, status: 'error', message: await apiT('api.fileTooLarge') })
+        results.push({ filename: file.name, status: 'error', message: t('api.fileTooLarge') })
         continue
       }
 
