@@ -33,12 +33,19 @@ home-location editor), nutrition, onboarding (page and form), coach "use other c
 onboarding/login (`generateMetadata` + `getT()`), root `description`. Distances use `formatDistance(m, 'metric', locale)` (decimal comma in fr).
 API errors: `lib/i18n/api-error.ts` has `apiError(key, status, extra?)` (JSON `{ error: <translated>, ...extra }`) and `apiT(key)`; both read the request locale via `getLocale()` and
 fall back to `en` outside a request (unit tests). Keys are `api.*` in both dictionaries. Status codes, codes (`possible_duplicate`, plan `code`) and response shapes are unchanged;
-clients still display `json.error` as is. Converted: activities parse/POST/upload (including per-file messages), plan generate fallback, routes suggest validation, home-location
+clients no longer display `json.error` as is (see Friendly errors below). Converted: activities parse/POST/upload (including per-file messages), plan generate fallback, routes suggest validation, home-location
 validation. e2e: `e2e/i18n-remaining.spec.ts`; the stub treats tokens starting with `e2e-new-` as a user with no profile row (so `/onboarding` renders); `mock-api.ts` now returns
 the real `{ route }` shape for `/api/routes/suggest`. Vitest: `lib/i18n/api-error.test.ts`.
-STILL English (known gaps, add keys to BOTH dictionaries when doing them): `/terms` and `/privacy` (login links to them but the pages do not exist yet); API errors not
-listed above (`Unauthorized`, `Invalid JSON body`, notes/chat/memory/session routes, Strava webhook, `error.message` from Supabase) and plan `PlanGenerationError` messages; zod
-messages in the `Invalid activity` `message` field; the Strava webhook and AI prompts/logs; `public/manifest.json` (static, one language); `onboarding.metaTitle`/`login.metaTitle`
+Friendly errors (client): server error text that is not an `api.*` message (`Unauthorized`, `Invalid JSON body`, `AI is not configured`, `Chat not found.`, Strava routes, `PlanGenerationError`,
+Supabase `error.message`, zod text in the `Invalid activity` `message`) is NEVER shown. `lib/i18n/friendly-error.ts` (pure, tested in `friendly-error.test.ts`): `friendlyApiError(locale, status, serverError?, fallbackKey?)`
+keeps the server text only when it equals an `api.*` message of the active language, otherwise maps the HTTP status to `error.*` keys: 401/403 session expired, 404 not found, 429 too many requests,
+5xx "something went wrong on our side", 400/422 "check what you entered", other statuses use the feature's own fallback key (else `error.generic`). `friendlyNetworkError(locale)` replaces every caught
+exception message (fetch failures, JSON crashes) with `error.network`. Used by: activity insight, uploader (top-level and per-file; a raw importer message becomes `act.upload.fileError`),
+add-by-voice, coach chat (stream and delete), kept notes, plan generate form, plan view sync, session card move/delete, home-location editor, route suggester, Strava import panel. New code that shows an
+API failure must go through these helpers, never `json.error`/`err.message`. Silent spots left as is: session notes save/delete, voice transcribe (console only), Strava disconnect, timezone sync (no text shown).
+e2e: `i18n-remaining.spec.ts` mocks 401/500/429 on `/api/routes/suggest` and checks the French message and the absence of the raw text.
+STILL English (known gaps, add keys to BOTH dictionaries when doing them): `/terms` and `/privacy` (login links to them but the pages do not exist yet); the server's own error text for routes
+not converted to `apiError` (users no longer see it, only the status based message; the JSON is still English for API clients); the Strava webhook and AI prompts/logs; `public/manifest.json` (static, one language); `onboarding.metaTitle`/`login.metaTitle`
 already end with the brand suffix and the root title template adds it again (pre-existing, same in en); AI-written data, stored enums/values and brand names (SportAI, Strava).
 
 ### 75. Strava webhook: store first, process inside the request (no work after the response), migration 020 (apply MANUALLY)
