@@ -216,6 +216,9 @@ Open [http://localhost:3000](http://localhost:3000).
 You'll be redirected to `/login`. On first login you'll be sent through `/onboarding` to
 set your profile and goal, then land on `/dashboard`.
 
+The dashboard shows your goal. Use the pencil button to edit it (clear it to remove it). Whenever the
+coach or the Plan page saves a new training plan, that plan's goal becomes your current goal.
+
 ---
 
 ## 6. Mobile Testing with Ngrok
@@ -1001,6 +1004,7 @@ Screenshots land in `app/e2e-screenshots/<project>/<page>.png` (viewport) and `<
 `mobile-360x800`, `mobile-390x844`, `desktop-1280x800`. Each page spec also asserts no horizontal overflow
 (`scrollWidth <= viewport width`) and that the mobile bottom nav is visible and pinned (hidden on desktop).
 Set `PW_CHROMIUM_PATH=/path/to/chromium` to use an existing browser instead of the downloaded one.
+PRs with UI changes include committed viewport screenshots under `docs/pr-screenshots/<feature>/` (not the gitignored `app/e2e-screenshots`), embedded in the PR body.
 
 How the backend is mocked:
 - Server-side Supabase calls (proxy.ts, server components) cannot be intercepted by `page.route`, so `e2e/support/stub-supabase.mjs`

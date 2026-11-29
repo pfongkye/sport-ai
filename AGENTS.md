@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 77. Dashboard goal: `profiles.primary_goal` is the single source of truth, editable inline
+Behaviour: the dashboard shows `profiles.primary_goal` with an Edit button (`components/dashboard/goal-editor.tsx`, `PATCH /api/profile/goal`, `lib/profile/goal.ts`; empty input clears it, max 300 chars like `generate-plan.ts`). No goal shows "No goal set" and a "Set a goal" button.
+Rules: `persistPlan` (the only plan save path, used by `POST /api/plan/generate` and the coach tool) sets `primary_goal` to the saved plan's goal as its LAST step, after the sessions insert, so a failed generation (model, guardrails, persist) never changes it. A failed goal update is only logged (`update profile goal`), the plan is still returned. The new plan's goal wins over a manual edit. Archiving or deleting plans never touches the goal. No migration (column exists since 002). The goal text is user or AI data and is not translated.
+e2e: the stub remembers `profiles.primary_goal` per access token (PATCH); use a unique token per test (`e2e/dashboard-goal.spec.ts`).
+
 ### 76. i18n: remaining screens translated; user-visible API errors use `apiError()`
 Symptom: after #72 the add-by-voice panel, Strava, routes, nutrition, onboarding and several page titles were still English for French users, and upload/parse/route errors
 showed English text from the server.
@@ -94,7 +99,7 @@ session/activity cards, generate form, recap), activities (list, detail, stat la
 dashboard/plan/activities/routes/nutrition/settings/coach/onboarding/login, add-by-voice panel, Strava settings and import panel, routes, nutrition, onboarding, home-location editor (see #76). Numbers and dates: `formatDistance(m, 'metric', locale)`, `formatNumber`, `timeAgo(date, tz, locale)`, `dayLabel/weekLabel(..., locale)`,
 `targetSummary(s, locale)`, `buildRecapView(recap, locale)`; sport and session type names via `sportLabel/sessionTypeLabel(t, value)` (`lib/i18n/labels.ts`; unknown
 free-text values are shown as stored). Stored recap reasons/notes are English strings; known ones are translated by pattern in `recap-format.ts`.
-NOT translated (still English): Terms/Privacy (pages do not exist), API error strings not converted to `apiError()` (see #76), plan session `description`/`ai_notes` and plan title/goal (AI-written data, they keep
+NOT translated (still English): Terms/Privacy (pages do not exist), API error strings not converted to `apiError()` (see #76), plan session `description`/`ai_notes` and plan title/goal and the dashboard goal (user or AI-written data, see #77, they keep
 the language they were generated in). Plan weekday names in the AI prompt context stay English (they are data for the model). Add keys to BOTH dictionaries when translating more.
 e2e: the stub remembers `user_settings.language` per access token (PATCH); use a unique token per test (`e2e/i18n.spec.ts`).
 
@@ -261,6 +266,7 @@ auth cookie in `auth.ts`), and `expectNoHorizontalOverflow` compares `scrollWidt
 screenshots paint the fixed nav mid-image (use the viewport shot for nav). Hide the Next dev badge with
 `style: 'nextjs-portal{display:none}'`. If browser download is blocked, set `PW_CHROMIUM_PATH` (a headless-shell binary
 works; a symlinked full chrome crashed in crashpad). See README "End-to-end / screenshot tests".
+PRs with UI changes include committed screenshots under `docs/pr-screenshots/<feature>/` (viewport shots, small PNGs, embedded in the PR body).
 
 ### 43. Island/ferry runaway loops (15 km request → 202 km "loop" to Batam) — avoid_features + wide correction + hard band
 Symptom: 'Sentosa, Singapore' flat 15 km returned 'Closest loop found: 202.09 km' crossing the sea.
