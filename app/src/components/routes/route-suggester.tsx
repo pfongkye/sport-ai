@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { http } from '@/lib/http'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 import { fromGeolocation } from '@/lib/integrations/ors/geo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -40,6 +41,7 @@ interface SuggestBody {
 
 export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
   const t = useT()
+  const locale = useLocale()
   const [distanceKm, setDistanceKm] = useState(8)
   const [terrain, setTerrain] = useState<Terrain>('flat')
   const [source, setSource] = useState<LocationSource>(hasHome ? 'home' : 'current')
@@ -94,12 +96,12 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data?.error ?? t('routes.suggestFailed'))
+        setError(friendlyApiError(locale, res.status, data?.error, 'routes.suggestFailed'))
         return
       }
       setRoute(data.route as RouteResult)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.somethingWrong'))
+    } catch {
+      setError(friendlyNetworkError(locale))
     } finally {
       setLoading(false)
     }

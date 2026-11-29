@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { http } from '@/lib/http'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import { fromGeolocation } from '@/lib/integrations/ors/geo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,6 +25,7 @@ interface HomeLocation {
  */
 export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
   const t = useT()
+  const locale = useLocale()
   const [lat, setLat] = useState<number | null>(initial.home_lat)
   const [lng, setLng] = useState<number | null>(initial.home_lng)
   const [label, setLabel] = useState(initial.home_label ?? '')
@@ -72,7 +74,7 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data?.error ?? t('home.saveFailed'))
+        setError(friendlyApiError(locale, res.status, data?.error, 'home.saveFailed'))
         return
       }
       setLat(data.home_lat ?? null)

@@ -15,6 +15,7 @@ import { PlanRecap } from './plan-recap'
 import { ActivityCard } from './activity-card'
 import { SessionCard } from './session-card'
 import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import type { TFunction } from '@/lib/i18n/translate'
 import type { Locale } from '@/lib/i18n/locales'
 import { dayLabel, prefillGoalDate, weekLabel } from './plan-format'
@@ -116,7 +117,7 @@ export function PlanView({ active, defaultGoal }: Props) {
         imported?: number
       }
       if (!res.ok) {
-        setAnnounce(json.error ?? t('plan.syncFailed'))
+        setAnnounce(friendlyApiError(locale, res.status, json.error, 'plan.syncFailed'))
         return
       }
       setAnnounce(syncMessage(date, json.strava ?? 'error', json.imported ?? 0, t, locale))

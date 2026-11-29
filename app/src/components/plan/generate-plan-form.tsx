@@ -6,6 +6,7 @@ import { http } from '@/lib/http'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import { weekdayName } from './plan-format'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import { WEEKDAY_NAMES } from '@/lib/plan/dates'
@@ -164,7 +165,7 @@ export function GeneratePlanForm({ defaultGoal, replacing, defaultConstraints = 
         adjustments?: string[]
       }
       if (!res.ok) {
-        setError(json.error ?? t('plan.form.failed'))
+        setError(friendlyApiError(locale, res.status, json.error, 'plan.form.failed'))
         return
       }
       const n = json.adjustments?.length ?? 0

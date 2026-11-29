@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { SPORT_EMOJI } from '@/lib/utils'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import { sessionTypeLabel, sportLabel } from '@/lib/i18n/labels'
 import { dayLabel, targetSummary } from './plan-format'
 
@@ -83,7 +84,7 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
       })
       const json = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        setError(json.error ?? t('plan.moveFailed'))
+        setError(friendlyApiError(locale, res.status, json.error, 'plan.moveFailed'))
         return
       }
       setMoving(false)
@@ -102,7 +103,7 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
       const res = await http(`/api/plan/sessions/${session.id}`, { method: 'DELETE' })
       const json = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        setDeleteError(json.error ?? t('plan.deleteFailed'))
+        setDeleteError(friendlyApiError(locale, res.status, json.error, 'plan.deleteFailed'))
         return
       }
       onDeleted(t('plan.deleted', { type: typeLabel, day: dayLabel(session.scheduled_date, locale) }))

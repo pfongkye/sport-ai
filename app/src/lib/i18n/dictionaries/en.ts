@@ -80,8 +80,6 @@ export const en = {
   'coach.loadFailed': 'Could not load your chats. Reload the page to try again.',
   'coach.newChatReload': 'Could not start a new chat. Reload the page to try again.',
   'coach.noResponse': '⚠️ No response. Try again.',
-  'coach.requestFailed': 'Error {status}',
-  'coach.networkError': 'Network error',
   'coach.deleteChatAria': 'Delete chat {title}',
   'coach.confirmDeleteAria': 'Confirm deleting chat {title}',
   'coach.deleteExplain':
@@ -366,9 +364,6 @@ export const en = {
   'addAct.example1': "My last run was 10km at 5'14/km with hr 139",
   'addAct.example2': 'Gym session with 2x8 squat and 3x5 deadlift 80kg',
   'addAct.example3': 'Football yesterday, 90 minutes, felt like an RPE 7',
-  'addAct.parseFailed': 'Parse failed (HTTP {status})',
-  'addAct.saveFailed': 'Save failed (HTTP {status})',
-  'common.networkErrorShort': 'Network error',
   'addAct.required': 'Sport and date/time are required.',
   'addAct.describe': 'Describe your activity',
   'addAct.placeholder': 'e.g. 10k run this morning at 5:14/km, hr 139',
@@ -432,7 +427,6 @@ export const en = {
   'strava.import': 'Import selected',
 
   // Routes
-  'common.somethingWrong': 'Something went wrong.',
   'common.saving': 'Saving…',
   'routes.locUnavailable': 'Location is not available on this device.',
   'routes.locDenied': 'Location permission denied. Pick home or type a place instead.',
@@ -547,6 +541,16 @@ export const en = {
   'api.homeLngRange': 'Longitude must be between -180 and 180',
   'api.homePair': 'Latitude and longitude must be set or cleared together',
   'api.homeLabelInvalid': 'Home label must be text or empty',
+
+  // Friendly errors for untranslated or technical API failures
+  'error.session': 'Your session expired. Please sign in again.',
+  'error.notFound': 'We could not find what you were looking for.',
+  'error.tooMany': 'Too many requests. Please wait a moment and try again.',
+  'error.server': 'Something went wrong on our side. Try again in a moment.',
+  'error.network': 'We could not reach the server. Check your connection and try again.',
+  'error.invalid': 'Please check what you entered and try again.',
+  'error.generic': 'Something went wrong. Please try again.',
+  'act.upload.fileError': 'This file could not be imported. Check that it is a valid .fit, .gpx or .tcx file.',
 } as const
 
 export type DictKey = keyof typeof en

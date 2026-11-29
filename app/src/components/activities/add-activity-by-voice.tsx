@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VoiceRecorder } from '@/components/chat/voice-recorder'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 import { sportLabel } from '@/lib/i18n/labels'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { ActivityDraft, StrengthBlock } from '@/types/activity'
@@ -35,6 +36,7 @@ const EXAMPLE_KEYS: DictKey[] = ['addAct.example1', 'addAct.example2', 'addAct.e
 export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
   const router = useRouter()
   const t = useT()
+  const locale = useLocale()
   const [phase, setPhase] = useState<Phase>('input')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -63,7 +65,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(json.error ?? t('addAct.parseFailed', { status: res.status }))
+        setError(friendlyApiError(locale, res.status, json.error))
         return
       }
       const draft = json.draft as ActivityDraft
@@ -73,8 +75,8 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
       setTranscript(draft.transcript ?? value)
       setDuplicate(null)
       setPhase('draft')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.networkErrorShort'))
+    } catch {
+      setError(friendlyNetworkError(locale))
     } finally {
       setBusy(false)
     }
@@ -102,14 +104,14 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
         return
       }
       if (!res.ok) {
-        setError(json.message ?? json.error ?? t('addAct.saveFailed', { status: res.status }))
+        setError(friendlyApiError(locale, res.status, json.error))
         return
       }
       router.refresh()
       onDone?.()
       if (json.id) router.push(`/activities/${json.id}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.networkErrorShort'))
+    } catch {
+      setError(friendlyNetworkError(locale))
     } finally {
       setBusy(false)
     }

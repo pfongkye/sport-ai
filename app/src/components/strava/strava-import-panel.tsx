@@ -4,7 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { http } from '@/lib/http'
 import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 import { SPORT_EMOJI, formatDistance, formatDuration } from '@/lib/utils'
+
+/** An error whose message is already user-safe and translated. Anything else is shown as a network error. */
+class ShownError extends Error {}
 
 interface StravaActivityItem {
   id: number
@@ -40,9 +44,9 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
     const res = await http('/api/integrations/strava/activities?limit=30')
     const body = await res.json().catch(() => ({}))
     if (res.status === 409) return { notConnected: true as const }
-    if (!res.ok) throw new Error(body.error ?? t('strava.loadFailed'))
+    if (!res.ok) throw new ShownError(friendlyApiError(locale, res.status, body.error, 'strava.loadFailed'))
     return { notConnected: false as const, list: (body.activities ?? []) as StravaActivityItem[] }
-  }, [t])
+  }, [locale])
 
   const applyResult = useCallback(
     (r: { notConnected: boolean; list?: StravaActivityItem[] }) => {
@@ -69,11 +73,11 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
     try {
       applyResult(await fetchActivities())
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('strava.loadFailed'))
+      setError(e instanceof ShownError ? e.message : friendlyNetworkError(locale))
     } finally {
       setLoading(false)
     }
-  }, [fetchActivities, applyResult, t])
+  }, [fetchActivities, applyResult, locale])
 
   // Initial load — fetch first, then apply state in the async continuation so no
   // setState runs synchronously in the effect body.
@@ -84,12 +88,12 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
         if (active) applyResult(r)
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : t('strava.loadFailed'))
+        if (active) setError(e instanceof ShownError ? e.message : friendlyNetworkError(locale))
       })
     return () => {
       active = false
     }
-  }, [fetchActivities, applyResult, t])
+  }, [fetchActivities, applyResult, locale])
 
   function toggle(id: number) {
     setSelected((prev) => {
@@ -112,8 +116,8 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ activityIds: ids }),
       })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error ?? t('strava.importFailed'))
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new ShownError(friendlyApiError(locale, res.status, body.error, 'strava.importFailed'))
       setResult(
         t('strava.importResult', { imported: body.imported, skipped: body.skipped }) +
           (body.failed ? t('strava.importFailedCount', { n: body.failed }) : '') +
@@ -122,7 +126,7 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
       onImported?.(body.imported ?? 0)
       await load() // refresh flags (imported ones now disabled)
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('strava.importFailed'))
+      setError(e instanceof ShownError ? e.message : friendlyNetworkError(locale))
     } finally {
       setImporting(false)
     }

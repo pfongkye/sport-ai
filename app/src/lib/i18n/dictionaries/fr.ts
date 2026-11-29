@@ -81,8 +81,6 @@ export const fr: Dictionary = {
   'coach.newChatReload':
     'Impossible de démarrer une nouvelle discussion. Rechargez la page pour réessayer.',
   'coach.noResponse': '⚠️ Pas de réponse. Réessayez.',
-  'coach.requestFailed': 'Erreur {status}',
-  'coach.networkError': 'Erreur réseau',
   'coach.deleteChatAria': 'Supprimer la discussion {title}',
   'coach.confirmDeleteAria': 'Confirmer la suppression de la discussion {title}',
   'coach.deleteExplain':
@@ -375,9 +373,6 @@ export const fr: Dictionary = {
   'addAct.example1': "Ma dernière sortie : 10 km à 5'14/km, FC 139",
   'addAct.example2': 'Séance de muscu avec 2x8 squats et 3x5 soulevés de terre à 80 kg',
   'addAct.example3': 'Football hier, 90 minutes, effort ressenti 7 sur 10',
-  'addAct.parseFailed': 'Échec de l’analyse (HTTP {status})',
-  'addAct.saveFailed': 'Échec de l’enregistrement (HTTP {status})',
-  'common.networkErrorShort': 'Erreur réseau',
   'addAct.required': 'Le sport, la date et l’heure sont obligatoires.',
   'addAct.describe': 'Décrivez votre activité',
   'addAct.placeholder': 'ex. : 10 km ce matin à 5:14/km, FC 139',
@@ -441,7 +436,6 @@ export const fr: Dictionary = {
   'strava.import': 'Importer la sélection',
 
   // Routes
-  'common.somethingWrong': 'Une erreur est survenue.',
   'common.saving': 'Enregistrement…',
   'routes.locUnavailable': 'La localisation n’est pas disponible sur cet appareil.',
   'routes.locDenied': 'Autorisation de localisation refusée. Choisissez votre domicile ou saisissez un lieu.',
@@ -556,4 +550,14 @@ export const fr: Dictionary = {
   'api.homeLngRange': 'La longitude doit être comprise entre -180 et 180',
   'api.homePair': 'La latitude et la longitude doivent être définies ou effacées ensemble',
   'api.homeLabelInvalid': 'Le libellé du domicile doit être un texte ou rester vide',
+
+  // Friendly errors for untranslated or technical API failures
+  'error.session': 'Votre session a expiré. Veuillez vous reconnecter.',
+  'error.notFound': 'Nous n’avons pas trouvé ce que vous cherchiez.',
+  'error.tooMany': 'Trop de demandes. Patientez un instant puis réessayez.',
+  'error.server': 'Un problème est survenu de notre côté. Réessayez dans un instant.',
+  'error.network': 'Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.',
+  'error.invalid': 'Vérifiez ce que vous avez saisi puis réessayez.',
+  'error.generic': 'Un problème est survenu. Veuillez réessayer.',
+  'act.upload.fileError': 'Ce fichier n’a pas pu être importé. Vérifiez qu’il s’agit d’un fichier .fit, .gpx ou .tcx valide.',
 }
