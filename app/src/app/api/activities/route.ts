@@ -3,13 +3,21 @@ import { apiT } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { activityDraftSchema } from '@/lib/activities/draft-schema'
 import { tzFromCookieHeader } from '@/lib/plan/timezone'
+import {
+  ACTIVITIES_MAX_PAGE_SIZE,
+  ACTIVITIES_PAGE_SIZE,
+  cursorFilter,
+  decodeActivityCursor,
+  paginateRows,
+} from '@/lib/activities/cursor'
 import { insertManualActivity, findLikelyDuplicate } from '@/lib/activities/insert-manual'
 
 export const runtime = 'nodejs'
 
 /**
  * GET /api/activities
- * Query params: limit (default 20), cursor (started_at ISO, for pagination),
+ * Query params: limit (default 20, max 100), cursor (opaque, from the previous `nextCursor`;
+ * a plain started_at ISO timestamp is still accepted),
  * sport (filter by sport_type), from/to (date range ISO).
  */
 export async function GET(request: Request) {
@@ -20,8 +28,11 @@ export async function GET(request: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
-  const limit = Math.min(Number(searchParams.get('limit') ?? 20), 100)
-  const cursor = searchParams.get('cursor')
+  const requested = Math.floor(Number(searchParams.get('limit') ?? ACTIVITIES_PAGE_SIZE))
+  const limit = Math.min(requested > 0 ? requested : ACTIVITIES_PAGE_SIZE, ACTIVITIES_MAX_PAGE_SIZE)
+  const rawCursor = searchParams.get('cursor')
+  const cursor = rawCursor ? decodeActivityCursor(rawCursor) : null
+  if (rawCursor && !cursor) return NextResponse.json({ error: 'Invalid cursor' }, { status: 400 })
   const sport = searchParams.get('sport')
   const from = searchParams.get('from')
   const to = searchParams.get('to')
@@ -33,20 +44,18 @@ export async function GET(request: Request) {
     )
     .eq('user_id', user.id)
     .order('started_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(limit + 1) // fetch one extra to detect next page
 
   if (sport) query = query.eq('sport_type', sport)
   if (from) query = query.gte('started_at', from)
   if (to) query = query.lte('started_at', to)
-  if (cursor) query = query.lt('started_at', cursor)
+  if (cursor) query = query.or(cursorFilter(cursor))
 
   const { data, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const rows = data ?? []
-  const hasMore = rows.length > limit
-  const activities = hasMore ? rows.slice(0, limit) : rows
-  const nextCursor = hasMore ? activities[activities.length - 1].started_at : null
+  const { rows: activities, nextCursor } = paginateRows(data ?? [], limit)
 
   return NextResponse.json({ activities, nextCursor })
 }

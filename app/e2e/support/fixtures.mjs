@@ -149,3 +149,19 @@ export function planActivities(now = new Date()) {
     a(12, 'run', `${today}T12:00:00Z`, { hidden: true, distance_m: 5000, duration_s: 1500 }),
   ]
 }
+
+// 45 activities for `e2e-many-` tokens (activities pagination): newest first, pairs share the same
+// started_at (keyset tie-break on id), 27 runs and 18 cycles so a sport filter also spans two pages.
+export function manyActivities() {
+  return Array.from({ length: 45 }, (_, i) => {
+    const n = i + 1
+    const day = 30 - Math.floor((n - 1) / 2) // 30 June down to 8 June, two rows per day
+    const month = day >= 1 ? '06' : '05'
+    return {
+      ...act(n % 20 || 20, n % 5 < 3 ? 'run' : 'cycle', 1),
+      id: `00000000-0000-4000-8000-0000000005${String(n).padStart(2, '0')}`,
+      started_at: `2025-${month}-${String(day).padStart(2, '0')}T06:30:00Z`,
+      notes: null,
+    }
+  })
+}
