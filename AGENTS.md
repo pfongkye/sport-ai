@@ -24,6 +24,16 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 81. Activity playback: real-time marker, throttled trail, dot-only fallback
+Symptom to avoid: a 60 fps animation that re-renders the activity page, or a trail that stutters on weak devices.
+Clock: `map/use-playback.ts` (`usePlayback`) drives time from `requestAnimationFrame`. Each frame's `dt` is capped at `MAX_FRAME_DT_MS` (250, in `map/playback-state.ts`) so a background tab or long stall does not jump the marker. Speeds are `PLAYBACK_SPEEDS` (1x, 10x, 60x). No autoplay, also under `prefers-reduced-motion`: the user must press play.
+Trail: the marker is written every frame, but the progressive trail `setData` is throttled to `TRAIL_INTERVAL_MS` (100 ms, about 10 Hz).
+Degradation: if the median interval of the last `FRAME_WINDOW` (30) frames exceeds `MAX_MEDIAN_FRAME_MS` (50 ms, below 20 fps), playback switches to dot-only (no trail updates) until Restart.
+State: playback state lives in `ActivityPlayback` (`components/activities/activity-playback.tsx`) and below, never in `ActivityDetail`, so frames do not re-render the page.
+MapLibre: a pending `setData` makes `map.isStyleLoaded()` false, so playback updates must NOT wait on it (`map/use-playback-layer.ts` writes straight to the sources). Do not reuse `whenMapReady` for per-frame updates.
+No camera follow. Downsampling is not done; if long activities need it, it plugs in inside `map/playback-geo.ts` before `cumulativeDistances`.
+e2e: `e2e/activity-playback.spec.ts`. Screenshots in `docs/pr-screenshots/activity-playback/`.
+
 ### 80. Maps: MapLibre only, one shared base, SVG track fallback without WebGL2
 Behaviour: the activity map (`components/activities/activity-map.tsx`) and the route proposal map (`components/routes/route-map.tsx`) both use the shared base in `components/map/` (`useBaseMap`, `fitMapToBounds`, `whenMapReady` in `base-map.ts`; line layers and arrow image in `track-layers.ts`). Leaflet and react-leaflet are gone. There is NO Leaflet fallback.
 WebGL requirement: `maplibre-gl@6.15` creates its context with `canvas.getContext('webgl2')` only and throws `GPUInitializationError` otherwise; there is no WebGL1 fallback. `hasWebGL()` (`map/webgl.ts`) therefore tests `webgl2` only (do not add `'webgl'`).
