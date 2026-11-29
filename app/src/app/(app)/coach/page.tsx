@@ -2,7 +2,10 @@ import type { Metadata } from 'next'
 import { ChatInterface } from '@/components/chat/chat-interface'
 import { getT } from '@/lib/i18n/server'
 
-export const metadata: Metadata = { title: 'AI Coach' }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT()
+  return { title: t('coach.title') }
+}
 
 export default async function CoachPage() {
   const { t } = await getT()

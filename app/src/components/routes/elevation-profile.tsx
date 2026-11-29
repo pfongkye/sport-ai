@@ -5,6 +5,10 @@
  * affordances (gotcha #23) — all information is visible/readable without hover.
  */
 
+'use client'
+
+import { useT } from '@/lib/i18n/client'
+
 interface ElevationPoint {
   distM: number
   eleM: number
@@ -20,6 +24,7 @@ const PAD_X = 4
 const PAD_Y = 8
 
 export function ElevationProfile({ profile }: ElevationProfileProps) {
+  const t = useT()
   if (!profile || profile.length < 2) return null
 
   const eles = profile.map((p) => p.eleM)
@@ -63,13 +68,12 @@ export function ElevationProfile({ profile }: ElevationProfileProps) {
       <div className="flex justify-between text-xs text-[var(--muted-foreground)]">
         <span>{Math.round(minEle)} m</span>
         <span>
-          {distKm} km · {gain} m range
+          {distKm} km · {t('routes.range', { n: gain })}
         </span>
         <span>{Math.round(maxEle)} m</span>
       </div>
       <figcaption className="sr-only">
-        Elevation profile over {distKm} kilometers, ranging from {Math.round(minEle)} to{' '}
-        {Math.round(maxEle)} meters ({gain} meters of variation).
+        {t('routes.elevationSr', { km: distKm, min: Math.round(minEle), max: Math.round(maxEle), gain })}
       </figcaption>
     </figure>
   )

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { isValidTimeZone, tzFromCookieHeader } from '@/lib/plan/timezone'
 import { parseConstraints } from '@/lib/plan/constraints'
@@ -68,6 +69,6 @@ export async function POST(request: Request) {
       )
     }
     console.error('[plan/generate] unexpected failure', err)
-    return NextResponse.json({ error: 'Failed to generate plan' }, { status: 500 })
+    return apiError('api.planFailed', 500)
   }
 }

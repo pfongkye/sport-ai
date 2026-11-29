@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { http } from '@/lib/http'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError } from '@/lib/i18n/friendly-error'
 
 export interface CoachMemory {
   id: string
@@ -19,6 +20,7 @@ interface KeptNotesProps {
 
 export function KeptNotes({ memories, onChange }: KeptNotesProps) {
   const t = useT()
+  const locale = useLocale()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
@@ -36,7 +38,7 @@ export function KeptNotes({ memories, onChange }: KeptNotesProps) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data.error ?? t('notes.saveFailed'))
+        setError(friendlyApiError(locale, res.status, data.error, 'notes.saveFailed'))
         return
       }
       onChange(memories.map((x) => (x.id === m.id ? { ...x, ...data.memory } : x)), t('notes.saved'))
@@ -55,7 +57,7 @@ export function KeptNotes({ memories, onChange }: KeptNotesProps) {
       const res = await http(`/api/ai/chat/memories/${m.id}`, { method: 'DELETE' })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        setError(data.error ?? t('notes.deleteFailed'))
+        setError(friendlyApiError(locale, res.status, data.error, 'notes.deleteFailed'))
         return
       }
       onChange(memories.filter((x) => x.id !== m.id), t('notes.deleted'))

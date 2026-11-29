@@ -436,6 +436,15 @@ Key points:
 
 ---
 
+## Language (English / French)
+
+The interface is available in English and French. Pick the language in **Settings → Preferences**; before you
+choose, the app follows your browser language (French if it is French, English otherwise). The setting also sets the
+language of the coach's replies and of error messages returned by the app. Content already written (chat history,
+plan descriptions, AI notes) keeps the language it was written in.
+
+---
+
 ## Connecting Strava (import activities)
 
 Strava is a **data integration**, not a login method. Each athlete connects their own Strava

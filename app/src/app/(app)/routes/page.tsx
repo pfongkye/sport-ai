@@ -1,10 +1,15 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
+import { getT } from '@/lib/i18n/server'
 import { RouteSuggester } from '@/components/routes/route-suggester'
 
-export const metadata: Metadata = { title: 'Routes' }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT()
+  return { title: t('routes.title') }
+}
 
 export default async function RoutesPage() {
+  const { t } = await getT()
   const supabase = await createClient()
   const {
     data: { user },
@@ -20,10 +25,9 @@ export default async function RoutesPage() {
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-2xl short-landscape:max-w-none">
       <div>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Routes</h1>
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('routes.title')}</h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
-          Get a round-trip running route for the distance and terrain you want, starting from
-          your location, home, or any place.
+          {t('routes.subtitle')}
         </p>
       </div>
 

@@ -2,16 +2,19 @@ import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { I18nProvider } from '@/lib/i18n/client'
-import { getLocale } from '@/lib/i18n/server'
+import { getLocale, getT } from '@/lib/i18n/server'
 
 const geistSans = Geist({ variable: '--font-sans', subsets: ['latin'] })
 const geistMono = Geist_Mono({ variable: '--font-mono', subsets: ['latin'] })
 
-export const metadata: Metadata = {
-  title: { default: 'SportAI', template: '%s — SportAI' },
-  description: 'Your AI-powered athletic coaching companion',
-  manifest: '/manifest.json',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'SportAI' },
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT()
+  return {
+    title: { default: 'SportAI', template: '%s — SportAI' },
+    description: t('app.description'),
+    manifest: '/manifest.json',
+    appleWebApp: { capable: true, statusBarStyle: 'default', title: 'SportAI' },
+  }
 }
 
 export const viewport: Viewport = {

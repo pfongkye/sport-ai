@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VoiceRecorder } from '@/components/chat/voice-recorder'
-import { SPORT_LABELS } from '@/lib/utils'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
+import { sportLabel } from '@/lib/i18n/labels'
+import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { ActivityDraft, StrengthBlock } from '@/types/activity'
 
 type Phase = 'input' | 'draft'
@@ -28,14 +31,12 @@ interface DraftForm {
   strength: StrengthBlock[]
 }
 
-const EXAMPLES = [
-  'My last run was 10km at 5\'14/km with hr 139',
-  'Gym session with 2x8 squat and 3x5 deadlift 80kg',
-  'Football yesterday, 90 minutes, felt like an RPE 7',
-]
+const EXAMPLE_KEYS: DictKey[] = ['addAct.example1', 'addAct.example2', 'addAct.example3']
 
 export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
   const router = useRouter()
+  const t = useT()
+  const locale = useLocale()
   const [phase, setPhase] = useState<Phase>('input')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,7 +65,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(json.error ?? `Parse failed (HTTP ${res.status})`)
+        setError(friendlyApiError(locale, res.status, json.error))
         return
       }
       const draft = json.draft as ActivityDraft
@@ -74,8 +75,8 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
       setTranscript(draft.transcript ?? value)
       setDuplicate(null)
       setPhase('draft')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error')
+    } catch {
+      setError(friendlyNetworkError(locale))
     } finally {
       setBusy(false)
     }
@@ -85,7 +86,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
     if (!form || busy) return
     const startedAt = combineDateTime(form.date, form.time)
     if (!form.sportType || !startedAt) {
-      setError('Sport and date/time are required.')
+      setError(t('addAct.required'))
       return
     }
     setBusy(true)
@@ -103,14 +104,14 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
         return
       }
       if (!res.ok) {
-        setError(json.message ?? json.error ?? `Save failed (HTTP ${res.status})`)
+        setError(friendlyApiError(locale, res.status, json.error))
         return
       }
       router.refresh()
       onDone?.()
       if (json.id) router.push(`/activities/${json.id}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error')
+    } catch {
+      setError(friendlyNetworkError(locale))
     } finally {
       setBusy(false)
     }
@@ -128,38 +129,38 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
   if (phase === 'input') {
     return (
       <div className="space-y-3">
-        <Label htmlFor="activity-text">Describe your activity</Label>
+        <Label htmlFor="activity-text">{t('addAct.describe')}</Label>
         <div className="flex items-start gap-2">
           <textarea
             id="activity-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
-            placeholder="e.g. 10k run this morning at 5:14/km, hr 139"
+            placeholder={t('addAct.placeholder')}
             className="flex-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           />
           <VoiceRecorder
             disabled={busy}
-            onTranscript={(t) => {
-              if (t) setText((prev) => (prev ? `${prev} ${t}` : t))
+            onTranscript={(tr) => {
+              if (tr) setText((prev) => (prev ? `${prev} ${tr}` : tr))
             }}
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {EXAMPLES.map((ex) => (
+          {EXAMPLE_KEYS.map((k) => (
             <button
-              key={ex}
+              key={k}
               type="button"
-              onClick={() => setText(ex)}
+              onClick={() => setText(t(k))}
               className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
             >
-              {ex}
+              {t(k)}
             </button>
           ))}
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <Button className="w-full" onClick={parse} disabled={busy || !text.trim()}>
-          {busy ? 'Parsing…' : 'Parse activity'}
+          {busy ? t('addAct.parsing') : t('addAct.parse')}
         </Button>
       </div>
     )
@@ -173,7 +174,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
     <div className="space-y-4">
       {assumptions.length > 0 && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-          <p className="font-medium">Please double-check:</p>
+          <p className="font-medium">{t('addAct.doubleCheck')}</p>
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             {assumptions.map((a, i) => (
               <li key={i}>{a}</li>
@@ -183,21 +184,21 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Sport">
+        <Field label={t('addAct.sport')}>
           <select
             value={form.sportType}
             onChange={(e) => setForm({ ...form, sportType: e.target.value })}
             className="flex h-10 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
-            <option value="">Select…</option>
+            <option value="">{t('addAct.select')}</option>
             {SPORTS.map((s) => (
               <option key={s} value={s}>
-                {SPORT_LABELS[s] ?? s}
+                {sportLabel(t, s)}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="RPE (1–10)">
+        <Field label={t('addAct.rpe')}>
           <Input
             type="number"
             min={1}
@@ -207,14 +208,14 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
           />
         </Field>
 
-        <Field label="Date" highlight={needsTime}>
+        <Field label={t('addAct.date')} highlight={needsTime}>
           <Input
             type="date"
             value={form.date}
             onChange={(e) => setForm({ ...form, date: e.target.value })}
           />
         </Field>
-        <Field label="Time" highlight={needsTime}>
+        <Field label={t('addAct.time')} highlight={needsTime}>
           <Input
             type="time"
             value={form.time}
@@ -222,7 +223,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
           />
         </Field>
 
-        <Field label="Duration (min)">
+        <Field label={t('addAct.durationMin')}>
           <Input
             type="number"
             min={0}
@@ -230,7 +231,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
             onChange={(e) => setForm({ ...form, durationMin: e.target.value })}
           />
         </Field>
-        <Field label="Distance (km)">
+        <Field label={t('addAct.distanceKm')}>
           <Input
             type="number"
             min={0}
@@ -240,7 +241,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
           />
         </Field>
 
-        <Field label="Avg HR (bpm)">
+        <Field label={t('addAct.avgHr')}>
           <Input
             type="number"
             min={0}
@@ -248,7 +249,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
             onChange={(e) => setForm({ ...form, avgHrBpm: e.target.value })}
           />
         </Field>
-        <Field label="Pace (mm:ss/km)">
+        <Field label={t('addAct.pace')}>
           <Input
             type="text"
             placeholder="5:14"
@@ -258,7 +259,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
         </Field>
       </div>
 
-      <Field label="Notes">
+      <Field label={t('addAct.notes')}>
         <textarea
           value={form.notes}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -269,7 +270,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
 
       {form.strength.length > 0 && (
         <div className="rounded-md border border-[var(--border)] px-3 py-2 text-xs">
-          <p className="font-medium mb-1">Strength</p>
+          <p className="font-medium mb-1">{t('addAct.strength')}</p>
           <ul className="space-y-0.5 text-[var(--muted-foreground)]">
             {form.strength.map((b, i) => (
               <li key={i}>
@@ -284,16 +285,16 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
 
       {needsTime && (
         <p className="text-xs text-amber-600 dark:text-amber-400">
-          Confirm the exact date and time before saving.
+          {t('addAct.confirmTime')}
         </p>
       )}
 
       {duplicate && (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs">
           <p className="text-amber-700 dark:text-amber-300">
-            A similar activity already exists near that time.{' '}
+            {t('addAct.duplicate')}{' '}
             <a href={`/activities/${duplicate.id}`} className="underline">
-              View it
+              {t('addAct.viewIt')}
             </a>
             .
           </p>
@@ -304,7 +305,7 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
             onClick={() => save(true)}
             disabled={busy}
           >
-            Save anyway
+            {t('addAct.saveAnyway')}
           </Button>
         </div>
       )}
@@ -313,13 +314,13 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
 
       <div className="flex gap-2">
         <Button className="flex-1" onClick={() => save(false)} disabled={saveDisabled}>
-          {busy ? 'Saving…' : 'Save activity'}
+          {busy ? t('addAct.saving') : t('addAct.save')}
         </Button>
         <Button variant="outline" onClick={() => setPhase('input')} disabled={busy}>
-          Edit text
+          {t('addAct.editText')}
         </Button>
         <Button variant="ghost" onClick={reset} disabled={busy}>
-          Discard
+          {t('addAct.discard')}
         </Button>
       </div>
     </div>

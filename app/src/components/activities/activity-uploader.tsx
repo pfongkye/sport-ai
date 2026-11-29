@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { http } from '@/lib/http'
 import { Button } from '@/components/ui/button'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError, isTranslatedApiMessage } from '@/lib/i18n/friendly-error'
 import type { TFunction } from '@/lib/i18n/translate'
 
 type FileStatus = 'pending' | 'uploading' | 'created' | 'duplicate' | 'error'
@@ -39,6 +40,7 @@ async function snapshotFile(file: File): Promise<Blob> {
 export function ActivityUploader({ onDone }: { onDone?: () => void }) {
   const router = useRouter()
   const t = useT()
+  const locale = useLocale()
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [items, setItems] = useState<FileItem[]>([])
@@ -114,26 +116,19 @@ export function ActivityUploader({ onDone }: { onDone?: () => void }) {
       try {
         json = raw ? JSON.parse(raw) : {}
       } catch {
-        // Non-JSON response — surface status + a snippet
-        const snippet = raw.slice(0, 120).replace(/\s+/g, ' ').trim()
+        // Non-JSON response (HTML error page, proxy limit, ...): never show it, map the status.
+        const message = friendlyApiError(locale, res.status, undefined)
         setItems((prev) =>
-          prev.map((i) =>
-            i.status === 'uploading'
-              ? { ...i, status: 'error', message: `HTTP ${res.status}${snippet ? `: ${snippet}` : ''}` }
-              : i
-          )
+          prev.map((i) => (i.status === 'uploading' ? { ...i, status: 'error', message } : i))
         )
         return
       }
 
       // Top-level error (401/400/etc.) with no per-file results
       if (!json.results && json.error) {
+        const message = friendlyApiError(locale, res.status, json.error)
         setItems((prev) =>
-          prev.map((i) =>
-            i.status === 'uploading'
-              ? { ...i, status: 'error', message: `${json.error} (HTTP ${res.status})` }
-              : i
-          )
+          prev.map((i) => (i.status === 'uploading' ? { ...i, status: 'error', message } : i))
         )
         return
       }
@@ -145,7 +140,13 @@ export function ActivityUploader({ onDone }: { onDone?: () => void }) {
       for (const r of json.results ?? []) {
         byName.set(r.filename, {
           status: r.status,
-          message: r.message,
+          // Only translated server messages are shown. Raw importer text is replaced.
+          message:
+            r.status === 'error'
+              ? isTranslatedApiMessage(r.message, locale)
+                ? r.message
+                : t('act.upload.fileError')
+              : undefined,
           activityId: r.activityId,
         })
       }
@@ -161,8 +162,8 @@ export function ActivityUploader({ onDone }: { onDone?: () => void }) {
         router.refresh()
         onDone?.()
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : t('common.networkError')
+    } catch {
+      const message = friendlyNetworkError(locale)
       setItems((prev) =>
         prev.map((i) =>
           i.status === 'uploading' ? { ...i, status: 'error', message: t('act.upload.failed', { message }) } : i

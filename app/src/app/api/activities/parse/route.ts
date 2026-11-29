@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { parseActivity } from '@/lib/ai/parse-activity'
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
   const text = (body.text ?? '').toString().slice(0, MAX_TEXT_CHARS).trim()
   if (!text) {
-    return NextResponse.json({ error: 'No text provided' }, { status: 400 })
+    return apiError('api.noText', 400)
   }
 
   const draft = await parseActivity(text, {

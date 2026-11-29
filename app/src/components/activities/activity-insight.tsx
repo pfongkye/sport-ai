@@ -6,13 +6,15 @@ import remarkGfm from 'remark-gfm'
 import { http } from '@/lib/http'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 
 const MD_CLASSES =
   'markdown text-sm [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:my-1.5 [&_ul]:pl-4 [&_ul]:list-disc [&_strong]:font-semibold'
 
 export function ActivityInsight({ activityId }: { activityId: string }) {
   const t = useT()
+  const locale = useLocale()
   const [insight, setInsight] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
@@ -32,8 +34,8 @@ export function ActivityInsight({ activityId }: { activityId: string }) {
     try {
       const res = await http(`/api/activities/${activityId}/insight`, { method: 'POST' })
       if (!res.ok || !res.body) {
-        const err = await res.json().catch(() => ({ error: 'Failed' }))
-        setInsight(`⚠️ ${err.error ?? t('act.insight.failed')}`)
+        const err = await res.json().catch(() => ({}))
+        setInsight(`⚠️ ${friendlyApiError(locale, res.status, err.error, 'act.insight.failed')}`)
         return
       }
       const reader = res.body.getReader()
@@ -45,8 +47,8 @@ export function ActivityInsight({ activityId }: { activityId: string }) {
         acc += decoder.decode(value, { stream: true })
         setInsight(acc)
       }
-    } catch (err) {
-      setInsight(`⚠️ ${err instanceof Error ? err.message : t('common.networkError')}`)
+    } catch {
+      setInsight(`⚠️ ${friendlyNetworkError(locale)}`)
     } finally {
       setGenerating(false)
     }

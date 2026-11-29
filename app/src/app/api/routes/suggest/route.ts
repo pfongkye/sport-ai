@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { suggestRoute, type SuggestRouteOptions, type Terrain } from '@/lib/integrations/ors/suggest'
 import { orsErrorResponse } from '@/lib/integrations/ors/errors'
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   // ─── Validate / normalise inputs ────────────────────────────────────────
   const distanceKmRaw = Number(body.distanceKm)
   if (!Number.isFinite(distanceKmRaw) || distanceKmRaw <= 0) {
-    return NextResponse.json({ error: 'distanceKm must be a positive number' }, { status: 400 })
+    return apiError('api.distanceInvalid', 400)
   }
   const distanceKm = Math.min(Math.max(distanceKmRaw, 1), 60)
 
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
       .eq('user_id', user.id)
       .maybeSingle()
     if (!session) {
-      return NextResponse.json({ error: 'Planned session not found' }, { status: 404 })
+      return apiError('api.sessionNotFound', 404)
     }
   }
 

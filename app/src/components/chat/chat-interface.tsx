@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { http } from '@/lib/http'
 import { cn } from '@/lib/utils'
 import { useLocale, useT } from '@/lib/i18n/client'
+import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 import { speechLang } from '@/lib/i18n/locales'
 import { VoiceRecorder } from './voice-recorder'
 import { SessionBar } from './session-bar'
@@ -183,10 +184,10 @@ export function ChatInterface() {
         body: JSON.stringify({ recallOtherChats: next }),
       })
       if (!r.ok) throw new Error('failed')
-      setStatus(next ? 'This chat now uses other chats as memory.' : 'This chat now starts clean.')
+      setStatus(next ? t('coach.recallEnabledStatus') : t('coach.recallDisabledStatus'))
     } catch {
       apply(!next)
-      setStatus('Could not change the memory setting. Try again.')
+      setStatus(t('coach.recallFailedStatus'))
     }
   }
 
@@ -197,7 +198,7 @@ export function ChatInterface() {
       const r = await http(`/api/ai/chat/sessions/${id}?keepHistory=${keepSummary}`, { method: 'DELETE' })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) {
-        const msg = d.error ?? t('coach.deleteFailed')
+        const msg = friendlyApiError(locale, r.status, d.error, 'coach.deleteFailed')
         setStatus(keepSummary ? t('coach.keepFailedStatus', { message: msg }) : msg)
         return keepSummary
           ? t('coach.keepFailed', { message: msg })
@@ -315,13 +316,10 @@ export function ChatInterface() {
       })
 
       if (!res.ok || !res.body) {
-        const err = await res.json().catch(() => ({ error: t('coach.requestFailed') }))
+        const err = await res.json().catch(() => ({}))
+        const failure = friendlyApiError(locale, res.status, err.error)
         setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, content: `⚠️ ${err.error ?? `Error ${res.status}`}` }
-              : m
-          )
+          prev.map((m) => (m.id === assistantId ? { ...m, content: `⚠️ ${failure}` } : m))
         )
         return
       }
@@ -346,8 +344,8 @@ export function ChatInterface() {
       } else {
         speak(acc)
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : t('coach.networkError')
+    } catch {
+      const message = friendlyNetworkError(locale)
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantId ? { ...m, content: `⚠️ ${message}` } : m))
       )

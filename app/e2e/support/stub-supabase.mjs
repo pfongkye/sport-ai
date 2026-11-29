@@ -8,6 +8,7 @@
 //                             single/maybeSingle -> first row, `limit` honoured)
 //   DELETE /rest/v1/planned_sessions -> removes the matching fixture rows (per access token)
 //   PATCH /rest/v1/user_settings {language} -> remembered per access token (GET returns it back)
+//   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   other /rest/v1 writes  -> 201 with an empty body
 //
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
@@ -96,6 +97,8 @@ http
       if (table === 'user_settings' && state.language) {
         rows = [{ user_id: USER.id, language: state.language, timezone: 'UTC' }]
       }
+      // Tokens starting with `e2e-new-` are a user who has not completed onboarding yet (no profile row).
+      if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)

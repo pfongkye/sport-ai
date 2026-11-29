@@ -1,3 +1,5 @@
+'use client'
+
 /**
  * Presentational, honest summary of a suggested route. Shows the ACTUAL route
  * distance alongside what was requested (ORS round-trips rarely hit the target
@@ -8,6 +10,7 @@
  * No hover-only affordances (gotcha #23): everything is plain, visible text.
  */
 
+import { useLocale, useT } from '@/lib/i18n/client'
 import { formatDistance } from '@/lib/utils'
 
 export interface RouteSummaryProps {
@@ -23,11 +26,6 @@ export interface RouteSummaryProps {
   distanceWithinTolerance?: boolean
 }
 
-const TERRAIN_LABEL: Record<'flat' | 'uphill', string> = {
-  flat: 'Flatter route',
-  uphill: 'Hillier route',
-}
-
 export function RouteSummary({
   requestedDistanceM,
   distanceM,
@@ -38,21 +36,24 @@ export function RouteSummary({
   note,
   distanceWithinTolerance,
 }: RouteSummaryProps) {
+  const t = useT()
+  const locale = useLocale()
+  const fd = (m: number) => formatDistance(m, 'metric', locale)
   const stats: { label: string; value: string }[] = [
-    { label: 'Distance', value: formatDistance(distanceM) },
-    { label: 'Requested', value: formatDistance(requestedDistanceM) },
-    { label: 'Ascent (est.)', value: `${Math.round(ascentM)} m` },
-    { label: 'Descent (est.)', value: `${Math.round(descentM)} m` },
+    { label: t('routes.distance'), value: fd(distanceM) },
+    { label: t('routes.requested'), value: fd(requestedDistanceM) },
+    { label: t('routes.ascent'), value: `${Math.round(ascentM)} m` },
+    { label: t('routes.descent'), value: `${Math.round(descentM)} m` },
   ]
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center rounded-full bg-[var(--muted)] px-2.5 py-1 text-xs font-medium text-[var(--foreground)]">
-          {TERRAIN_LABEL[terrain]}
+          {terrain === 'flat' ? t('routes.flatRoute') : t('routes.hillRoute')}
         </span>
         {startLabel && (
-          <span className="text-sm text-[var(--muted-foreground)]">from {startLabel}</span>
+          <span className="text-sm text-[var(--muted-foreground)]">{t('routes.from', { label: startLabel })}</span>
         )}
       </div>
 
@@ -69,8 +70,7 @@ export function RouteSummary({
 
       {distanceWithinTolerance === false && (
         <p className="text-sm font-medium text-[var(--foreground)]">
-          Closest loop found: {formatDistance(distanceM)} (requested{' '}
-          {formatDistance(requestedDistanceM)})
+          {t('routes.closest', { distance: fd(distanceM), requested: fd(requestedDistanceM) })}
         </p>
       )}
 

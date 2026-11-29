@@ -24,6 +24,30 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 76. i18n: remaining screens translated; user-visible API errors use `apiError()`
+Symptom: after #72 the add-by-voice panel, Strava, routes, nutrition, onboarding and several page titles were still English for French users, and upload/parse/route errors
+showed English text from the server.
+Cause: those screens and `NextResponse.json({ error })` strings were hardcoded.
+Fix: now translated (en/fr, same `useT()`/`getT()` pattern): add-by-voice/text panel, Strava settings and import panel, routes (suggester, summary, elevation profile, map aria,
+home-location editor), nutrition, onboarding (page and form), coach "use other chats as memory" toggle and its status messages, `<title>` of routes/nutrition/settings/coach/
+onboarding/login (`generateMetadata` + `getT()`), root `description`. Distances use `formatDistance(m, 'metric', locale)` (decimal comma in fr).
+API errors: `lib/i18n/api-error.ts` has `apiError(key, status, extra?)` (JSON `{ error: <translated>, ...extra }`) and `apiT(key)`; both read the request locale via `getLocale()` and
+fall back to `en` outside a request (unit tests). Keys are `api.*` in both dictionaries. Status codes, codes (`possible_duplicate`, plan `code`) and response shapes are unchanged;
+clients no longer display `json.error` as is (see Friendly errors below). Converted: activities parse/POST/upload (including per-file messages), plan generate fallback, routes suggest validation, home-location
+validation. e2e: `e2e/i18n-remaining.spec.ts`; the stub treats tokens starting with `e2e-new-` as a user with no profile row (so `/onboarding` renders); `mock-api.ts` now returns
+the real `{ route }` shape for `/api/routes/suggest`. Vitest: `lib/i18n/api-error.test.ts`.
+Friendly errors (client): server error text that is not an `api.*` message (`Unauthorized`, `Invalid JSON body`, `AI is not configured`, `Chat not found.`, Strava routes, `PlanGenerationError`,
+Supabase `error.message`, zod text in the `Invalid activity` `message`) is NEVER shown. `lib/i18n/friendly-error.ts` (pure, tested in `friendly-error.test.ts`): `friendlyApiError(locale, status, serverError?, fallbackKey?)`
+keeps the server text only when it equals an `api.*` message of the active language, otherwise maps the HTTP status to `error.*` keys: 401/403 session expired, 404 not found, 429 too many requests,
+5xx "something went wrong on our side", 400/422 "check what you entered", other statuses use the feature's own fallback key (else `error.generic`). `friendlyNetworkError(locale)` replaces every caught
+exception message (fetch failures, JSON crashes) with `error.network`. Used by: activity insight, uploader (top-level and per-file; a raw importer message becomes `act.upload.fileError`),
+add-by-voice, coach chat (stream and delete), kept notes, plan generate form, plan view sync, session card move/delete, home-location editor, route suggester, Strava import panel. New code that shows an
+API failure must go through these helpers, never `json.error`/`err.message`. Silent spots left as is: session notes save/delete, voice transcribe (console only), Strava disconnect, timezone sync (no text shown).
+e2e: `i18n-remaining.spec.ts` mocks 401/500/429 on `/api/routes/suggest` and checks the French message and the absence of the raw text.
+STILL English (known gaps, add keys to BOTH dictionaries when doing them): `/terms` and `/privacy` (login links to them but the pages do not exist yet); the server's own error text for routes
+not converted to `apiError` (users no longer see it, only the status based message; the JSON is still English for API clients); the Strava webhook and AI prompts/logs; `public/manifest.json` (static, one language); `onboarding.metaTitle`/`login.metaTitle`
+already end with the brand suffix and the root title template adds it again (pre-existing, same in en); AI-written data, stored enums/values and brand names (SportAI, Strava).
+
 ### 75. Strava webhook: store first, process inside the request (no work after the response), migration 020 (apply MANUALLY)
 Route `api/integrations/strava/webhook` (excluded from the auth proxy matcher in `proxy.ts`), logic in `lib/integrations/strava/webhook.ts`.
 GET = subscription handshake (`hub.mode=subscribe` and `hub.verify_token` == `STRAVA_WEBHOOK_VERIFY_TOKEN`, else 403; unset env = 403). POST = event; 400 when malformed,
@@ -67,12 +91,11 @@ Existing messages, summaries and plans are NOT migrated or translated; they keep
 Dates: `intlLocale()` (en-GB / fr-FR), `formatDate(..., locale)` and `dayLabel/weekLabel(..., locale)` default to English; pass the locale when a screen is translated.
 Translated: navigation (sidebar, mobile nav, header menu), login, settings, coach chat, chat sessions list/bar, kept notes, voice recorder labels, dashboard, plan (view,
 session/activity cards, generate form, recap), activities (list, detail, stat labels, chart titles, insight card, session notes, file uploader), page `<title>` for
-dashboard/plan/activities. Numbers and dates: `formatDistance(m, 'metric', locale)`, `formatNumber`, `timeAgo(date, tz, locale)`, `dayLabel/weekLabel(..., locale)`,
+dashboard/plan/activities/routes/nutrition/settings/coach/onboarding/login, add-by-voice panel, Strava settings and import panel, routes, nutrition, onboarding, home-location editor (see #76). Numbers and dates: `formatDistance(m, 'metric', locale)`, `formatNumber`, `timeAgo(date, tz, locale)`, `dayLabel/weekLabel(..., locale)`,
 `targetSummary(s, locale)`, `buildRecapView(recap, locale)`; sport and session type names via `sportLabel/sessionTypeLabel(t, value)` (`lib/i18n/labels.ts`; unknown
 free-text values are shown as stored). Stored recap reasons/notes are English strings; known ones are translated by pattern in `recap-format.ts`.
-NOT translated (still English): add-by-voice/text panel on Activities, Strava settings/import panel, routes, nutrition, onboarding, home-location editor, most API
-error strings (shown as returned), `<title>` of the other pages, Terms/Privacy, plan session `description`/`ai_notes` and plan title/goal (AI-written data, they keep
-the language they were generated in), activity map. Plan weekday names in the AI prompt context stay English (they are data for the model). Add keys to BOTH dictionaries when translating more.
+NOT translated (still English): Terms/Privacy (pages do not exist), API error strings not converted to `apiError()` (see #76), plan session `description`/`ai_notes` and plan title/goal (AI-written data, they keep
+the language they were generated in). Plan weekday names in the AI prompt context stay English (they are data for the model). Add keys to BOTH dictionaries when translating more.
 e2e: the stub remembers `user_settings.language` per access token (PATCH); use a unique token per test (`e2e/i18n.spec.ts`).
 
 ### 71. Coach retrieval: one embedding per message, per-chat scope, HNSW index (migration 019, apply MANUALLY)

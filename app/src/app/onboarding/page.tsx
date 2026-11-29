@@ -1,12 +1,15 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { OnboardingForm } from './onboarding-form'
+import { getT } from '@/lib/i18n/server'
 
-export const metadata = {
-  title: 'Set up your profile — SportAI',
+export async function generateMetadata() {
+  const { t } = await getT()
+  return { title: t('onboarding.metaTitle') }
 }
 
 export default async function OnboardingPage() {
+  const { t } = await getT()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -30,9 +33,9 @@ export default async function OnboardingPage() {
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--primary)] text-white text-xl font-bold shadow-md mb-1">
             S
           </div>
-          <h1 className="text-2xl font-bold text-[var(--foreground)]">Set up your profile</h1>
+          <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('onboarding.title')}</h1>
           <p className="text-sm text-[var(--muted-foreground)]">
-            Tell us about yourself so we can build your personalised training plan.
+            {t('onboarding.subtitle')}
           </p>
         </div>
         <OnboardingForm userId={user.id} />
