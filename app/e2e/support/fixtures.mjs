@@ -115,6 +115,11 @@ export function planFixtures(now = new Date()) {
     ],
     planned_sessions: [
       session(1, 0, { status: 'completed', completed_activity_id: ACTIVITIES[0].id }),
+      // Completion ring states (target 10 km): 70%, 100%, 110% by distance, and a completed session with nothing to compare.
+      session(6, 3, { session_type: 'easy', target_distance_m: 10000, target_duration_s: null, status: 'completed', completed_activity_id: '00000000-0000-4000-8000-000000000420' }),
+      session(7, 5, { session_type: 'tempo', target_distance_m: 10000, target_duration_s: null, status: 'completed', completed_activity_id: '00000000-0000-4000-8000-000000000421' }),
+      session(8, 5, { session_type: 'easy', target_distance_m: 10000, target_duration_s: null, status: 'completed', completed_activity_id: '00000000-0000-4000-8000-000000000422' }),
+      session(9, 6, { session_type: 'recovery', target_distance_m: null, target_duration_s: null, status: 'completed', completed_activity_id: null }),
       session(2, 2, { session_type: 'tempo', target_distance_m: 10000, target_hr_zone: 4 }),
       session(3, 4, { session_type: 'easy', sport_type: 'cycle', description: 'Leisure ride, keep it social.' }),
       // Race day: the plan's end date is a Sunday, which is not a training day but is always a slot.
@@ -146,6 +151,10 @@ export function planActivities(now = new Date()) {
     { ...ACTIVITIES[0], started_at: at(0, '09:30:00') }, // linked to the completed session on Monday
     a(10, 'run', at(2, '08:15:00')), // unlinked run on a day with a planned tempo session
     a(11, 'cycle', at(1, '16:00:00'), { distance_m: 42000, duration_s: 5400, avg_pace_s_per_km: null }), // rest day
+    // Linked to the completion ring sessions (10 km target): 7 km, 10 km, 11 km.
+    a(20, 'run', at(3, '07:00:00'), { distance_m: 7000, duration_s: 2300 }),
+    a(21, 'run', at(5, '07:00:00'), { distance_m: 10000, duration_s: 3300 }),
+    a(22, 'run', at(5, '17:00:00'), { distance_m: 11000, duration_s: 3700 }),
     a(12, 'run', `${today}T12:00:00Z`, { hidden: true, distance_m: 5000, duration_s: 1500 }),
   ]
 }

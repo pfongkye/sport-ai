@@ -18,6 +18,9 @@ export interface PlanSessionRow {
   status: Database['public']['Tables']['planned_sessions']['Row']['status']
   completed_activity_id: string | null
   ai_notes: string | null
+  /** Distance / duration of the linked activity (null when not linked or unknown). Used for the completion ring. */
+  completed_distance_m?: number | null
+  completed_duration_s?: number | null
 }
 
 export interface ActivePlan {
@@ -89,6 +92,22 @@ export async function loadActivePlan(
     .limit(1000)
   if (aErr) throw new Error(`Failed to load activities: ${aErr.message}`)
   const linked = rows.map((s) => s.completed_activity_id).filter((id): id is string => !!id)
+
+  // Linked activities are excluded from `activities`, so read their totals separately for the completion ring.
+  if (linked.length) {
+    const { data: linkedActs, error: lErr } = await supabase
+      .from('activities')
+      .select('id, distance_m, duration_s')
+      .eq('user_id', userId)
+      .in('id', linked)
+    if (lErr) throw new Error(`Failed to load linked activities: ${lErr.message}`)
+    const byId = new Map((linkedActs ?? []).map((a) => [a.id, a]))
+    for (const r of rows) {
+      const a = r.completed_activity_id ? byId.get(r.completed_activity_id) : undefined
+      r.completed_distance_m = a?.distance_m ?? null
+      r.completed_duration_s = a?.duration_s ?? null
+    }
+  }
 
   return {
     plan: { ...plan, recap: asRecap(plan.recap), constraints: asConstraints(plan.constraints) },

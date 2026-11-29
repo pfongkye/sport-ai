@@ -267,6 +267,8 @@ export const fr: Dictionary = {
   'plan.viewActivity': "Voir l'activité",
   'plan.status.pending': 'Prévue',
   'plan.status.completed': 'Faite',
+  'plan.completionAria': '{percent} % de la séance prévue réalisé',
+  'plan.status.completedPercent': '{percent} % fait',
   'plan.status.skipped': 'Passée',
   'plan.status.modified': 'Déplacée/ajustée',
   'plan.sessionAria': '{type}, {day}, {status}',

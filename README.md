@@ -992,6 +992,10 @@ Activities you logged that are not linked to a planned session show on their day
 
 The Activities page shows the 20 most recent activities and a **Load more** button that fetches the next 20 (`GET /api/activities?cursor=...&limit=20`). The sport filter is applied by the server, so a filtered list also pages through all matching activities. When there is nothing left the page says "No more activities"; a failed load shows a message and a **Try again** button. The cursor is opaque (`started_at` + `id` of the last row), so activities that share a start time are never skipped or repeated. No database change is involved.
 
+## Completion ring on completed sessions
+
+A planned session linked to an activity shows a circular indicator with the percentage of the plan achieved (for example 7 km done of a planned 10 km is 70%). Distance is compared first, duration if there is no distance target. Above 100% the ring stays full and the number keeps going (110%). Colours: amber under 50%, blue 50-89%, green 90-110%, purple above 110%. Sessions with nothing to compare keep the "Done" badge.
+
 ## End-to-end / screenshot tests (Playwright)
 
 Purpose: catch layout bugs (horizontal overflow, displaced bottom nav) that otherwise only show on a real phone.
