@@ -6,23 +6,25 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useT } from '@/lib/i18n/client'
+import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import { cn } from '@/lib/utils'
 
 const SPORTS = [
-  { id: 'run', label: 'Running', emoji: '🏃' },
-  { id: 'football', label: 'Football', emoji: '⚽' },
-  { id: 'gym', label: 'Gym', emoji: '🏋️' },
-  { id: 'cycle', label: 'Cycling', emoji: '🚴' },
+  { id: 'run', label: 'onboarding.sport.run' as DictKey, emoji: '🏃' },
+  { id: 'football', label: 'onboarding.sport.football' as DictKey, emoji: '⚽' },
+  { id: 'gym', label: 'onboarding.sport.gym' as DictKey, emoji: '🏋️' },
+  { id: 'cycle', label: 'onboarding.sport.cycle' as DictKey, emoji: '🚴' },
 ]
 
 const DAYS = [
-  { id: 'monday', label: 'Mon' },
-  { id: 'tuesday', label: 'Tue' },
-  { id: 'wednesday', label: 'Wed' },
-  { id: 'thursday', label: 'Thu' },
-  { id: 'friday', label: 'Fri' },
-  { id: 'saturday', label: 'Sat' },
-  { id: 'sunday', label: 'Sun' },
+  { id: 'monday', label: 'onboarding.day.monday' as DictKey },
+  { id: 'tuesday', label: 'onboarding.day.tuesday' as DictKey },
+  { id: 'wednesday', label: 'onboarding.day.wednesday' as DictKey },
+  { id: 'thursday', label: 'onboarding.day.thursday' as DictKey },
+  { id: 'friday', label: 'onboarding.day.friday' as DictKey },
+  { id: 'saturday', label: 'onboarding.day.saturday' as DictKey },
+  { id: 'sunday', label: 'onboarding.day.sunday' as DictKey },
 ]
 
 interface OnboardingFormProps {
@@ -31,6 +33,7 @@ interface OnboardingFormProps {
 
 export function OnboardingForm({ userId }: OnboardingFormProps) {
   const router = useRouter()
+  const t = useT()
   const supabase = createClient()
 
   const [step, setStep] = useState(1)
@@ -67,15 +70,15 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
 
   async function handleSubmit() {
     if (!form.displayName.trim()) {
-      setError('Please enter your name.')
+      setError(t('onboarding.errName'))
       return
     }
     if (!form.primaryGoal.trim()) {
-      setError('Please enter your primary goal.')
+      setError(t('onboarding.errGoal'))
       return
     }
     if (form.sportPrefs.length === 0) {
-      setError('Please select at least one sport.')
+      setError(t('onboarding.errSport'))
       return
     }
 
@@ -97,7 +100,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
       .eq('id', userId)
 
     if (updateError) {
-      setError('Failed to save profile. Please try again.')
+      setError(t('onboarding.errSave'))
       setLoading(false)
       return
     }
@@ -129,10 +132,10 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
       {step === 1 && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="displayName">Your name</Label>
+            <Label htmlFor="displayName">{t('onboarding.name')}</Label>
             <Input
               id="displayName"
-              placeholder="Pascal"
+              placeholder={t('onboarding.namePlaceholder')}
               value={form.displayName}
               onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
               autoFocus
@@ -141,7 +144,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="weightKg">Weight (kg)</Label>
+              <Label htmlFor="weightKg">{t('onboarding.weight')}</Label>
               <Input
                 id="weightKg"
                 type="number"
@@ -151,7 +154,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="heightCm">Height (cm)</Label>
+              <Label htmlFor="heightCm">{t('onboarding.height')}</Label>
               <Input
                 id="heightCm"
                 type="number"
@@ -163,7 +166,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="dateOfBirth">Date of birth</Label>
+            <Label htmlFor="dateOfBirth">{t('onboarding.dob')}</Label>
             <Input
               id="dateOfBirth"
               type="date"
@@ -173,7 +176,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
           </div>
 
           <div className="space-y-3">
-            <Label>Sports you do</Label>
+            <Label>{t('onboarding.sports')}</Label>
             <div className="grid grid-cols-2 gap-2">
               {SPORTS.map((sport) => (
                 <button
@@ -189,14 +192,14 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
                   aria-pressed={form.sportPrefs.includes(sport.id)}
                 >
                   <span aria-hidden>{sport.emoji}</span>
-                  {sport.label}
+                  {t(sport.label)}
                 </button>
               ))}
             </div>
           </div>
 
           <Button className="w-full" onClick={() => setStep(2)} disabled={!form.displayName.trim()}>
-            Next
+            {t('onboarding.next')}
           </Button>
         </div>
       )}
@@ -204,21 +207,21 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
       {step === 2 && (
         <div className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="primaryGoal">Primary goal</Label>
+            <Label htmlFor="primaryGoal">{t('onboarding.goal')}</Label>
             <Input
               id="primaryGoal"
-              placeholder="e.g. Marathon in 3h30, November 2026"
+              placeholder={t('onboarding.goalPlaceholder')}
               value={form.primaryGoal}
               onChange={(e) => setForm((f) => ({ ...f, primaryGoal: e.target.value }))}
               autoFocus
             />
             <p className="text-xs text-[var(--muted-foreground)]">
-              Be specific — your AI coach will use this to build your training plan.
+              {t('onboarding.goalHelp')}
             </p>
           </div>
 
           <div className="space-y-3">
-            <Label>Training days</Label>
+            <Label>{t('onboarding.days')}</Label>
             <div className="flex gap-1.5 flex-wrap">
               {DAYS.map((day) => (
                 <button
@@ -233,7 +236,7 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
                   )}
                   aria-pressed={form.trainingDays.includes(day.id)}
                 >
-                  {day.label}
+                  {t(day.label)}
                 </button>
               ))}
             </div>
@@ -241,14 +244,14 @@ export function OnboardingForm({ userId }: OnboardingFormProps) {
 
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={() => setStep(1)}>
-              Back
+              {t('onboarding.back')}
             </Button>
             <Button
               className="flex-1"
               onClick={handleSubmit}
               disabled={loading || !form.primaryGoal.trim()}
             >
-              {loading ? 'Saving…' : 'Start training'}
+              {loading ? t('common.saving') : t('onboarding.start')}
             </Button>
           </div>
         </div>

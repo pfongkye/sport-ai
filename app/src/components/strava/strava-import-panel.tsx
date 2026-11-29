@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { http } from '@/lib/http'
+import { useLocale, useT } from '@/lib/i18n/client'
 import { SPORT_EMOJI, formatDistance, formatDuration } from '@/lib/utils'
 
 interface StravaActivityItem {
@@ -23,6 +24,8 @@ interface StravaActivityItem {
  * Assumes Strava is connected — the parent only renders this when connected.
  */
 export function StravaImportPanel({ onImported }: { onImported?: (created: number) => void }) {
+  const t = useT()
+  const locale = useLocale()
   const [items, setItems] = useState<StravaActivityItem[] | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -37,9 +40,9 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
     const res = await http('/api/integrations/strava/activities?limit=30')
     const body = await res.json().catch(() => ({}))
     if (res.status === 409) return { notConnected: true as const }
-    if (!res.ok) throw new Error(body.error ?? 'Failed to load Strava activities')
+    if (!res.ok) throw new Error(body.error ?? t('strava.loadFailed'))
     return { notConnected: false as const, list: (body.activities ?? []) as StravaActivityItem[] }
-  }, [])
+  }, [t])
 
   const applyResult = useCallback(
     (r: { notConnected: boolean; list?: StravaActivityItem[] }) => {
@@ -66,11 +69,11 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
     try {
       applyResult(await fetchActivities())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load Strava activities')
+      setError(e instanceof Error ? e.message : t('strava.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [fetchActivities, applyResult])
+  }, [fetchActivities, applyResult, t])
 
   // Initial load — fetch first, then apply state in the async continuation so no
   // setState runs synchronously in the effect body.
@@ -81,12 +84,12 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
         if (active) applyResult(r)
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : 'Failed to load Strava activities')
+        if (active) setError(e instanceof Error ? e.message : t('strava.loadFailed'))
       })
     return () => {
       active = false
     }
-  }, [fetchActivities, applyResult])
+  }, [fetchActivities, applyResult, t])
 
   function toggle(id: number) {
     setSelected((prev) => {
@@ -110,18 +113,16 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
         body: JSON.stringify({ activityIds: ids }),
       })
       const body = await res.json()
-      if (!res.ok) throw new Error(body.error ?? 'Import failed')
+      if (!res.ok) throw new Error(body.error ?? t('strava.importFailed'))
       setResult(
-        `Imported ${body.imported}, skipped ${body.skipped} duplicate(s)` +
-          (body.failed ? `, ${body.failed} failed` : '') +
-          (body.rateLimited
-            ? '. Strava rate limit reached — some were skipped, try again in a few minutes.'
-            : '.')
+        t('strava.importResult', { imported: body.imported, skipped: body.skipped }) +
+          (body.failed ? t('strava.importFailedCount', { n: body.failed }) : '') +
+          (body.rateLimited ? t('strava.importRateLimited') : '.')
       )
       onImported?.(body.imported ?? 0)
       await load() // refresh flags (imported ones now disabled)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed')
+      setError(e instanceof Error ? e.message : t('strava.importFailed'))
     } finally {
       setImporting(false)
     }
@@ -133,10 +134,10 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
     return (
       <div className="space-y-3">
         <p className="text-sm text-[var(--muted-foreground)]">
-          Strava isn&rsquo;t connected yet. Connect it to import your activities.
+          {t('strava.notConnected')}
         </p>
         <Button asChild>
-          <a href="/settings#integrations">Connect Strava in Settings</a>
+          <a href="/settings#integrations">{t('strava.connectInSettings')}</a>
         </Button>
       </div>
     )
@@ -147,13 +148,13 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-[var(--muted-foreground)]">
           {loading
-            ? 'Loading your Strava activities…'
+            ? t('strava.loading')
             : items
-              ? `${items.length} recent · ${newCount} new`
+              ? t('strava.counts', { total: items.length, fresh: newCount })
               : ''}
         </p>
         <Button variant="outline" size="sm" onClick={load} disabled={loading || importing}>
-          Refresh
+          {t('strava.refresh')}
         </Button>
       </div>
 
@@ -186,7 +187,7 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
                   checked={a.alreadyImported || selected.has(a.id)}
                   disabled={a.alreadyImported || importing}
                   onChange={() => toggle(a.id)}
-                  aria-label={`Select ${a.name}`}
+                  aria-label={t('strava.selectAria', { name: a.name })}
                 />
                 <span className="text-lg shrink-0" aria-hidden>
                   {SPORT_EMOJI[a.sportType.toLowerCase()] ?? '🏅'}
@@ -195,12 +196,12 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
                   <span className="block truncate font-medium">{a.name}</span>
                   <span className="block text-xs text-[var(--muted-foreground)]">
                     {a.startedAt.slice(0, 10)}
-                    {a.distanceM ? ` · ${formatDistance(a.distanceM)}` : ''}
+                    {a.distanceM ? ` · ${formatDistance(a.distanceM, 'metric', locale)}` : ''}
                     {a.durationS ? ` · ${formatDuration(a.durationS)}` : ''}
                   </span>
                 </span>
                 {a.alreadyImported && (
-                  <span className="shrink-0 text-xs text-[var(--muted-foreground)]">Imported</span>
+                  <span className="shrink-0 text-xs text-[var(--muted-foreground)]">{t('strava.imported')}</span>
                 )}
               </label>
             </li>
@@ -209,12 +210,16 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
       )}
 
       {items && items.length === 0 && !loading && (
-        <p className="text-sm text-[var(--muted-foreground)]">No recent activities on Strava.</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{t('strava.none')}</p>
       )}
 
       <div className="flex items-center gap-2">
         <Button onClick={doImport} disabled={importing || loading || selected.size === 0}>
-          {importing ? 'Importing…' : `Import ${selected.size || ''} selected`.trim()}
+          {importing
+            ? t('strava.importing')
+            : selected.size
+              ? t('strava.importN', { n: selected.size })
+              : t('strava.import')}
         </Button>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   toRouteFeature,
   type RouteLine,
 } from './route-geo'
+import { useT } from '@/lib/i18n/client'
 import { fitPaddingFor, orientationOf, SHORT_LANDSCAPE_QUERY } from './map-overlay'
 import { MAP_MAX_ZOOM, OSM_RASTER_STYLE } from './route-map-style'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -87,6 +88,7 @@ export default function RouteMap({
   fitSignal = 0,
   className = 'h-[320px] w-full rounded-lg overflow-hidden',
 }: RouteMapProps) {
+  const t = useT()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
@@ -243,7 +245,7 @@ export default function RouteMap({
       ref={containerRef}
       className={className}
       role="img"
-      aria-label="Map of the suggested running route"
+      aria-label={t('routes.mapAria')}
     />
   )
 }

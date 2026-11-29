@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { http } from '@/lib/http'
+import { useT } from '@/lib/i18n/client'
 import { fromGeolocation } from '@/lib/integrations/ors/geo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -38,6 +39,7 @@ interface SuggestBody {
 }
 
 export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
+  const t = useT()
   const [distanceKm, setDistanceKm] = useState(8)
   const [terrain, setTerrain] = useState<Terrain>('flat')
   const [source, setSource] = useState<LocationSource>(hasHome ? 'home' : 'current')
@@ -50,7 +52,7 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
   function getBrowserCoord(): Promise<{ lng: number; lat: number }> {
     return new Promise((resolve, reject) => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        reject(new Error('Location is not available on this device.'))
+        reject(new Error(t('routes.locUnavailable')))
         return
       }
       navigator.geolocation.getCurrentPosition(
@@ -58,7 +60,7 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
           const [lng, lat] = fromGeolocation(pos)
           resolve({ lng, lat })
         },
-        () => reject(new Error('Location permission denied. Pick home or type a place instead.')),
+        () => reject(new Error(t('routes.locDenied'))),
         { enableHighAccuracy: true, timeout: 10000 }
       )
     })
@@ -77,7 +79,7 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
       } else if (source === 'place') {
         const text = placeText.trim()
         if (!text) {
-          setError('Type a place to start from.')
+          setError(t('routes.typePlace'))
           setLoading(false)
           return
         }
@@ -92,12 +94,12 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data?.error ?? 'Could not suggest a route. Try a different distance or start.')
+        setError(data?.error ?? t('routes.suggestFailed'))
         return
       }
       setRoute(data.route as RouteResult)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.')
+      setError(err instanceof Error ? err.message : t('common.somethingWrong'))
     } finally {
       setLoading(false)
     }
@@ -110,7 +112,7 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
           {/* Distance */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="route-distance">Distance</Label>
+              <Label htmlFor="route-distance">{t('routes.distance')}</Label>
               <span className="text-sm font-semibold tabular-nums">{distanceKm} km</span>
             </div>
             <input
@@ -122,33 +124,33 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
               value={distanceKm}
               onChange={(e) => setDistanceKm(Number(e.target.value))}
               className="w-full accent-[var(--primary)] h-6"
-              aria-valuetext={`${distanceKm} kilometers`}
+              aria-valuetext={t('routes.kilometers', { n: distanceKm })}
             />
           </div>
 
           {/* Terrain — segmented control */}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium leading-none">Terrain</legend>
+            <legend className="text-sm font-medium leading-none">{t('routes.terrain')}</legend>
             <div
               className="grid grid-cols-2 gap-2"
               role="radiogroup"
-              aria-label="Terrain preference"
+              aria-label={t('routes.terrainAria')}
             >
-              {(['flat', 'uphill'] as const).map((t) => (
+              {(['flat', 'uphill'] as const).map((tr) => (
                 <button
-                  key={t}
+                  key={tr}
                   type="button"
                   role="radio"
-                  aria-checked={terrain === t}
-                  onClick={() => setTerrain(t)}
+                  aria-checked={terrain === tr}
+                  onClick={() => setTerrain(tr)}
                   className={cn(
                     'h-11 rounded-md border text-sm font-medium transition-colors',
-                    terrain === t
+                    terrain === tr
                       ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
                       : 'border-[var(--border)] text-[var(--muted-foreground)]'
                   )}
                 >
-                  {t === 'flat' ? 'Flatter' : 'Hillier'}
+                  {tr === 'flat' ? t('routes.flatter') : t('routes.hillier')}
                 </button>
               ))}
             </div>
@@ -156,16 +158,16 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
 
           {/* Location source — segmented control */}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium leading-none">Start from</legend>
+            <legend className="text-sm font-medium leading-none">{t('routes.startFrom')}</legend>
             <div
               className="grid grid-cols-3 gap-2"
               role="radiogroup"
-              aria-label="Start location source"
+              aria-label={t('routes.sourceAria')}
             >
               {([
-                { id: 'current' as const, label: 'My location' },
-                { id: 'home' as const, label: 'Home' },
-                { id: 'place' as const, label: 'A place' },
+                { id: 'current' as const, label: t('routes.myLocation') },
+                { id: 'home' as const, label: t('routes.home') },
+                { id: 'place' as const, label: t('routes.aPlace') },
               ]).map((opt) => (
                 <button
                   key={opt.id}
@@ -187,17 +189,17 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
             </div>
             {source === 'home' && !hasHome && (
               <p className="text-xs text-[var(--muted-foreground)]">
-                Set a home location in Settings to use this.
+                {t('routes.setHome')}
               </p>
             )}
             {source === 'place' && (
               <div className="space-y-1.5 pt-1">
                 <Label htmlFor="route-place" className="sr-only">
-                  Place to start from
+                  {t('routes.placeLabel')}
                 </Label>
                 <Input
                   id="route-place"
-                  placeholder="e.g. Hyde Park, London"
+                  placeholder={t('routes.placePlaceholder')}
                   value={placeText}
                   onChange={(e) => setPlaceText(e.target.value)}
                   autoComplete="off"
@@ -207,7 +209,7 @@ export function RouteSuggester({ hasHome }: { hasHome: boolean }) {
           </fieldset>
 
           <Button className="w-full h-11" onClick={handleSuggest} disabled={loading}>
-            {loading ? 'Finding a route…' : 'Suggest a route'}
+            {loading ? t('routes.finding') : t('routes.suggest')}
           </Button>
 
           {error && (

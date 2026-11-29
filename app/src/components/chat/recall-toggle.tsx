@@ -1,5 +1,7 @@
 'use client'
 
+import { useT } from '@/lib/i18n/client'
+
 interface RecallToggleProps {
   checked: boolean
   disabled: boolean
@@ -7,6 +9,7 @@ interface RecallToggleProps {
 }
 
 export function RecallToggle({ checked, disabled, onChange }: RecallToggleProps) {
+  const t = useT()
   return (
     <label
       htmlFor="chat-recall-toggle"
@@ -23,11 +26,11 @@ export function RecallToggle({ checked, disabled, onChange }: RecallToggleProps)
         className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--primary)]"
       />
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-[var(--foreground)]">Use other chats as memory</span>
+        <span className="block text-sm font-medium text-[var(--foreground)]">{t('coach.recallLabel')}</span>
         <span id="chat-recall-help" className="block text-xs text-[var(--muted-foreground)]">
           {checked
-            ? 'On: this chat can also draw on your other chats. Kept notes and activity notes still apply.'
-            : 'Off: this chat starts clean. Kept notes and activity notes still apply.'}
+            ? t('coach.recallOn')
+            : t('coach.recallOff')}
         </span>
       </span>
     </label>

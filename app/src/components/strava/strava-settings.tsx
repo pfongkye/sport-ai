@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { http } from '@/lib/http'
+import { useT } from '@/lib/i18n/client'
+import type { TFunction } from '@/lib/i18n/translate'
 import { StravaImportPanel } from './strava-import-panel'
 
 const StravaMark = (
@@ -23,15 +25,14 @@ interface StravaConnection {
 }
 
 /** Map the ?strava= callback status to a one-time banner message. */
-function statusBanner(status?: string): string | null {
+function statusBanner(status: string | undefined, t: TFunction): string | null {
   if (!status) return null
   const messages: Record<string, string> = {
-    connected: 'Strava connected. Pick activities to import below.',
-    denied: 'Strava connection was cancelled.',
-    invalid_state: 'Strava connection failed a security check. Please try again.',
-    athlete_limit:
-      "This app has reached its Strava connected-athlete limit. The owner needs to raise the athlete cap in the Strava API settings dashboard before more accounts can connect.",
-    error: 'Something went wrong connecting Strava. Please try again.',
+    connected: t('strava.bannerConnected'),
+    denied: t('strava.bannerDenied'),
+    invalid_state: t('strava.bannerInvalidState'),
+    athlete_limit: t('strava.bannerAthleteLimit'),
+    error: t('strava.bannerError'),
   }
   return messages[status] ?? null
 }
@@ -51,11 +52,12 @@ export function StravaSettings({
   initialConnection: StravaConnection | null
   initialStatus?: string
 }) {
+  const t = useT()
   // Derive the one-time banner from the ?strava= status at first render — no
   // effect-driven setState needed (the value is known up front).
   const [connection, setConnection] = useState<StravaConnection | null>(initialConnection)
   const [disconnecting, setDisconnecting] = useState(false)
-  const [banner, setBanner] = useState<string | null>(() => statusBanner(initialStatus))
+  const [banner, setBanner] = useState<string | null>(() => statusBanner(initialStatus, t))
 
   // Side-effect only (no setState): strip the ?strava= param from the URL so a
   // refresh doesn't re-show the banner.
@@ -72,7 +74,7 @@ export function StravaSettings({
       const res = await http('/api/integrations/strava/disconnect', { method: 'POST' })
       if (res.ok) {
         setConnection(null)
-        setBanner('Strava disconnected. Your imported activities were kept.')
+        setBanner(t('strava.disconnected'))
       }
     } finally {
       setDisconnecting(false)
@@ -82,7 +84,7 @@ export function StravaSettings({
   const athleteName = connection
     ? [connection.athlete_firstname, connection.athlete_lastname].filter(Boolean).join(' ') ||
       connection.athlete_username ||
-      'your Strava account'
+      t('strava.yourAccount')
     : null
 
   return (
@@ -93,8 +95,7 @@ export function StravaSettings({
           <CardTitle>Strava</CardTitle>
         </div>
         <CardDescription>
-          Import your activities from Strava. Duplicates are skipped automatically. You can also
-          just ask the coach — &ldquo;import my last 3 Strava runs&rdquo;.
+          {t('strava.description')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -111,50 +112,48 @@ export function StravaSettings({
           <>
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm">
-                Connected as <span className="font-medium">{athleteName}</span>
+                {t('strava.connectedAs')} <span className="font-medium">{athleteName}</span>
                 {connection.last_synced_at && (
                   <span className="text-[var(--muted-foreground)]">
                     {' '}
-                    · last synced {connection.last_synced_at.slice(0, 10)}
+                    · {t('strava.lastSynced', { date: connection.last_synced_at.slice(0, 10) })}
                   </span>
                 )}
               </p>
               <Button variant="outline" size="sm" onClick={disconnect} disabled={disconnecting}>
-                {disconnecting ? 'Disconnecting…' : 'Disconnect'}
+                {disconnecting ? t('strava.disconnecting') : t('strava.disconnect')}
               </Button>
             </div>
             <p className="text-xs text-[var(--muted-foreground)]">
-              Wrong Strava account? Disconnect, then{' '}
+              {t('strava.wrongAccountPre')}{' '}
               <a
                 href="https://www.strava.com/logout"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline hover:text-[var(--foreground)]"
               >
-                log out of Strava
+                {t('strava.logOut')}
               </a>{' '}
-              and reconnect — the connection uses whichever account is signed in at strava.com.
+              {t('strava.wrongAccountPost')}
             </p>
             <StravaImportPanel />
           </>
         ) : (
           <div className="space-y-2">
             <Button asChild>
-              <a href="/api/integrations/strava/connect">Connect Strava</a>
+              <a href="/api/integrations/strava/connect">{t('strava.connect')}</a>
             </Button>
             <p className="text-xs text-[var(--muted-foreground)]">
-              Strava connects whichever account you&rsquo;re signed into at strava.com (that may
-              be a Google/Apple/Facebook login on Strava&rsquo;s side). To use a different Strava
-              account,{' '}
+              {t('strava.connectHelpPre')}{' '}
               <a
                 href="https://www.strava.com/logout"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline hover:text-[var(--foreground)]"
               >
-                log out of Strava
+                {t('strava.logOut')}
               </a>{' '}
-              first, then click Connect.
+              {t('strava.connectHelpPost')}
             </p>
           </div>
         )}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { http } from '@/lib/http'
+import { useT } from '@/lib/i18n/client'
 import { fromGeolocation } from '@/lib/integrations/ors/geo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,6 +23,7 @@ interface HomeLocation {
  * Saves via PATCH /api/profile/home-location through http() (gotcha #18).
  */
 export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
+  const t = useT()
   const [lat, setLat] = useState<number | null>(initial.home_lat)
   const [lng, setLng] = useState<number | null>(initial.home_lng)
   const [label, setLabel] = useState(initial.home_label ?? '')
@@ -35,7 +37,7 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
   function useMyLocation() {
     setError(null)
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Location is not available on this device.')
+      setError(t('routes.locUnavailable'))
       return
     }
     setLocating(true)
@@ -48,7 +50,7 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
         setBanner(null)
       },
       () => {
-        setError('Location permission denied. You can still type a place label and save.')
+        setError(t('home.locDenied'))
         setLocating(false)
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -70,15 +72,15 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data?.error ?? 'Could not save your home location.')
+        setError(data?.error ?? t('home.saveFailed'))
         return
       }
       setLat(data.home_lat ?? null)
       setLng(data.home_lng ?? null)
       setLabel(data.home_label ?? '')
-      setBanner(clear ? 'Home location cleared.' : 'Home location saved.')
+      setBanner(clear ? t('home.cleared') : t('home.saved'))
     } catch {
-      setError('Something went wrong saving your home location.')
+      setError(t('home.saveError'))
     } finally {
       setSaving(false)
     }
@@ -87,10 +89,9 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Home location</CardTitle>
+        <CardTitle>{t('home.title')}</CardTitle>
         <CardDescription>
-          Used as the default start when you ask for a route. Set it from your current location
-          or type a place label.
+          {t('home.description')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -110,20 +111,20 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
             onClick={useMyLocation}
             disabled={locating}
           >
-            {locating ? 'Getting location…' : 'Use my current location'}
+            {locating ? t('home.locating') : t('home.useCurrent')}
           </Button>
           {hasCoord && (
             <p className="text-xs text-[var(--muted-foreground)]">
-              Coordinates set ({lat!.toFixed(4)}, {lng!.toFixed(4)}).
+              {t('home.coords', { lat: lat!.toFixed(4), lng: lng!.toFixed(4) })}
             </p>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="home-label">Label (optional)</Label>
+          <Label htmlFor="home-label">{t('home.label')}</Label>
           <Input
             id="home-label"
-            placeholder="e.g. Home, Office"
+            placeholder={t('home.labelPlaceholder')}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             maxLength={120}
@@ -143,7 +144,7 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
             onClick={() => save(false)}
             disabled={saving || !hasCoord}
           >
-            {saving ? 'Saving…' : 'Save home location'}
+            {saving ? t('common.saving') : t('home.save')}
           </Button>
           {(initial.home_lat !== null || hasCoord) && (
             <Button
@@ -152,7 +153,7 @@ export function HomeLocationEditor({ initial }: { initial: HomeLocation }) {
               onClick={() => save(true)}
               disabled={saving}
             >
-              Clear
+              {t('home.clear')}
             </Button>
           )}
         </div>

@@ -5,7 +5,10 @@ import { HomeLocationEditor } from '@/components/routes/home-location-editor'
 import { Preferences } from '@/components/settings/preferences'
 import { getT } from '@/lib/i18n/server'
 
-export const metadata: Metadata = { title: 'Settings' }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT()
+  return { title: t('settings.title') }
+}
 
 export default async function SettingsPage({
   searchParams,

@@ -3,9 +3,9 @@ import { createClient } from '@/lib/supabase/server'
 import { LoginForm } from './login-form'
 import { getT } from '@/lib/i18n/server'
 
-export const metadata = {
-  title: 'Sign in — SportAI',
-  description: 'Sign in to your SportAI coaching account',
+export async function generateMetadata() {
+  const { t } = await getT()
+  return { title: t('login.metaTitle'), description: t('login.metaDescription') }
 }
 
 export default async function LoginPage({

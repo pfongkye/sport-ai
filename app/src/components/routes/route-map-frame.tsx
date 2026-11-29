@@ -1,6 +1,7 @@
 'use client'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useLocale, useT } from '@/lib/i18n/client'
 import { formatDistance } from '@/lib/utils'
 import { RouteSummary, type RouteSummaryProps } from './route-summary'
 import {
@@ -23,7 +24,6 @@ interface RouteMapFrameProps {
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
-const TERRAIN_SHORT = { flat: 'Flatter', uphill: 'Hillier' } as const
 const ICON_BUTTON =
   'flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-900 shadow-md ring-1 ring-black/10 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]'
 
@@ -37,6 +37,8 @@ const ICON_BUTTON =
  * rather than left behind.
  */
 export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
+  const t = useT()
+  const locale = useLocale()
   const [open, setOpen] = useState(false)
   const [fitSignal, setFitSignal] = useState(0)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -112,7 +114,7 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
       <div
         ref={dialogRef}
         {...(open
-          ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Route map' }
+          ? { role: 'dialog', 'aria-modal': true, 'aria-label': t('routes.mapDialog') }
           : {})}
         onKeyDown={onKeyDown}
         className={
@@ -134,7 +136,7 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
             ref={triggerRef}
             type="button"
             onClick={openMap}
-            aria-label="View map full screen"
+            aria-label={t('routes.viewFullscreen')}
             className={`${ICON_BUTTON} absolute right-2 top-2`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -156,7 +158,7 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
                 ref={closeRef}
                 type="button"
                 onClick={closeMap}
-                aria-label="Close full screen map"
+                aria-label={t('routes.closeFullscreen')}
                 className={`${ICON_BUTTON} pointer-events-auto shrink-0`}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -167,9 +169,9 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
                 aria-hidden="true"
                 className="flex min-h-11 min-w-0 items-center gap-3 rounded-full bg-white px-4 short-landscape:flex-col short-landscape:items-start short-landscape:gap-1 short-landscape:rounded-2xl short-landscape:py-2 text-sm font-semibold tabular-nums text-slate-900 shadow-md ring-1 ring-black/10"
               >
-                <span>{formatDistance(summary.distanceM)}</span>
+                <span>{formatDistance(summary.distanceM, 'metric', locale)}</span>
                 <span>↑ {Math.round(summary.ascentM)} m</span>
-                <span className="truncate">{TERRAIN_SHORT[summary.terrain]}</span>
+                <span className="truncate">{summary.terrain === 'flat' ? t('routes.flatter') : t('routes.hillier')}</span>
               </div>
             </div>
             {/* Full text summary for screen readers (the visible strip is a compact duplicate). */}
@@ -179,7 +181,7 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
             <button
               type="button"
               onClick={() => setFitSignal((n) => n + 1)}
-              aria-label="Fit route to screen"
+              aria-label={t('routes.fit')}
               className={`${ICON_BUTTON} absolute`}
               style={{
                 right: 'max(env(safe-area-inset-right), 0.5rem)',
