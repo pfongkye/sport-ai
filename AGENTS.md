@@ -266,6 +266,7 @@ auth cookie in `auth.ts`), and `expectNoHorizontalOverflow` compares `scrollWidt
 screenshots paint the fixed nav mid-image (use the viewport shot for nav). Hide the Next dev badge with
 `style: 'nextjs-portal{display:none}'`. If browser download is blocked, set `PW_CHROMIUM_PATH` (a headless-shell binary
 works; a symlinked full chrome crashed in crashpad). See README "End-to-end / screenshot tests".
+PRs with UI changes include committed screenshots under `docs/pr-screenshots/<feature>/` (viewport shots, small PNGs, embedded in the PR body).
 
 ### 43. Island/ferry runaway loops (15 km request → 202 km "loop" to Batam) — avoid_features + wide correction + hard band
 Symptom: 'Sentosa, Singapore' flat 15 km returned 'Closest loop found: 202.09 km' crossing the sea.
