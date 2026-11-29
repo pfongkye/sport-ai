@@ -7,10 +7,13 @@ import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
 import { lineBounds, toLngLatLine } from '../map/activity-geo'
 import { SvgTrackFallback } from '../map/svg-track-fallback'
 import { setTrackSource } from '../map/track-layers'
+import { usePlaybackLayer, PLAYBACK_COLOR, type PlaybackOverlay } from '../map/use-playback-layer'
 
 interface ActivityMapProps {
   /** Array of [lat, lng] points (activity stream order). Converted to lng-first once, here. */
   path: [number, number][]
+  /** Optional playback overlay (lng-first): moving dot and progressive trail. Same on the SVG fallback. */
+  playback?: PlaybackOverlay | null
 }
 
 const SOURCE_ID = 'activity'
@@ -24,7 +27,7 @@ const END_COLOR = '#ef4444'
  * Activity track on the shared MapLibre base, or the shared SVG fallback when
  * WebGL2 is unavailable. Loaded via `next/dynamic` with `ssr: false`.
  */
-export default function ActivityMap({ path }: ActivityMapProps) {
+export default function ActivityMap({ path, playback = null }: ActivityMapProps) {
   const t = useT()
   const line = useMemo(() => toLngLatLine(path), [path])
   const { containerRef, map, unavailable } = useBaseMap()
@@ -72,10 +75,46 @@ export default function ActivityMap({ path }: ActivityMapProps) {
     return whenMapReady(map, apply)
   }, [map, line])
 
+  usePlaybackLayer(map, playback)
+
   if (!line.length) return null
   const ariaLabel = t('map.activityAria')
   if (unavailable) {
-    return <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel} />
+    return (
+      <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel}>
+        {playback
+          ? ({ project, unit }) => {
+              const [x, y] = project(playback.position[0], playback.position[1])
+              return (
+                <>
+                  {playback.trail && (
+                    <polyline
+                      data-testid="svg-playback-trail"
+                      points={playback.trail.map((c) => project(c[0], c[1]).join(',')).join(' ')}
+                      fill="none"
+                      stroke={PLAYBACK_COLOR}
+                      strokeWidth={5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  <circle
+                    data-testid="svg-playback-dot"
+                    cx={x}
+                    cy={y}
+                    r={unit * 1.6}
+                    fill={PLAYBACK_COLOR}
+                    stroke="#ffffff"
+                    strokeWidth={3}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </>
+              )
+            }
+          : undefined}
+      </SvgTrackFallback>
+    )
   }
   return (
     <div
