@@ -527,7 +527,26 @@ export const en = {
   'coach.recallLabel': 'Use other chats as memory',
   'coach.recallOn': 'On: this chat can also draw on your other chats. Kept notes and activity notes still apply.',
   'coach.recallOff': 'Off: this chat starts clean. Kept notes and activity notes still apply.',
+  'coach.recallEnabledStatus': 'This chat now uses other chats as memory.',
+  'coach.recallDisabledStatus': 'This chat now starts clean.',
+  'coach.recallFailedStatus': 'Could not change the memory setting. Try again.',
   'app.description': 'Your AI-powered athletic coaching companion',
+
+  // API errors shown to the user
+  'api.noText': 'No text provided',
+  'api.invalidActivity': 'Invalid activity',
+  'api.uploadUnreadable': 'Could not read the upload (file too large or malformed multipart)',
+  'api.noFiles': 'No files provided',
+  'api.unsupportedFormat': 'Unsupported format (use .fit, .gpx, .tcx)',
+  'api.fileTooLarge': 'File too large (max 50MB)',
+  'api.planFailed': 'Failed to generate plan',
+  'api.distanceInvalid': 'Distance must be a positive number',
+  'api.sessionNotFound': 'Planned session not found',
+  'api.homeCoordInvalid': 'Latitude and longitude must be numbers or empty',
+  'api.homeLatRange': 'Latitude must be between -90 and 90',
+  'api.homeLngRange': 'Longitude must be between -180 and 180',
+  'api.homePair': 'Latitude and longitude must be set or cleared together',
+  'api.homeLabelInvalid': 'Home label must be text or empty',
 } as const
 
 export type DictKey = keyof typeof en

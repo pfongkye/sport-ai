@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiT } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { activityDraftSchema } from '@/lib/activities/draft-schema'
 import { tzFromCookieHeader } from '@/lib/plan/timezone'
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
     const field = first?.path?.[0]
     return NextResponse.json(
       {
-        error: 'Invalid activity',
+        error: await apiT('api.invalidActivity'),
         field: typeof field === 'string' ? field : undefined,
         message: first?.message,
       },

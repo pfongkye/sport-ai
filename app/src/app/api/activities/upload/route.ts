@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiError, apiT } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { parseActivityFile, isSupportedFormat } from '@/lib/importers'
 import { insertNormalizedActivity } from '@/lib/activities/insert-normalized'
@@ -42,15 +43,12 @@ async function handleUpload(request: Request) {
     formData = await request.formData()
   } catch (e) {
     console.error('[activities/upload] formData parse failed', e)
-    return NextResponse.json(
-      { error: 'Could not read the upload (file too large or malformed multipart)' },
-      { status: 400 }
-    )
+    return apiError('api.uploadUnreadable', 400)
   }
 
   const files = formData.getAll('files').filter((f): f is File => f instanceof File)
   if (!files.length) {
-    return NextResponse.json({ error: 'No files provided' }, { status: 400 })
+    return apiError('api.noFiles', 400)
   }
 
   const results: Array<{
@@ -66,12 +64,12 @@ async function handleUpload(request: Request) {
         results.push({
           filename: file.name,
           status: 'error',
-          message: 'Unsupported format (use .fit, .gpx, .tcx)',
+          message: await apiT('api.unsupportedFormat'),
         })
         continue
       }
       if (file.size > MAX_FILE_SIZE_BYTES) {
-        results.push({ filename: file.name, status: 'error', message: 'File too large (max 50MB)' })
+        results.push({ filename: file.name, status: 'error', message: await apiT('api.fileTooLarge') })
         continue
       }
 

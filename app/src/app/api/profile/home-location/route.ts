@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
@@ -32,19 +33,16 @@ export async function PATCH(request: Request) {
   const lat = normaliseCoord(body.home_lat)
   const lng = normaliseCoord(body.home_lng)
   if (lat === 'invalid' || lng === 'invalid') {
-    return NextResponse.json({ error: 'home_lat/home_lng must be numbers or null' }, { status: 400 })
+    return apiError('api.homeCoordInvalid', 400)
   }
   if (typeof lat === 'number' && (lat < -90 || lat > 90)) {
-    return NextResponse.json({ error: 'home_lat must be between -90 and 90' }, { status: 400 })
+    return apiError('api.homeLatRange', 400)
   }
   if (typeof lng === 'number' && (lng < -180 || lng > 180)) {
-    return NextResponse.json({ error: 'home_lng must be between -180 and 180' }, { status: 400 })
+    return apiError('api.homeLngRange', 400)
   }
   if ((lat === null) !== (lng === null)) {
-    return NextResponse.json(
-      { error: 'home_lat and home_lng must be set or cleared together' },
-      { status: 400 }
-    )
+    return apiError('api.homePair', 400)
   }
 
   // label: null clears; otherwise trimmed + length-capped string.
@@ -55,7 +53,7 @@ export async function PATCH(request: Request) {
     const trimmed = body.home_label.trim()
     label = trimmed ? trimmed.slice(0, MAX_LABEL_LEN) : null
   } else {
-    return NextResponse.json({ error: 'home_label must be a string or null' }, { status: 400 })
+    return apiError('api.homeLabelInvalid', 400)
   }
 
   const update = { home_lat: lat, home_lng: lng, home_label: label }

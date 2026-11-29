@@ -183,10 +183,10 @@ export function ChatInterface() {
         body: JSON.stringify({ recallOtherChats: next }),
       })
       if (!r.ok) throw new Error('failed')
-      setStatus(next ? 'This chat now uses other chats as memory.' : 'This chat now starts clean.')
+      setStatus(next ? t('coach.recallEnabledStatus') : t('coach.recallDisabledStatus'))
     } catch {
       apply(!next)
-      setStatus('Could not change the memory setting. Try again.')
+      setStatus(t('coach.recallFailedStatus'))
     }
   }
 
@@ -319,7 +319,7 @@ export function ChatInterface() {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: `⚠️ ${err.error ?? `Error ${res.status}`}` }
+              ? { ...m, content: `⚠️ ${err.error ?? t('coach.requestFailed')}` }
               : m
           )
         )

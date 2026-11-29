@@ -32,7 +32,7 @@ export function ActivityInsight({ activityId }: { activityId: string }) {
     try {
       const res = await http(`/api/activities/${activityId}/insight`, { method: 'POST' })
       if (!res.ok || !res.body) {
-        const err = await res.json().catch(() => ({ error: 'Failed' }))
+        const err = await res.json().catch(() => ({ error: t('act.insight.failed') }))
         setInsight(`⚠️ ${err.error ?? t('act.insight.failed')}`)
         return
       }
