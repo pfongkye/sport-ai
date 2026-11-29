@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 82. Route playback (constant speed by distance) and chart sync
+Symptom to avoid: a route "prediction" that implies pace, or the whole activity page re-rendering 60 times a second.
+Route: a proposal has no time data, so `routes/route-playback.ts` maps a nominal 30 s (speeds 1x/2x/4x) linearly onto the line length and reuses `positionAt`, `trailUpTo`, `usePlayback` (new `speeds` option), `usePlaybackLayer` and `PlaybackSvgOverlay` (shared with the activity SVG fallback). It is always labelled `routePlayback.note` ("Animation of the course, not a prediction"). State lives in `RouteMapFrame`; cumulative distances are computed once per geometry and playback restarts (paused) when the geometry changes. No autoplay, also under reduced motion. The fullscreen overlay shows a compact `PlaybackControls` panel stacked with the fit button at the bottom (safe-area insets); `fitPaddingFor` bottom padding was raised to clear it, and the SVG fallback has matching bottom padding. The controls are inside the dialog, so the focus trap, Escape and Back keep working.
+Chart sync (activity page only): the playhead is an external store (`map/chart-playhead.ts`, `createPlayheadStore`) created in `ActivityDetail`. `ActivityPlayback` writes it from the ~10 Hz trail clock (`trailTime`), `MetricsChart` reads it with `useSyncExternalStore`, so only the charts re-render, never the page. Chart data is memoized; `chartPlayhead` snaps the cursor to the nearest datum and takes the value from `valueAtTime`. The X axis is numeric so a ReferenceLine can sit at any time. Test ids: `chart-playhead-value`, class `chart-playhead`.
+Follow-ups (not done): elevation profile playhead on `/routes` (`routes/elevation-profile.tsx`), camera follow, downsampling (seam in `map/playback-geo.ts`).
+e2e: `e2e/route-playback.spec.ts`, chart sync in `e2e/activity-playback.spec.ts`. Screenshots in `docs/pr-screenshots/route-playback-chart-sync/`.
+
 ### 81. Activity playback: real-time marker, throttled trail, dot-only fallback
 Symptom to avoid: a 60 fps animation that re-renders the activity page, or a trail that stutters on weak devices.
 Clock: `map/use-playback.ts` (`usePlayback`) drives time from `requestAnimationFrame`. Each frame's `dt` is capped at `MAX_FRAME_DT_MS` (250, in `map/playback-state.ts`) so a background tab or long stall does not jump the marker. Speeds are `PLAYBACK_SPEEDS` (1x, 10x, 60x). No autoplay, also under `prefers-reduced-motion`: the user must press play.

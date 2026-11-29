@@ -7,7 +7,8 @@ import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
 import { lineBounds, toLngLatLine } from '../map/activity-geo'
 import { SvgTrackFallback } from '../map/svg-track-fallback'
 import { setTrackSource } from '../map/track-layers'
-import { usePlaybackLayer, PLAYBACK_COLOR, type PlaybackOverlay } from '../map/use-playback-layer'
+import { PlaybackSvgOverlay } from '../map/playback-svg-overlay'
+import { usePlaybackLayer, type PlaybackOverlay } from '../map/use-playback-layer'
 
 interface ActivityMapProps {
   /** Array of [lat, lng] points (activity stream order). Converted to lng-first once, here. */
@@ -82,37 +83,7 @@ export default function ActivityMap({ path, playback = null }: ActivityMapProps)
   if (unavailable) {
     return (
       <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel}>
-        {playback
-          ? ({ project, unit }) => {
-              const [x, y] = project(playback.position[0], playback.position[1])
-              return (
-                <>
-                  {playback.trail && (
-                    <polyline
-                      data-testid="svg-playback-trail"
-                      points={playback.trail.map((c) => project(c[0], c[1]).join(',')).join(' ')}
-                      fill="none"
-                      stroke={PLAYBACK_COLOR}
-                      strokeWidth={5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  )}
-                  <circle
-                    data-testid="svg-playback-dot"
-                    cx={x}
-                    cy={y}
-                    r={unit * 1.6}
-                    fill={PLAYBACK_COLOR}
-                    stroke="#ffffff"
-                    strokeWidth={3}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </>
-              )
-            }
-          : undefined}
+        {playback ? ({ project, unit }) => <PlaybackSvgOverlay playback={playback} project={project} unit={unit} /> : undefined}
       </SvgTrackFallback>
     )
   }

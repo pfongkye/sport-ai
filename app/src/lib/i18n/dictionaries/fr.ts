@@ -502,6 +502,8 @@ export const fr: Dictionary = {
   'playback.distance': 'Distance',
   'playback.pace': 'Allure',
   'playback.hr': 'Fréquence cardiaque',
+  'routePlayback.group': 'Animation du parcours',
+  'routePlayback.note': 'Animation du parcours, pas une prédiction',
   'routes.title': 'Parcours',
   'routes.subtitle': 'Obtenez un parcours de course en boucle pour la distance et le terrain souhaités, au départ de votre position, de votre domicile ou de n’importe quel lieu.',
   'home.locDenied': 'Autorisation de localisation refusée. Vous pouvez quand même saisir un nom de lieu et enregistrer.',

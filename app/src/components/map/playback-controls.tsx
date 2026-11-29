@@ -16,13 +16,35 @@ export interface PlaybackReadoutItem {
  * Play/pause, restart, speed (1x/10x/60x), a native range scrubber (arrow keys
  * work out of the box) and a live readout. Presentational: state comes from usePlayback.
  */
-export function PlaybackControls({ playback, readout }: { playback: PlaybackApi; readout: PlaybackReadoutItem[] }) {
+export function PlaybackControls({
+  playback,
+  readout,
+  groupLabel,
+  note,
+  compact = false,
+  className,
+}: {
+  playback: PlaybackApi
+  readout: PlaybackReadoutItem[]
+  /** Accessible name of the group. Defaults to the activity wording. */
+  groupLabel?: string
+  /** Always-visible line under the readout (route animation disclaimer). */
+  note?: string
+  /** Tighter layout for the fullscreen overlay panel. */
+  compact?: boolean
+  className?: string
+}) {
   const t = useT()
   const { time, duration, playing, speed } = playback
   const elapsed = formatDuration(Math.floor(time))
   const total = formatDuration(Math.floor(duration))
   return (
-    <div className="mt-3 space-y-3" data-testid="playback-controls" role="group" aria-label={t('playback.group')}>
+    <div
+      className={className ?? (compact ? 'space-y-2' : 'mt-3 space-y-3')}
+      data-testid="playback-controls"
+      role="group"
+      aria-label={groupLabel ?? t('playback.group')}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -70,7 +92,10 @@ export function PlaybackControls({ playback, readout }: { playback: PlaybackApi;
         aria-valuetext={t('playback.elapsedOf', { elapsed, total })}
         data-testid="playback-scrubber"
       />
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-live="off">
+      <dl
+        className={compact ? 'flex flex-wrap gap-x-5 gap-y-1 text-sm' : 'grid grid-cols-2 gap-3 sm:grid-cols-4'}
+        aria-live="off"
+      >
         <div>
           <dt className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">{t('playback.elapsed')}</dt>
           <dd className="font-semibold tabular-nums" data-testid="playback-elapsed">
@@ -86,6 +111,11 @@ export function PlaybackControls({ playback, readout }: { playback: PlaybackApi;
           </div>
         ))}
       </dl>
+      {note && (
+        <p className="text-xs text-[var(--muted-foreground)]" data-testid="playback-note">
+          {note}
+        </p>
+      )}
     </div>
   )
 }
