@@ -24,6 +24,14 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 80. Maps: MapLibre only, one shared base, SVG track fallback without WebGL2
+Behaviour: the activity map (`components/activities/activity-map.tsx`) and the route proposal map (`components/routes/route-map.tsx`) both use the shared base in `components/map/` (`useBaseMap`, `fitMapToBounds`, `whenMapReady` in `base-map.ts`; line layers and arrow image in `track-layers.ts`). Leaflet and react-leaflet are gone. There is NO Leaflet fallback.
+WebGL requirement: `maplibre-gl@6.15` creates its context with `canvas.getContext('webgl2')` only and throws `GPUInitializationError` otherwise; there is no WebGL1 fallback. `hasWebGL()` (`map/webgl.ts`) therefore tests `webgl2` only (do not add `'webgl'`).
+Fallback: when `hasWebGL()` is false, or `new maplibregl.Map` throws, both maps render `SvgTrackFallback` (`map/svg-track-fallback.tsx`): the track as an SVG polyline scaled to its bounds (`map/svg-projection.ts`, x scaled by cos(mean lat) so the shape is not stretched), start (green) and end (red) markers, no tiles, and the `map.basemapUnavailable` note. Test ids: `svg-track-fallback`, `svg-track-line`, `svg-track-start`, `svg-track-end`, `svg-track-note`. Its `children({ project, unit })` render prop is the hook for a playback dot and progressive trail (lng-first positions).
+Coordinates: activity streams are lat-first; `toLngLatLine` (`map/activity-geo.ts`) converts once at the boundary. Everything after that is lng-first. Activity line is orange (#f97316), planned routes stay red.
+New maps must use `useBaseMap` (it sets the worker URL from #39) and render `SvgTrackFallback` when `unavailable`.
+e2e: `e2e/activity-map.spec.ts`. Headless Chromium has no GPU: run with `PW_WEBGL=1` (adds `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`) so the MapLibre canvas renders; without it the WebGL tests skip and the fallback tests still run. `e2e-gps-` tokens make the stub serve a latlng stream. Screenshots in `docs/pr-screenshots/maplibre-activity-map/`.
+
 ### 79. Plan: completed sessions show a completion ring instead of the "Done" badge
 Behaviour: a completed planned session shows a circular progress ring with the percentage in the middle (`components/plan/completion-ring.tsx`). Percentage = `completionPercent()` in `components/plan/plan-format.ts`: linked activity distance / `target_distance_m`, else duration / `target_duration_s`, rounded; above 100% the arc stays a full circle and the number keeps counting (110%). Colours (`completionColor`): under 50 amber, 50-89 blue, 90-110 green, above 110 purple. When it cannot be computed (no target, or the linked activity has no distance/duration) the old "Done" badge stays.
 Data: linked activities are excluded from `ActivePlan.activities`, so `loadActivePlan` fetches their `distance_m`/`duration_s` separately into `PlanSessionRow.completed_distance_m/completed_duration_s`. The article aria-label status becomes "N% done" / "N % fait".
@@ -338,7 +346,7 @@ the worker never starts. (Inferred from the library source and build output; not
 real browser.)
 Fix: `maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs')` in `route-map.tsx`. The file is copied
 from `node_modules/maplibre-gl/dist` into `app/public/` by `scripts/copy-maplibre-worker.mjs`
-(npm `predev`/`prebuild`; output gitignored). Any new MapLibre map needs the same. Also: create
+(npm `predev`/`prebuild`; output gitignored). Any new MapLibre map needs the same (use the shared `useBaseMap`, see #80). Also: create
 the map once and update the GeoJSON source with `setData`, don't re-create it per route.
 Also: the auth proxy must let `.mjs` through. `proxy.ts` matcher AND `isPublicAsset` in
 `lib/supabase/middleware.ts` list static extensions; without `mjs` an unauthenticated request for
