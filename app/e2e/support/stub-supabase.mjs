@@ -8,6 +8,7 @@
 //                             single/maybeSingle -> first row, `limit` honoured)
 //   DELETE /rest/v1/planned_sessions -> removes the matching fixture rows (per access token)
 //   PATCH /rest/v1/user_settings {language} -> remembered per access token (GET returns it back)
+//   PATCH /rest/v1/profiles {primary_goal} -> remembered per access token (GET returns it back; null clears it)
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   other /rest/v1 writes  -> 201 with an empty body
 //
@@ -92,12 +93,30 @@ http
         })
         return
       }
+      if (req.method === 'PATCH' && table === 'profiles') {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          try {
+            const body = JSON.parse(raw || '{}')
+            if ('primary_goal' in body) state.goal = body.primary_goal
+          } catch {
+            // ignore malformed bodies, like any other stubbed write
+          }
+          if ((req.headers.prefer || '').includes('return=representation')) {
+            return send(res, 200, [{ id: USER.id }])
+          }
+          send(res, 204)
+        })
+        return
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 201)
       let rows = TABLES[table] ?? []
       if (table === 'user_settings' && state.language) {
         rows = [{ user_id: USER.id, language: state.language, timezone: 'UTC' }]
       }
       // Tokens starting with `e2e-new-` are a user who has not completed onboarding yet (no profile row).
+      if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)

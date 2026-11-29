@@ -423,6 +423,14 @@ export async function persistPlan(
     throw new PlanGenerationError('PERSIST_FAILED', 'Could not save the plan sessions.')
   }
 
+  // Last step, so a failed save never changes the goal. The new plan's goal wins over a manual
+  // edit. A failure here is logged only: the plan is already saved.
+  const { error: goalErr } = await supabase
+    .from('profiles')
+    .update({ primary_goal: (plan.goal.trim() || goal).slice(0, 300) })
+    .eq('id', userId)
+  if (goalErr) logPersistError('update profile goal', goalErr)
+
   return { planId: inserted.id, archivedPlanIds }
 }
 

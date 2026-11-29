@@ -5,6 +5,7 @@ import { sportLabel } from '@/lib/i18n/labels'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import Link from 'next/link'
+import { GoalEditor } from '@/components/dashboard/goal-editor'
 import { readTzCookie } from '@/lib/plan/request-timezone'
 import { getAthleteTimezone } from '@/lib/plan/session-guard'
 import type { Metadata } from 'next'
@@ -59,11 +60,7 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold text-[var(--foreground)]">
           {t('dash.greeting', { name: profile?.display_name ?? t('dash.athlete') })}
         </h1>
-        {profile?.primary_goal && (
-          <p className="text-sm text-[var(--muted-foreground)] mt-1">
-            {t('dash.goal', { goal: profile.primary_goal })}
-          </p>
-        )}
+        <GoalEditor goal={profile?.primary_goal ?? null} />
       </div>
 
       {/* This week summary */}

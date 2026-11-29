@@ -238,6 +238,81 @@ describe('generateTrainingPlan (mocked generateObject)', () => {
   })
 })
 
+describe('dashboard goal (profiles.primary_goal)', () => {
+  const MANUAL = 'My manually edited goal'
+  const withManualGoal = (failOn: string[] = []) =>
+    seed({ profiles: [{ id: USER, primary_goal: MANUAL, training_days: ['monday', 'wednesday', 'friday', 'saturday'], sport_prefs: ['run'] }] }, failOn)
+  const goalOf = (t: Record<string, Record<string, unknown>[]>) => t.profiles.find((p) => p.id === USER)?.primary_goal
+
+  beforeEach(() => {
+    generateObjectMock.mockReset()
+  })
+
+  it('a saved plan sets the profile goal to the plan goal, overriding a manual edit', async () => {
+    const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 12 })
+    generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
+    const { client, tables, calls } = withManualGoal()
+    await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
+    expect(goalOf(tables)).toBe('Marathon 3h30')
+    expect(goalOf(tables)).toBe(tables.training_plans[0].goal)
+    // last write: after the sessions insert
+    const writes = calls.filter((c) => c.op !== 'select').map((c) => `${c.table}.${c.op}`)
+    expect(writes[writes.length - 1]).toBe('profiles.update')
+    expect(writes.indexOf('profiles.update')).toBeGreaterThan(writes.indexOf('planned_sessions.insert'))
+  })
+
+  it('caps the stored goal at 300 characters', async () => {
+    const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 12 })
+    generateObjectMock.mockResolvedValue({ object: { ...validPlanFor(sk), goal: 'g'.repeat(400) } })
+    const { client, tables } = withManualGoal()
+    await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
+    expect(String(goalOf(tables))).toHaveLength(300)
+  })
+
+  it('leaves the goal unchanged when the guardrails reject the plan', async () => {
+    const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 12 })
+    const bad = validPlanFor(sk)
+    bad.sessions.push({ ...bad.sessions[0], scheduledDate: '2027-03-01' })
+    generateObjectMock.mockResolvedValue({ object: bad })
+    const { client, tables } = withManualGoal()
+    await expect(generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })).rejects.toBeInstanceOf(PlanGenerationError)
+    expect(goalOf(tables)).toBe(MANUAL)
+  })
+
+  it('leaves the goal unchanged when the model fails', async () => {
+    generateObjectMock.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error('model unavailable'), { name: 'APICallError' }))
+    )
+    const { client, tables } = withManualGoal()
+    await expect(generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })).rejects.toMatchObject({ code: 'GENERATION_FAILED' })
+    expect(goalOf(tables)).toBe(MANUAL)
+  })
+
+  it('leaves the goal unchanged when the sessions insert fails', async () => {
+    const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 12 })
+    generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
+    const { client, tables } = withManualGoal(['planned_sessions.insert'])
+    await expect(generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })).rejects.toMatchObject({ code: 'PERSIST_FAILED' })
+    expect(goalOf(tables)).toBe(MANUAL)
+  })
+
+  it('still returns the plan (and logs) when the profile update fails', async () => {
+    const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 12 })
+    generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
+    const { client, tables } = withManualGoal(['profiles.update'])
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const r = await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
+      expect(r.sessionCount).toBeGreaterThan(10)
+      expect(tables.training_plans).toHaveLength(1)
+      expect(goalOf(tables)).toBe(MANUAL)
+      expect(spy.mock.calls.some((c) => c[0] === '[plan/persist] update profile goal failed')).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
 describe('persist failure logging', () => {
   beforeEach(() => {
     generateObjectMock.mockReset()

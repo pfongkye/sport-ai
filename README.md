@@ -216,6 +216,9 @@ Open [http://localhost:3000](http://localhost:3000).
 You'll be redirected to `/login`. On first login you'll be sent through `/onboarding` to
 set your profile and goal, then land on `/dashboard`.
 
+The dashboard shows your goal. Use the pencil button to edit it (clear it to remove it). Whenever the
+coach or the Plan page saves a new training plan, that plan's goal becomes your current goal.
+
 ---
 
 ## 6. Mobile Testing with Ngrok
