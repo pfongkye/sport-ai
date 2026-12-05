@@ -24,6 +24,25 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 83. Route suggestion failures: read the structured logs, not the UI
+The client collapses every HTTP >= 500 into the generic `error.server` message, so the UI cannot tell
+a missing ORS key from a missing table. `POST /api/routes/suggest` logs one JSON line per failure
+(`lib/log.ts`, `lib/integrations/ors/log.ts`); Cloud Logging reads `severity` and `jsonPayload`:
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="sportai-app" AND jsonPayload.event="route_suggest_failed"' --limit 20 --format=json
+# key problems (logged once per process):  jsonPayload.event="ors_auth_problem"
+```
+- `stage`: `resolve_location` (profile/activity lookup), `geocode`, `directions` (ORS round trips),
+  `elevation`, `select`, `cache_insert` (insert into `suggested_routes`).
+- `sentinel`: `ORS_UNAUTHORIZED` (key unset or ORS 401/403: set `ORS_API_KEY`, check quota),
+  `ORS_RATE_LIMITED` (429, see the `[ors-quota]` line), `ORS_TIMEOUT` (8 s per call), `ORS_UNAVAILABLE`
+  (ORS 5xx, see `upstreamStatus`/`upstreamBody`), `NO_LOCATION`, `ORS_NO_ROUTE`, `ORS_LOOP_TOO_FAR`.
+  `sentinel: null` is an unexpected error: look at `db.code` (`42P01` = migration 014 not applied,
+  `42501` = RLS) and `stack`.
+- `status` is the HTTP status returned to the client. 5xx logs as `ERROR`, 4xx as `WARNING`.
+- Never logged: the ORS key, coordinates, place text, home address. `upstreamBody` is cut to 300 chars
+  and `api_key=`/`Authorization` values are masked. Keep it that way when adding fields.
+
 ### 82. Route playback (constant speed by distance) and chart sync
 Symptom to avoid: a route "prediction" that implies pace, or the whole activity page re-rendering 60 times a second.
 Route: a proposal has no time data, so `routes/route-playback.ts` maps a nominal 30 s (speeds 1x/2x/4x) linearly onto the line length and reuses `positionAt`, `trailUpTo`, `usePlayback` (new `speeds` option), `usePlaybackLayer` and `PlaybackSvgOverlay` (shared with the activity SVG fallback). It is always labelled `routePlayback.note` ("Animation of the course, not a prediction"). State lives in `RouteMapFrame`; cumulative distances are computed once per geometry and playback restarts (paused) when the geometry changes. No autoplay, also under reduced motion. The fullscreen overlay shows a compact `PlaybackControls` panel stacked with the fit button at the bottom (safe-area insets); `fitPaddingFor` bottom padding was raised to clear it, and the SVG fallback has matching bottom padding. The controls are inside the dialog, so the focus trap, Escape and Back keep working.
