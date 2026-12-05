@@ -493,6 +493,8 @@ export const en = {
   'playback.distance': 'Distance',
   'playback.pace': 'Pace',
   'playback.hr': 'Heart rate',
+  'routePlayback.group': 'Course animation',
+  'routePlayback.note': 'Animation of the course, not a prediction',
   'routes.title': 'Routes',
   'routes.subtitle': 'Get a round-trip running route for the distance and terrain you want, starting from your location, home, or any place.',
   'home.locDenied': 'Location permission denied. You can still type a place label and save.',

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { createPlayheadStore } from '../map/chart-playhead'
 import { http } from '@/lib/http'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,8 @@ export function ActivityDetail({
   const t = useT()
   const locale = useLocale()
   const [deleting, setDeleting] = useState(false)
+  // Shared playback playhead: charts subscribe, so frame updates never re-render this page.
+  const [playhead] = useState(createPlayheadStore)
 
   const streamByType = new Map(streams.map((s) => [s.stream_type, s.data]))
   const latlng = streamByType.get('latlng') as { t: number; v: [number, number] }[] | undefined
@@ -118,6 +121,7 @@ export function ActivityDetail({
           <CardContent className="pt-6">
             <ActivityPlayback
               latlng={latlng}
+              playhead={playhead}
               heartrate={streamByType.get('heartrate') as { t: number; v: number }[] | undefined}
               pace={streamByType.get('pace') as { t: number; v: number }[] | undefined}
             />
@@ -133,6 +137,7 @@ export function ActivityDetail({
             points={(streamByType.get('heartrate') as { t: number; v: number }[]) ?? []}
             color="#ef4444"
             kind="hr"
+            playhead={playhead}
             unit=""
           />
           <MetricsChart
@@ -140,12 +145,14 @@ export function ActivityDetail({
             points={(streamByType.get('pace') as { t: number; v: number }[]) ?? []}
             color="#f97316"
             kind="pace"
+            playhead={playhead}
           />
           <MetricsChart
             title={t('act.chart.cadence')}
             points={(streamByType.get('cadence') as { t: number; v: number }[]) ?? []}
             color="#8b5cf6"
             kind="cadence"
+            playhead={playhead}
             unit=""
           />
           <MetricsChart
@@ -153,6 +160,7 @@ export function ActivityDetail({
             points={(streamByType.get('altitude') as { t: number; v: number }[]) ?? []}
             color="#3b82f6"
             kind="altitude"
+            playhead={playhead}
             unit=" m"
           />
           <MetricsChart
@@ -160,6 +168,7 @@ export function ActivityDetail({
             points={(streamByType.get('power') as { t: number; v: number }[]) ?? []}
             color="#eab308"
             kind="power"
+            playhead={playhead}
             unit=" W"
           />
         </CardContent>

@@ -162,6 +162,37 @@ test.describe('activity playback on the SVG fallback', () => {
     await ctx.close()
   })
 
+  test('chart playhead follows the scrubber and shows the value at that point', async ({ page, context, baseURL }, info) => {
+    await open(page, context, baseURL!, info)
+    await hydrated(page)
+    const hrValue = page.getByTestId('chart-playhead-value').first()
+    const line = page.locator('.chart-playhead').first()
+    await expect(hrValue).toHaveText('120 bpm')
+    await expect(line).toBeAttached()
+    const x0 = (await line.locator('line').first().getAttribute('x1'))!
+    await page.getByTestId('playback-scrubber').fill('1475')
+    await expect(hrValue).toHaveText('150 bpm')
+    await expect.poll(async () => line.locator('line').first().getAttribute('x1')).not.toBe(x0)
+    const x1 = Number(await line.locator('line').first().getAttribute('x1'))
+    await page.getByTestId('playback-scrubber').fill('2950')
+    await expect(hrValue).toHaveText('179 bpm')
+    expect(Number(await line.locator('line').first().getAttribute('x1'))).toBeGreaterThan(x1)
+    await page.getByTestId('playback-scrubber').fill('1475')
+    await expect(hrValue).toHaveText('150 bpm')
+    await page.locator('.recharts-wrapper').first().scrollIntoViewIfNeeded()
+    await shot(page, info, 'chart-playhead')
+  })
+
+  test('chart playhead moves while playing', async ({ page, context, baseURL }, info) => {
+    await open(page, context, baseURL!, info)
+    await hydrated(page)
+    const hrValue = page.getByTestId('chart-playhead-value').first()
+    await page.getByRole('button', { name: '60x' }).click()
+    await page.getByRole('button', { name: 'Play' }).click()
+    await expect.poll(async () => Number((await hrValue.textContent())!.split(' ')[0]), { timeout: 15_000 }).toBeGreaterThan(122)
+    await page.getByRole('button', { name: 'Pause' }).click()
+  })
+
   test('shows no map or playback UI for an activity without GPS', async ({ page, context, baseURL }, info) => {
     await open(page, context, baseURL!, info, 'e2e-nogps')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible(SLOW)

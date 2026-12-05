@@ -1,10 +1,11 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { formatDistance, formatPace } from '@/lib/utils'
 import { toTimedLngLatLine } from '../map/activity-geo'
+import type { PlayheadStore } from '../map/chart-playhead'
 import {
   cumulativeDistances,
   normalizeTimes,
@@ -30,6 +31,8 @@ interface ActivityPlaybackProps {
   latlng: { t: number; v: [number, number] }[]
   heartrate?: TimedStreamPoint[]
   pace?: TimedStreamPoint[]
+  /** Shared playhead for chart sync, published at ~10 Hz (the trail clock). Optional. */
+  playhead?: PlayheadStore
 }
 
 /**
@@ -37,10 +40,10 @@ interface ActivityPlaybackProps {
  * (interpolated between GPS points); the same overlay drives MapLibre and the
  * SVG fallback. Controls are hidden when there is nothing to play (fewer than
  * two points or no time span). Playback state lives here, not in the whole
- * activity page, so 60 fps updates re-render only the map card; chart sync
- * (FEAT-003) can lift it.
+ * activity page, so 60 fps updates re-render only the map card. Charts follow
+ * through `playhead`, an external store written from the ~10 Hz trail clock.
  */
-export function ActivityPlayback({ latlng, heartrate, pace }: ActivityPlaybackProps) {
+export function ActivityPlayback({ latlng, heartrate, pace, playhead }: ActivityPlaybackProps) {
   const t = useT()
   const locale = useLocale()
   const path = useMemo(() => latlng.map((p) => p.v), [latlng])
@@ -51,6 +54,14 @@ export function ActivityPlayback({ latlng, heartrate, pace }: ActivityPlaybackPr
   }, [latlng])
   const available = track.line.length > 1 && track.duration > 0
   const playback = usePlayback({ duration: available ? track.duration : 0 })
+
+  // Chart sync: stream time of the throttled trail clock (not the 60 fps clock).
+  const trailAt = track.origin + playback.trailTime
+  useEffect(() => {
+    if (!playhead || !available) return
+    playhead.set(trailAt)
+  }, [playhead, available, trailAt])
+  useEffect(() => () => playhead?.set(null), [playhead])
 
   const position = available ? positionAtTime(track.line, track.cumulative, track.times, playback.time) : null
   const trail = useMemo(() => {
