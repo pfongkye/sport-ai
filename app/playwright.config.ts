@@ -14,9 +14,15 @@ const APP_PORT = Number(process.env.E2E_APP_PORT || 3100)
 const STUB_PORT = Number(process.env.STUB_SUPABASE_PORT || 54321)
 const baseURL = `http://localhost:${APP_PORT}`
 
+// PW_WEBGL=1: software WebGL2 (SwiftShader) for headless Chromium without a GPU, so MapLibre can render.
+const webglArgs = process.env.PW_WEBGL
+  ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+  : []
 const launchOptions = process.env.PW_CHROMIUM_PATH
-  ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ['--no-sandbox'] }
-  : {}
+  ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ['--no-sandbox', ...webglArgs] }
+  : webglArgs.length
+    ? { args: webglArgs }
+    : {}
 const chromium = { ...devices['Desktop Chrome'], launchOptions }
 // Chromium-based phone profiles (avoid needing WebKit); same viewport/touch/DPR as the devices.
 const phone = (width: number, height: number) => ({

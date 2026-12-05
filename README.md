@@ -947,7 +947,7 @@ npx supabase gen types typescript \
 | Voice | Web Speech API + OpenAI Whisper |
 | Activity parsing | fit-file-parser (.FIT), gpxparser (.GPX), custom (.TCX) |
 | Charts | Recharts |
-| Maps | Leaflet + react-leaflet |
+| Maps | MapLibre GL (OSM raster basemap; SVG track fallback without WebGL2) |
 | Dev infra | Docker Compose + Ngrok |
 | Prod hosting | Vercel + Supabase managed |
 

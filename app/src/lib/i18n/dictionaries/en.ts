@@ -480,6 +480,8 @@ export const en = {
   'routes.closeFullscreen': 'Close full screen map',
   'routes.fit': 'Fit route to screen',
   'routes.mapAria': 'Map of the suggested running route',
+  'map.basemapUnavailable': 'Basemap unavailable',
+  'map.activityAria': 'Map of the activity track',
   'routes.title': 'Routes',
   'routes.subtitle': 'Get a round-trip running route for the distance and terrain you want, starting from your location, home, or any place.',
   'home.locDenied': 'Location permission denied. You can still type a place label and save.',

@@ -55,6 +55,18 @@ export const TABLES = {
   activity_streams: [],
 }
 
+// GPS stream for an activity detail page (opt-in: tokens starting with `e2e-gps-`; other users get no
+// streams, so their activity pages show no map). Rows are { t seconds, v: [lat, lng] } (lat-first).
+export const GPS_STREAMS = [
+  {
+    stream_type: 'latlng',
+    data: Array.from({ length: 60 }, (_, i) => {
+      const a = (i / 59) * 2 * Math.PI
+      return { t: i * 50, v: [44.8378 + 0.006 * Math.sin(a), -0.5792 + 0.012 * (1 - Math.cos(a))] }
+    }),
+  },
+]
+
 // Browser-side /api/* responses (used by page.route in e2e/support/mock-api.ts).
 export const SUGGESTED_ROUTE = {
   id: 'route-1',
