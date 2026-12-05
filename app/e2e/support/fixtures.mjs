@@ -57,18 +57,22 @@ export const TABLES = {
 
 // GPS stream for an activity detail page (opt-in: tokens starting with `e2e-gps-`; other users get no
 // streams, so their activity pages show no map). Rows are { t seconds, v: [lat, lng] } (lat-first).
-export const GPS_STREAMS = [
+export const gpsStreams = (stepSeconds = 50) => [
   {
     stream_type: 'latlng',
     data: Array.from({ length: 60 }, (_, i) => {
       const a = (i / 59) * 2 * Math.PI
-      return { t: i * 50, v: [44.8378 + 0.006 * Math.sin(a), -0.5792 + 0.012 * (1 - Math.cos(a))] }
+      return { t: i * stepSeconds, v: [44.8378 + 0.006 * Math.sin(a), -0.5792 + 0.012 * (1 - Math.cos(a))] }
     }),
   },
   // Heart rate and pace on the same clock (playback readout).
-  { stream_type: 'heartrate', data: Array.from({ length: 60 }, (_, i) => ({ t: i * 50, v: 120 + i })) },
-  { stream_type: 'pace', data: Array.from({ length: 60 }, (_, i) => ({ t: i * 50, v: 300 })) },
+  { stream_type: 'heartrate', data: Array.from({ length: 60 }, (_, i) => ({ t: i * stepSeconds, v: 120 + i })) },
+  { stream_type: 'pace', data: Array.from({ length: 60 }, (_, i) => ({ t: i * stepSeconds, v: 300 })) },
 ]
+// 59 steps: default 2950 s (49:10), `e2e-gps-short-` 590 s (about 10 min), `e2e-gps-long-` 10620 s (2:57:00).
+export const GPS_STREAMS = gpsStreams()
+export const GPS_STREAMS_SHORT = gpsStreams(10)
+export const GPS_STREAMS_LONG = gpsStreams(180)
 
 // Browser-side /api/* responses (used by page.route in e2e/support/mock-api.ts).
 export const SUGGESTED_ROUTE = {

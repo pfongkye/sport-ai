@@ -17,6 +17,7 @@ import {
   type TimedStreamPoint,
 } from '../map/playback-geo'
 import { PlaybackControls, type PlaybackReadoutItem } from '../map/playback-controls'
+import { adaptiveSpeeds, replayLength } from '../map/playback-state'
 import { usePlayback } from '../map/use-playback'
 import type { PlaybackOverlay } from '../map/use-playback-layer'
 
@@ -53,7 +54,12 @@ export function ActivityPlayback({ latlng, heartrate, pace, playhead }: Activity
     return { line, times, origin: raw[0] ?? 0, cumulative: cumulativeDistances(line), duration: playbackDuration(times) }
   }, [latlng])
   const available = track.line.length > 1 && track.duration > 0
-  const playback = usePlayback({ duration: available ? track.duration : 0 })
+  const { speeds, defaultSpeed } = useMemo(() => adaptiveSpeeds(track.duration), [track.duration])
+  const playback = usePlayback({ duration: available ? track.duration : 0, speeds, defaultSpeed })
+  const speedHint = (speed: number) => {
+    const { unit, value } = replayLength(track.duration, speed)
+    return t(unit === 's' ? 'playback.approxSeconds' : 'playback.approxMinutes', { n: value })
+  }
 
   // Chart sync: stream time of the throttled trail clock (not the 60 fps clock).
   const trailAt = track.origin + playback.trailTime
@@ -84,7 +90,7 @@ export function ActivityPlayback({ latlng, heartrate, pace, playhead }: Activity
   return (
     <>
       <ActivityMap path={path} playback={overlay} />
-      {available && <PlaybackControls playback={playback} readout={readout} />}
+      {available && <PlaybackControls playback={playback} readout={readout} speedHint={speedHint} />}
     </>
   )
 }

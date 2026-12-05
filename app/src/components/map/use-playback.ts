@@ -20,6 +20,8 @@ export interface UsePlaybackOptions {
   duration: number
   /** Selectable speed multipliers. Defaults to PLAYBACK_SPEEDS (activities); routes pass their own. */
   speeds?: readonly number[]
+  /** Speed selected on mount. Defaults to 1x. */
+  defaultSpeed?: number
 }
 
 export interface PlaybackApi extends PlaybackState {
@@ -43,8 +45,8 @@ export interface PlaybackApi extends PlaybackState {
  * Time advances by performance.now()-style frame deltas capped at
  * MAX_FRAME_DT_MS, so a throttled tab does not make the dot jump.
  */
-export function usePlayback({ duration, speeds = PLAYBACK_SPEEDS }: UsePlaybackOptions): PlaybackApi {
-  const [state, setState] = useState<PlaybackState>(INITIAL_PLAYBACK)
+export function usePlayback({ duration, speeds = PLAYBACK_SPEEDS, defaultSpeed }: UsePlaybackOptions): PlaybackApi {
+  const [state, setState] = useState<PlaybackState>(() => withSpeed(INITIAL_PLAYBACK, defaultSpeed ?? INITIAL_PLAYBACK.speed))
   const [trailTime, setTrailTime] = useState(0)
   const [trailDegraded, setTrailDegraded] = useState(false)
   const stateRef = useRef(state)

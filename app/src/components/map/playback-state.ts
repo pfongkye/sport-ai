@@ -3,7 +3,80 @@
  * React and the DOM so they can be unit tested (AGENTS.md #81).
  */
 
+/** Fixed speeds used when no duration is known (see adaptiveSpeeds for activities). */
 export const PLAYBACK_SPEEDS = [1, 10, 60] as const
+
+/**
+ * Wall-clock seconds a replay should last at the slow, default and fast chip.
+ * The default is rounded UP to a round multiplier (so it never exceeds this
+ * target); slow and fast snap to the nearest one.
+ */
+export const TARGET_REPLAY_SECONDS = [60, 25, 10] as const
+
+/** The default replay must finish within this many wall-clock seconds (up to MAX_GUARANTEED_DURATION). */
+export const MAX_DEFAULT_REPLAY_SECONDS = 30
+
+/** Round multipliers the chips snap to. Min 1x, max 2000x. */
+export const NICE_SPEEDS = [1, 2, 5, 10, 20, 30, 60, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000] as const
+
+/** Longest activity (seconds) for which the default is guaranteed to replay in under 30 s: 25 s x 1000x. */
+export const MAX_GUARANTEED_DURATION = TARGET_REPLAY_SECONDS[1] * 1000
+
+export interface AdaptiveSpeeds {
+  /** Three distinct, ascending multipliers (slow, default, fast). */
+  speeds: [number, number, number]
+  /** The speed selected on mount (the middle chip). */
+  defaultSpeed: number
+}
+
+const LAST = NICE_SPEEDS.length - 1
+
+/** Index of the NICE_SPEEDS entry closest to `raw` on a log scale. */
+function nearestNice(raw: number): number {
+  const target = Math.log(Math.min(Math.max(raw, NICE_SPEEDS[0]), NICE_SPEEDS[LAST]))
+  let best = 0
+  for (let i = 1; i <= LAST; i++) {
+    if (Math.abs(Math.log(NICE_SPEEDS[i]) - target) < Math.abs(Math.log(NICE_SPEEDS[best]) - target)) best = i
+  }
+  return best
+}
+
+/** Index of the smallest NICE_SPEEDS entry that is at least `raw` (the last one if none). */
+function ceilNice(raw: number): number {
+  const i = NICE_SPEEDS.findIndex((n) => n >= raw)
+  return i === -1 ? LAST : i
+}
+
+/**
+ * Speeds for an activity of `duration` seconds. The default (middle chip,
+ * selected on mount) is the smallest round multiplier that replays in at most
+ * 25 s, so it finishes in under 30 s for any run up to MAX_GUARANTEED_DURATION
+ * (about 6.9 h). Slow targets about 60 s and fast about 10 s, snapped to the
+ * nearest round value. Speeds are clamped to 1..2000x; when snapping or
+ * clamping makes chips collide, the neighbours move one step so the three stay
+ * distinct and ascending. An unknown duration (0, negative, NaN) falls back to
+ * the fixed PLAYBACK_SPEEDS.
+ */
+export function adaptiveSpeeds(duration: number): AdaptiveSpeeds {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return { speeds: [...PLAYBACK_SPEEDS], defaultSpeed: PLAYBACK_SPEEDS[1] }
+  }
+  const [slow, def, fast] = TARGET_REPLAY_SECONDS
+  // The middle chip needs one step above it (fast) and one below it (slow).
+  const b = Math.min(Math.max(ceilNice(duration / def), 1), LAST - 1)
+  const a = Math.min(nearestNice(duration / slow), b - 1)
+  const c = Math.max(nearestNice(duration / fast), b + 1)
+  const speeds: [number, number, number] = [NICE_SPEEDS[a], NICE_SPEEDS[b], NICE_SPEEDS[c]]
+  return { speeds, defaultSpeed: speeds[1] }
+}
+
+/** Approximate wall-clock length of a replay, rounded to whole seconds (under 2 min) or minutes. */
+export function replayLength(duration: number, speed: number): { unit: 's' | 'min'; value: number } {
+  const seconds = Number.isFinite(duration) && speed > 0 ? Math.max(0, duration / speed) : 0
+  return seconds < 120
+    ? { unit: 's', value: Math.max(1, Math.round(seconds)) }
+    : { unit: 'min', value: Math.round(seconds / 60) }
+}
 
 export interface PlaybackState {
   /** Elapsed seconds, 0..duration. */

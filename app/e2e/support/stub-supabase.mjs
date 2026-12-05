@@ -9,7 +9,8 @@
 //   DELETE /rest/v1/planned_sessions -> removes the matching fixture rows (per access token)
 //   PATCH /rest/v1/user_settings {language} -> remembered per access token (GET returns it back)
 //   PATCH /rest/v1/profiles {primary_goal} -> remembered per access token (GET returns it back; null clears it)
-//   Tokens starting with `e2e-gps-` get a latlng stream on every activity (activity map).
+//   Tokens starting with `e2e-gps-` get a latlng stream on every activity (activity map);
+//   `e2e-gps-short-` makes it 590 s, `e2e-gps-long-` 10620 s (adaptive playback speeds).
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
 //   other /rest/v1 writes  -> 201 with an empty body
@@ -19,7 +20,7 @@
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
-import { USER, TABLES, GPS_STREAMS, planFixtures, planActivities, manyActivities } from './fixtures.mjs'
+import { USER, TABLES, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, planFixtures, planActivities, manyActivities } from './fixtures.mjs'
 
 const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 
@@ -137,7 +138,7 @@ http
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)
       if (token.startsWith(MANY_TOKEN_PREFIX) && table === 'activities') rows = manyActivitiesPage(url.searchParams)
-      if (token.startsWith('e2e-gps-') && table === 'activity_streams') rows = GPS_STREAMS
+      if (token.startsWith('e2e-gps-') && table === 'activity_streams') rows = token.startsWith('e2e-gps-short-') ? GPS_STREAMS_SHORT : token.startsWith('e2e-gps-long-') ? GPS_STREAMS_LONG : GPS_STREAMS
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)
       const limit = Number(url.searchParams.get('limit'))
       if (limit > 0) rows = rows.slice(0, limit)

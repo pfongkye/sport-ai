@@ -487,6 +487,8 @@ export const en = {
   'playback.pause': 'Pause',
   'playback.restart': 'Restart',
   'playback.speed': 'Playback speed',
+  'playback.approxSeconds': '~{n} s',
+  'playback.approxMinutes': '~{n} min',
   'playback.scrubber': 'Playback position',
   'playback.elapsedOf': '{elapsed} of {total}',
   'playback.elapsed': 'Elapsed',
