@@ -4,6 +4,7 @@ import {
   MAX_FRAME_DT_MS,
   PLAYBACK_SPEEDS,
   adaptiveSpeeds,
+  MAX_DEFAULT_REPLAY_SECONDS,
   advance,
   createFrameBudget,
   evaluateFrames,
@@ -137,31 +138,45 @@ describe('frame budget', () => {
 
 describe('adaptiveSpeeds', () => {
   const table = (min: number) => adaptiveSpeeds(min * 60).speeds
-  it('scales with run length (replay about 90 s / 45 s / 15 s)', () => {
-    expect(table(10)).toEqual([5, 10, 30])
-    expect(table(30)).toEqual([20, 30, 120])
-    expect(table(60)).toEqual([30, 100, 200])
-    expect(adaptiveSpeeds(2950).speeds).toEqual([30, 60, 200])
+  it('scales with run length (default replay about 25 s, slow 60 s, fast 10 s)', () => {
+    expect(table(10)).toEqual([10, 30, 60])
+    expect(table(30)).toEqual([30, 100, 200])
+    expect(table(60)).toEqual([60, 150, 300])
+    expect(table(180)).toEqual([200, 500, 1000])
+    expect(table(360)).toEqual([300, 1000, 2000])
+    expect(adaptiveSpeeds(2950).speeds).toEqual([60, 150, 300])
   })
   it('selects the middle chip by default', () => {
-    expect(adaptiveSpeeds(2950).defaultSpeed).toBe(60)
-    expect(adaptiveSpeeds(600).defaultSpeed).toBe(10)
+    expect(adaptiveSpeeds(2950).defaultSpeed).toBe(150)
+    expect(adaptiveSpeeds(600).defaultSpeed).toBe(30)
   })
-  it('clamps to 200x and shifts neighbours so chips stay distinct for long runs', () => {
-    expect(table(180)).toEqual([100, 120, 200])
-    expect(adaptiveSpeeds(100 * 3600).speeds).toEqual([100, 120, 200])
+  it('rounds the default up, never down', () => {
+    // 10800 / 25 = 432 -> 500x (21.6 s), not 300x (36 s)
+    expect(adaptiveSpeeds(10800).defaultSpeed).toBe(500)
+  })
+  it('keeps the default replay under 30 s for any run from 1 min to 6 h, with distinct ascending chips', () => {
+    for (let d = 60; d <= 6 * 3600; d += 37) {
+      const { speeds, defaultSpeed } = adaptiveSpeeds(d)
+      expect(d / defaultSpeed).toBeLessThanOrEqual(MAX_DEFAULT_REPLAY_SECONDS)
+      expect(defaultSpeed).toBe(speeds[1])
+      expect(speeds[0]).toBeLessThan(speeds[1])
+      expect(speeds[1]).toBeLessThan(speeds[2])
+    }
   })
   it('clamps to 1x and keeps chips distinct for very short runs', () => {
     expect(adaptiveSpeeds(10).speeds).toEqual([1, 2, 5])
     expect(adaptiveSpeeds(1).speeds).toEqual([1, 2, 5])
   })
-  it('always returns three distinct ascending values within 1..200', () => {
+  it('clamps to 2000x and shifts neighbours so chips stay distinct for extreme runs', () => {
+    expect(adaptiveSpeeds(100 * 3600).speeds).toEqual([1000, 1500, 2000])
+  })
+  it('always returns three distinct ascending values within 1..2000', () => {
     for (const d of [1, 5, 30, 90, 300, 900, 2950, 7200, 20000, 86400, 1e7]) {
       const [a, b, c] = adaptiveSpeeds(d).speeds
       expect(a).toBeLessThan(b)
       expect(b).toBeLessThan(c)
       expect(a).toBeGreaterThanOrEqual(1)
-      expect(c).toBeLessThanOrEqual(200)
+      expect(c).toBeLessThanOrEqual(2000)
     }
   })
   it('falls back to the fixed speeds for 0, negative or non-finite durations', () => {
@@ -175,8 +190,8 @@ describe('adaptiveSpeeds', () => {
 
 describe('replayLength', () => {
   it('rounds to seconds under 2 min and to minutes above', () => {
-    expect(replayLength(2950, 200)).toEqual({ unit: 's', value: 15 })
-    expect(replayLength(2950, 60)).toEqual({ unit: 's', value: 49 })
+    expect(replayLength(2950, 300)).toEqual({ unit: 's', value: 10 })
+    expect(replayLength(2950, 150)).toEqual({ unit: 's', value: 20 })
     expect(replayLength(2950, 30)).toEqual({ unit: 's', value: 98 })
     expect(replayLength(2950, 10)).toEqual({ unit: 'min', value: 5 })
   })
