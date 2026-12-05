@@ -24,6 +24,22 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 86. Route suggestions 502 `ORS_UNAVAILABLE` with `upstreamStatus: 410`: `api.openrouteservice.org` was removed, new host has NEW PATHS
+Symptom: every `POST /api/routes/suggest` fails at `stage: directions`, `sentinel: ORS_UNAVAILABLE`, `upstreamStatus: 410`; a direct curl to any profile also returns 410. Swapping only the host to `https://api.heigit.org` gives 404.
+Cause: the openrouteservice team removed the old host on 2026-11-24. HeiGIT APIs now use `api.heigit.org/<service>/<version>`: directions `/openrouteservice/v2/directions/...`, geocoding `/pelias/v1/search` (was `/geocode/search`), elevation `/openelevationservice/v0`. Same API key and quota (source: ask.openrouteservice.org, "Deprecating api.openrouteservice.org in favour of api.heigit.org").
+Fix: `lib/integrations/ors/config.ts` defaults `ORS_BASE_URL=https://api.heigit.org/openrouteservice` (client appends `/v2/directions/...`) and the new `ORS_GEOCODE_BASE_URL=https://api.heigit.org/pelias/v1` (client appends `/search`). Cloud Run sets neither, so redeploy the app. Self-hosted ORS: set `ORS_BASE_URL` to its origin. Geocoding failures return null silently (place-name start falls back to "needs a coordinate"), so check it separately. A 410 from an upstream means gone for good: check the host/URL before retrying.
+Trap: setting `ORS_BASE_URL=https://api.heigit.org` (host only) on Cloud Run overrides the code default and yields an nginx HTML 404. `classifyOrsError` used to report that as `ORS_NO_ROUTE` (422, "try another distance"); now any 410, and a 404 with an HTML body, is `ORS_UNAVAILABLE` (502) with cause "check ORS_BASE_URL". Real ORS "no route" answers are JSON and stay `ORS_NO_ROUTE`.
+
+### 85. Agents must not read secrets through the shell either (grep -r leaked .env.prod)
+Symptom: while looking up how `DB_ENC_KEY` is wired, `grep -rn ENC_KEY docker` printed two key values from `docker/.env.prod`.
+Cause: the security rule and the `block-secret-reads` hook only covered `read_file`; a recursive grep over a directory reads every file in it, including env files, and echoes matches.
+Fix: `.kiro/hooks/guard-env-shell.json` runs `.kiro/hooks/scripts/guard-env-shell.js` before shell commands. It blocks commands that name an env file (`.example` templates are fine), key/credential files, and recursive `grep`/`rg`/`ag` that does not exclude env files. Search with `--exclude='.env*'` or target specific files (`docker-compose.yml`, `*.example`, docs). Never `source`/`cat` env files. If a value leaks into a session, treat it as exposed and rotate it.
+
+### 84. Realtime crash loop "Bad key size": `REALTIME_DB_ENC_KEY` must be exactly 16 characters
+Symptom: on the Supabase VM the `realtime` container restarts forever (`restartCount` in the hundreds), log `ErlangError {:badarg, {'api_ng.c', 244}, 'Bad key size'}` in `Realtime.Crypto.encrypt!/1` (`:crypto_one_time(:aes_128_ecb, ...)`).
+Cause: compose maps `REALTIME_DB_ENC_KEY` to the container's `DB_ENC_KEY`; Realtime uses AES-128-ECB, so the key is 16 bytes. A 64-char `openssl rand -hex 32` value fails. Not the same as `VAULT_ENC_KEY` (Supavisor, 32 chars, see docker/DEPLOY.md).
+Fix: set `REALTIME_DB_ENC_KEY` to 16 chars (`openssl rand -hex 8`, or leave unset for the default `supabaserealtime`) in the VM's `docker/.env`, then `sudo docker compose --env-file .env -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate realtime` (`restart` does not reload env, #8). `deploy/gcp/03_supabase_up.sh` now aborts if the length is not 16. Realtime is not used by `/api/routes/suggest`, so this crash does not by itself break route proposals (see #83).
+
 ### 83. Route suggestion failures: read the structured logs, not the UI
 The client collapses every HTTP >= 500 into the generic `error.server` message, so the UI cannot tell
 a missing ORS key from a missing table. `POST /api/routes/suggest` logs one JSON line per failure

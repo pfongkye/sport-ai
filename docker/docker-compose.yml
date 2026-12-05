@@ -400,7 +400,7 @@ services:
       # OpenRouteService (suggested routes) — app-side server secret, sourced from
       # app/.env.local via env_file. Passed through here so it's explicit.
       ORS_API_KEY: ${ORS_API_KEY}
-      ORS_BASE_URL: ${ORS_BASE_URL:-https://api.openrouteservice.org}
+      ORS_BASE_URL: ${ORS_BASE_URL:-https://api.heigit.org/openrouteservice}
     volumes:
       - ../app:/app
       - /app/node_modules

@@ -37,6 +37,14 @@ if [ "${#VAULT_KEY}" -ne 32 ]; then
   echo "       Generate one with: openssl rand -hex 16" >&2
   exit 1
 fi
+# REALTIME_DB_ENC_KEY (Realtime's DB_ENC_KEY) must be exactly 16 characters (AES-128-ECB), or unset
+# (compose then uses the default). A longer value crash-loops realtime with "Bad key size".
+RT_KEY=$(grep '^REALTIME_DB_ENC_KEY=' .env | tail -n1 | cut -d= -f2- | tr -d '"\r' || true)
+if [ -n "$RT_KEY" ] && [ "${#RT_KEY}" -ne 16 ]; then
+  echo "ERROR: REALTIME_DB_ENC_KEY in ~/sportai/docker/.env must be exactly 16 characters (got ${#RT_KEY})." >&2
+  echo "       Generate one with: openssl rand -hex 8" >&2
+  exit 1
+fi
 
 echo '[vm] Starting hardened prod stack (Studio/meta excluded, no public DB port)…'
 sudo docker compose --env-file .env \

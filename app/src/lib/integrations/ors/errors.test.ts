@@ -24,6 +24,22 @@ describe('classifyOrsError', () => {
 
   it('maps 404 to ORS_NO_ROUTE', () => {
     expect(classifyOrsError(404, '')?.message).toBe(ORS_NO_ROUTE)
+    expect(classifyOrsError(404, '{"error":{"code":2009,"message":"Route could not be found"}}')?.message).toBe(
+      ORS_NO_ROUTE
+    )
+  })
+
+  it('maps a 404/410 HTML page (wrong or retired URL) to ORS_UNAVAILABLE', () => {
+    const nginx = '<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n</body>\r\n</html>\r\n'
+    const e404 = classifyOrsError(404, nginx)
+    expect(e404?.message).toBe(ORS_UNAVAILABLE)
+    expect(String(e404?.cause)).toContain('ORS_BASE_URL')
+    expect(classifyOrsError(404, '<!DOCTYPE html><html></html>')?.message).toBe(ORS_UNAVAILABLE)
+    expect(classifyOrsError(410, nginx)?.message).toBe(ORS_UNAVAILABLE)
+  })
+
+  it('maps any 410 to ORS_UNAVAILABLE', () => {
+    expect(classifyOrsError(410, '')?.message).toBe(ORS_UNAVAILABLE)
   })
 
   it('maps 5xx to ORS_UNAVAILABLE', () => {

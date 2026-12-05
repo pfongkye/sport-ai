@@ -69,6 +69,9 @@ keys from the new `JWT_SECRET` (README "Regenerating Secrets").
 `ErlangError {:badarg,{'aead.c',90},'Unknown cipher or invalid key size'}` and burn ~170% CPU
 on the 2 vCPU VM. `deploy/gcp/03_supabase_up.sh` aborts before `compose up` if the length is not 32.
 
+**`REALTIME_DB_ENC_KEY` must be exactly 16 characters** (`openssl rand -hex 8`) or unset (default
+`supabaserealtime`). A 64-char value crash-loops `realtime` with `Bad key size` (AES-128-ECB).
+`03_supabase_up.sh` aborts if the length is not 16.
 ### Is the pooler needed?
 `sportai-pooler` (supavisor) is not used by the app: the app talks to PostgREST, which
 connects straight to `db`. Nothing else in the compose files references it. It is kept
