@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import {
   kmPointsAlongLine,
@@ -144,13 +144,15 @@ export default function RouteMap({
     fitRef.current?.()
   }, [fullscreen, fitSignal])
 
+  // Stable identity across playback frames so the SVG fallback keeps its cached projection.
+  const fallbackLine = useMemo(() => toRouteFeature(geometry)?.geometry.coordinates ?? [], [geometry])
+
   usePlaybackLayer(map, playback)
 
   if (unavailable) {
-    const feature = toRouteFeature(geometry)
     return (
       <SvgTrackFallback
-        line={feature?.geometry.coordinates ?? []}
+        line={fallbackLine}
         color="#e11d48"
         ariaLabel={t('routes.mapAria')}
         className={fullscreen ? `${className} px-2 pt-20 pb-52 short-landscape:pb-36` : className}
