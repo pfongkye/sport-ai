@@ -14,6 +14,8 @@
 import { ORS_BASE_URL, ORS_TIMEOUT_MS, getOrsApiKey } from './config'
 import type { OrsRouteFeature } from './geo'
 import { reportOrsQuota } from './quota'
+import { log } from '@/lib/log'
+import { warnOrsAuth } from './auth-warning'
 
 /**
  * ORS `options.avoid_features` for foot-* profiles. Valid foot values are
@@ -58,6 +60,7 @@ export function classifyOrsError(status: number, body: string): Error | null {
 function requireKey(): string {
   const key = getOrsApiKey()
   if (!key) {
+    warnOrsAuth('missing')
     // Owner-fixable: surfaces via orsErrorResponse(ORS_UNAUTHORIZED).
     throw new Error(ORS_UNAUTHORIZED, { cause: 'ORS_API_KEY not set' })
   }
@@ -138,9 +141,15 @@ export async function orsRoundTrip(opts: OrsRoundTripOptions): Promise<OrsRouteF
   if (!res.ok) {
     const text = await res.text().catch(() => '')
     const classified = classifyOrsError(res.status, text)
-    if (classified) throw classified
+    if (classified) {
+      if (res.status === 401 || res.status === 403) warnOrsAuth('rejected', res.status)
+      throw Object.assign(classified, { upstreamStatus: res.status })
+    }
     // Generic failure — do NOT echo coordinates.
-    throw new Error(ORS_UNAVAILABLE, { cause: `ORS directions failed (${res.status})` })
+    throw Object.assign(
+      new Error(ORS_UNAVAILABLE, { cause: `ORS directions failed (${res.status})` }),
+      { upstreamStatus: res.status }
+    )
   }
 
   const json = (await res.json()) as { features?: OrsRouteFeature[] }
@@ -174,7 +183,15 @@ export async function orsGeocode(
     return null // network blip / timeout / module absent → degrade to "needs a coordinate"
   }
   reportOrsQuota('geocode', res.status, res.headers)
-  if (!res.ok) return null
+  if (!res.ok) {
+    // Degrades to "needs a coordinate", so make the cause visible in logs.
+    if (res.status === 401 || res.status === 403) warnOrsAuth('rejected', res.status)
+    else
+      log('WARNING', 'ors_geocode_failed', `ORS geocode returned HTTP ${res.status}`, {
+        upstreamStatus: res.status,
+      })
+    return null
+  }
 
   const json = (await res.json().catch(() => null)) as {
     features?: Array<{

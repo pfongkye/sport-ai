@@ -14,6 +14,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { MAX_SEEDS } from './config'
+import type { SuggestTrace } from './trace'
+import { log } from '@/lib/log'
 import { orsRoundTrip, orsGeocode, ORS_LOOP_TOO_FAR } from './client'
 import {
   bboxOf,
@@ -43,6 +45,8 @@ export interface SuggestRouteOptions {
   browserCoord?: { lng: number; lat: number } | null
   /** When attaching to a plan session, link + cache against it. */
   plannedSessionId?: string | null
+  /** Optional breadcrumb the caller reads when a failure happens (labels only). */
+  trace?: SuggestTrace
 }
 
 export interface ResolvedStart {
@@ -150,29 +154,41 @@ export async function resolveStart(
   userId: string,
   opts: SuggestRouteOptions
 ): Promise<ResolvedStart> {
+  const trace = opts.trace
+  if (trace) trace.stage = 'resolve_location'
+
   // 1) Explicit coordinate.
   if (opts.coord && isFiniteCoord(opts.coord.lng, opts.coord.lat)) {
+    if (trace) trace.startSource = 'coord'
     return { lng: opts.coord.lng, lat: opts.coord.lat, label: null }
   }
 
   // 2) Named place → geocode.
   if (opts.placeText && opts.placeText.trim()) {
+    if (trace) trace.stage = 'geocode'
     const geo = await orsGeocode(opts.placeText.trim())
-    if (geo) return { lng: geo.lng, lat: geo.lat, label: geo.label }
+    if (trace) trace.stage = 'resolve_location'
+    if (geo) {
+      if (trace) trace.startSource = 'placeText'
+      return { lng: geo.lng, lat: geo.lat, label: geo.label }
+    }
   }
 
   // 3) Browser geolocation (already lng-first).
   if (opts.browserCoord && isFiniteCoord(opts.browserCoord.lng, opts.browserCoord.lat)) {
+    if (trace) trace.startSource = 'browserCoord'
     return { lng: opts.browserCoord.lng, lat: opts.browserCoord.lat, label: null }
   }
 
   // 4) Profile home location.
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('home_lat, home_lng, home_label')
     .eq('id', userId)
     .maybeSingle()
+  if (profileError) logLookupError('profile_home', profileError)
   if (profile && isFiniteCoord(profile.home_lng, profile.home_lat)) {
+    if (trace) trace.startSource = 'home'
     return {
       lng: profile.home_lng as number,
       lat: profile.home_lat as number,
@@ -182,30 +198,42 @@ export async function resolveStart(
 
   // 5) Latest activity's first GPS point. Stored latlng is lat-first
   //    ({t, v:[lat,lng]}) — convert to lng-first here.
-  const { data: activities } = await supabase
+  const { data: activities, error: activitiesError } = await supabase
     .from('activities')
     .select('id')
     .eq('user_id', userId)
     .order('started_at', { ascending: false })
     .limit(10)
+  if (activitiesError) logLookupError('latest_activities', activitiesError)
   for (const a of activities ?? []) {
-    const { data: streamRows } = await supabase
+    const { data: streamRows, error: streamError } = await supabase
       .from('activity_streams')
       .select('data')
       .eq('activity_id', a.id)
       .eq('user_id', userId)
       .eq('stream_type', 'latlng')
       .limit(1)
+    if (streamError) logLookupError('activity_stream', streamError)
     const row = streamRows?.[0]
     const pts = row?.data as Array<{ t: number; v: [number, number] }> | undefined
     const first = pts?.[0]?.v
     if (first && isFiniteCoord(first[1], first[0])) {
       // v is [lat, lng] → [lng, lat].
+      if (trace) trace.startSource = 'lastActivity'
       return { lng: first[1], lat: first[0], label: 'Last run start' }
     }
   }
 
   throw new Error(NO_LOCATION, { cause: 'no start coordinate available' })
+}
+
+/** A failed start-location lookup is swallowed (falls through to the next source); make it visible. */
+function logLookupError(lookup: string, error: { code?: string; message?: string }): void {
+  log('WARNING', 'route_start_lookup_failed', `Start-location lookup failed: ${lookup}`, {
+    stage: 'resolve_location',
+    lookup,
+    db: { code: error.code ?? null, message: error.message ?? null },
+  })
 }
 
 function isFiniteCoord(lng: unknown, lat: unknown): boolean {
@@ -287,12 +315,14 @@ export async function suggestRoute(
   userId: string,
   opts: SuggestRouteOptions
 ): Promise<RouteResult> {
+  const trace = opts.trace
   const start = await resolveStart(supabase, userId, opts)
   const requestedDistanceM = Math.round(opts.distanceKm * 1000)
 
   // Generate up to MAX_SEEDS candidates (a hard call cap); keep the first ORS
   // error to rethrow if ALL seeds fail. ORS `length` is only a target, so after
   // each response the next seed's length is scaled by requested/actual.
+  if (trace) trace.stage = 'directions'
   const candidates: OrsRouteFeature[] = []
   let firstError: unknown = null
   let lengthM = requestedDistanceM
@@ -321,6 +351,7 @@ export async function suggestRoute(
 
   // Distance first, then terrain (flat → least ascent, uphill → most).
   // Candidates outside the hard band are dropped before selection.
+  if (trace) trace.stage = 'select'
   const inBand = candidates.filter((f) => {
     const ratio = featureDistanceM(f, requestedDistanceM) / requestedDistanceM
     return ratio >= MIN_DISTANCE_RATIO && ratio <= MAX_DISTANCE_RATIO
@@ -328,6 +359,7 @@ export async function suggestRoute(
   if (inBand.length === 0) {
     throw new Error(ORS_LOOP_TOO_FAR, { cause: 'no candidate within the hard distance band' })
   }
+  if (trace) trace.stage = 'elevation'
   const analysed = inBand.map((feature) => {
     const analysis = analyse(feature)
     return {
@@ -337,6 +369,7 @@ export async function suggestRoute(
       ascentM: analysis.ascentM,
     }
   })
+  if (trace) trace.stage = 'select'
   const { chosen, withinTolerance } = selectCandidate(
     analysed,
     opts.terrain,
@@ -352,6 +385,7 @@ export async function suggestRoute(
   )
 
   // Persist ONE row AFTER a valid route is chosen.
+  if (trace) trace.stage = 'cache_insert'
   const insert = {
     user_id: userId,
     planned_session_id: opts.plannedSessionId ?? null,
@@ -372,7 +406,8 @@ export async function suggestRoute(
     .insert(insert)
     .select('id')
     .single()
-  if (error) throw new Error(`Failed to save suggested route: ${error.message}`)
+  // The Postgres error (code/details/hint) rides along as `cause` for logging.
+  if (error) throw new Error(`Failed to save suggested route: ${error.message}`, { cause: error })
 
   return {
     ...normalised,

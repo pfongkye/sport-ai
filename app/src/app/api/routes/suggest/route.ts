@@ -3,6 +3,8 @@ import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
 import { suggestRoute, type SuggestRouteOptions, type Terrain } from '@/lib/integrations/ors/suggest'
 import { orsErrorResponse } from '@/lib/integrations/ors/errors'
+import { logSuggestFailure } from '@/lib/integrations/ors/log'
+import type { SuggestTrace } from '@/lib/integrations/ors/trace'
 
 export const runtime = 'nodejs'
 // Route generation loops ORS round-trips; keep a bounded ceiling.
@@ -61,6 +63,8 @@ export async function POST(request: Request) {
     }
   }
 
+  const startedAt = Date.now()
+  const trace: SuggestTrace = { stage: 'resolve_location' }
   const opts: SuggestRouteOptions = {
     distanceKm,
     terrain,
@@ -68,12 +72,18 @@ export async function POST(request: Request) {
     placeText,
     browserCoord,
     plannedSessionId,
+    trace,
   }
 
   try {
     const route = await suggestRoute(supabase, user.id, opts)
     return NextResponse.json({ route })
   } catch (err) {
+    try {
+      logSuggestFailure(err, { userId: user.id, distanceKm, terrain, trace, startedAt })
+    } catch {
+      // Logging must never change the response.
+    }
     const { status, message } = orsErrorResponse(err)
     return NextResponse.json({ error: message }, { status })
   }
