@@ -1,8 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { useT } from '@/lib/i18n/client'
-import { createSvgProjection, toSvgPoints, type Position, type SvgProjection } from './svg-projection'
+import { getTrackGeometry, type Position, type SvgProjection } from './svg-projection'
 
 export interface SvgTrackFallbackProps {
   /** Track, lng-first ([lng, lat][]). */
@@ -37,12 +37,8 @@ export function SvgTrackFallback({
   children,
 }: SvgTrackFallbackProps) {
   const t = useT()
-  const projection = createSvgProjection(line)
+  const { projection, points, start, end, unit } = getTrackGeometry(line)
   const { width, height, project } = projection
-  const first = line[0]
-  const last = line[line.length - 1]
-  // Marker radius in viewBox units, proportional to the track's long side.
-  const unit = Math.max(width, height) / 100
   return (
     <div
       className={`relative bg-[var(--muted)] ${className}`}
@@ -56,54 +52,7 @@ export function SvgTrackFallback({
         className="h-full w-full"
         aria-hidden="true"
       >
-        {line.length > 1 && (
-          <>
-            <polyline
-              points={toSvgPoints(line, projection)}
-              fill="none"
-              stroke="#ffffff"
-              strokeOpacity={0.9}
-              strokeWidth={7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-            <polyline
-              data-testid="svg-track-line"
-              points={toSvgPoints(line, projection)}
-              fill="none"
-              stroke={color}
-              strokeWidth={4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </>
-        )}
-        {first && (
-          <circle
-            data-testid="svg-track-start"
-            cx={project(first[0], first[1])[0]}
-            cy={project(first[0], first[1])[1]}
-            r={unit * 1.2}
-            fill={START_COLOR}
-            stroke="#ffffff"
-            strokeWidth={2}
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-        {last && line.length > 1 && (
-          <circle
-            data-testid="svg-track-end"
-            cx={project(last[0], last[1])[0]}
-            cy={project(last[0], last[1])[1]}
-            r={unit * 1.2}
-            fill={END_COLOR}
-            stroke="#ffffff"
-            strokeWidth={2}
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
+        <StaticTrack points={points} start={start} end={end} unit={unit} color={color} />
         {children?.({ project, unit })}
       </svg>
       <p
@@ -115,3 +64,71 @@ export function SvgTrackFallback({
     </div>
   )
 }
+
+/** Track line and endpoint markers. Memoized: only re-renders when the track or color changes, not per playback frame. */
+const StaticTrack = memo(function StaticTrack({
+  points,
+  start,
+  end,
+  unit,
+  color,
+}: {
+  points: string
+  start: [number, number] | null
+  end: [number, number] | null
+  unit: number
+  color: string
+}) {
+  return (
+    <>
+      {points && (
+        <>
+          <polyline
+            points={points}
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={0.9}
+            strokeWidth={7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <polyline
+            data-testid="svg-track-line"
+            points={points}
+            fill="none"
+            stroke={color}
+            strokeWidth={4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </>
+      )}
+      {start && (
+        <circle
+          data-testid="svg-track-start"
+          cx={start[0]}
+          cy={start[1]}
+          r={unit * 1.2}
+          fill={START_COLOR}
+          stroke="#ffffff"
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+      {end && (
+        <circle
+          data-testid="svg-track-end"
+          cx={end[0]}
+          cy={end[1]}
+          r={unit * 1.2}
+          fill={END_COLOR}
+          stroke="#ffffff"
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+    </>
+  )
+})

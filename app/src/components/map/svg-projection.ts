@@ -72,3 +72,39 @@ export function toSvgPoints(line: ReadonlyArray<Position>, projection: SvgProjec
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(' ')
 }
+
+export interface TrackGeometry {
+  projection: SvgProjection
+  /** `points` attribute for the whole track. */
+  points: string
+  /** Projected first point, or null for an empty line. */
+  start: [number, number] | null
+  /** Projected last point, or null for a line shorter than 2 points. */
+  end: [number, number] | null
+  /** Marker radius unit in viewBox units, proportional to the track's long side. */
+  unit: number
+}
+
+const geometryCache = new WeakMap<ReadonlyArray<Position>, TrackGeometry>()
+
+/**
+ * Projection, polyline string and endpoints for `line`, computed once per line
+ * (by array identity). Playback re-renders every animation frame; this keeps
+ * the whole-track projection out of that path.
+ */
+export function getTrackGeometry(line: ReadonlyArray<Position>): TrackGeometry {
+  const cached = geometryCache.get(line)
+  if (cached) return cached
+  const projection = createSvgProjection(line)
+  const first = line[0]
+  const last = line[line.length - 1]
+  const geometry: TrackGeometry = {
+    projection,
+    points: line.length > 1 ? toSvgPoints(line, projection) : '',
+    start: first ? projection.project(first[0], first[1]) : null,
+    end: last && line.length > 1 ? projection.project(last[0], last[1]) : null,
+    unit: Math.max(projection.width, projection.height) / 100,
+  }
+  geometryCache.set(line, geometry)
+  return geometry
+}

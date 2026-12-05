@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SVG_PADDING, SVG_VIEW_SIZE, createSvgProjection, toSvgPoints } from './svg-projection'
+import { SVG_PADDING, SVG_VIEW_SIZE, createSvgProjection, getTrackGeometry, toSvgPoints } from './svg-projection'
 
 describe('createSvgProjection', () => {
   it('corrects x for latitude: 1 deg lng at 60N is half the width of 1 deg lat', () => {
@@ -51,5 +51,31 @@ describe('toSvgPoints', () => {
     const s = toSvgPoints(line, createSvgProjection(line)).split(' ')
     expect(s).toHaveLength(2)
     expect(s[0]).toMatch(/^\d+\.\d,\d+\.\d$/)
+  })
+})
+
+describe('getTrackGeometry', () => {
+  const line = [[0, 0], [1, 0], [1, 1]]
+
+  it('returns the same object for the same line (not recomputed per frame)', () => {
+    expect(getTrackGeometry(line)).toBe(getTrackGeometry(line))
+    expect(getTrackGeometry(line).points).toBe(getTrackGeometry(line).points)
+  })
+
+  it('computes again for a different line', () => {
+    expect(getTrackGeometry([...line])).not.toBe(getTrackGeometry(line))
+  })
+
+  it('matches the direct projection', () => {
+    const g = getTrackGeometry(line)
+    expect(g.points).toBe(toSvgPoints(line, createSvgProjection(line)))
+    expect(g.start).toEqual(g.projection.project(0, 0))
+    expect(g.end).toEqual(g.projection.project(1, 1))
+  })
+
+  it('handles empty and single-point lines', () => {
+    expect(getTrackGeometry([])).toMatchObject({ points: '', start: null, end: null })
+    expect(getTrackGeometry([[2, 3]])).toMatchObject({ points: '', end: null })
+    expect(getTrackGeometry([[2, 3]]).start).not.toBeNull()
   })
 })
