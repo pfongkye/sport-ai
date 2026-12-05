@@ -7,10 +7,14 @@ import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
 import { lineBounds, toLngLatLine } from '../map/activity-geo'
 import { SvgTrackFallback } from '../map/svg-track-fallback'
 import { setTrackSource } from '../map/track-layers'
+import { PlaybackSvgOverlay } from '../map/playback-svg-overlay'
+import { usePlaybackLayer, type PlaybackOverlay } from '../map/use-playback-layer'
 
 interface ActivityMapProps {
   /** Array of [lat, lng] points (activity stream order). Converted to lng-first once, here. */
   path: [number, number][]
+  /** Optional playback overlay (lng-first): moving dot and progressive trail. Same on the SVG fallback. */
+  playback?: PlaybackOverlay | null
 }
 
 const SOURCE_ID = 'activity'
@@ -24,7 +28,7 @@ const END_COLOR = '#ef4444'
  * Activity track on the shared MapLibre base, or the shared SVG fallback when
  * WebGL2 is unavailable. Loaded via `next/dynamic` with `ssr: false`.
  */
-export default function ActivityMap({ path }: ActivityMapProps) {
+export default function ActivityMap({ path, playback = null }: ActivityMapProps) {
   const t = useT()
   const line = useMemo(() => toLngLatLine(path), [path])
   const { containerRef, map, unavailable } = useBaseMap()
@@ -72,10 +76,16 @@ export default function ActivityMap({ path }: ActivityMapProps) {
     return whenMapReady(map, apply)
   }, [map, line])
 
+  usePlaybackLayer(map, playback)
+
   if (!line.length) return null
   const ariaLabel = t('map.activityAria')
   if (unavailable) {
-    return <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel} />
+    return (
+      <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel}>
+        {playback ? ({ project, unit }) => <PlaybackSvgOverlay playback={playback} project={project} unit={unit} /> : undefined}
+      </SvgTrackFallback>
+    )
   }
   return (
     <div

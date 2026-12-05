@@ -13,6 +13,8 @@ import { useT } from '@/lib/i18n/client'
 import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
 import { SvgTrackFallback } from '../map/svg-track-fallback'
 import { createArrowImage, setTrackSource } from '../map/track-layers'
+import { PlaybackSvgOverlay } from '../map/playback-svg-overlay'
+import { usePlaybackLayer, type PlaybackOverlay } from '../map/use-playback-layer'
 
 interface RouteMapProps {
   /** GeoJSON LineString, lng-first ([lng,lat] or [lng,lat,ele]). */
@@ -25,6 +27,8 @@ interface RouteMapProps {
   fitSignal?: number
   /** Container classes. The default is the inline card size. */
   className?: string
+  /** Optional playback overlay (lng-first): moving dot and progressive trail. Same on the SVG fallback. */
+  playback?: PlaybackOverlay | null
 }
 
 const SOURCE_ID = 'route'
@@ -58,6 +62,7 @@ export default function RouteMap({
   fullscreen = false,
   fitSignal = 0,
   className = 'h-[320px] w-full rounded-lg overflow-hidden',
+  playback = null,
 }: RouteMapProps) {
   const t = useT()
   const markerRef = useRef<maplibregl.Marker | null>(null)
@@ -139,6 +144,8 @@ export default function RouteMap({
     fitRef.current?.()
   }, [fullscreen, fitSignal])
 
+  usePlaybackLayer(map, playback)
+
   if (unavailable) {
     const feature = toRouteFeature(geometry)
     return (
@@ -146,8 +153,12 @@ export default function RouteMap({
         line={feature?.geometry.coordinates ?? []}
         color="#e11d48"
         ariaLabel={t('routes.mapAria')}
-        className={fullscreen ? `${className} px-2 pt-20 pb-16` : className}
-      />
+        className={fullscreen ? `${className} px-2 pt-20 pb-52 short-landscape:pb-36` : className}
+      >
+        {playback
+          ? ({ project, unit }) => <PlaybackSvgOverlay playback={playback} project={project} unit={unit} />
+          : undefined}
+      </SvgTrackFallback>
     )
   }
 

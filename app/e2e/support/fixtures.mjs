@@ -65,6 +65,9 @@ export const GPS_STREAMS = [
       return { t: i * 50, v: [44.8378 + 0.006 * Math.sin(a), -0.5792 + 0.012 * (1 - Math.cos(a))] }
     }),
   },
+  // Heart rate and pace on the same clock (playback readout).
+  { stream_type: 'heartrate', data: Array.from({ length: 60 }, (_, i) => ({ t: i * 50, v: 120 + i })) },
+  { stream_type: 'pace', data: Array.from({ length: 60 }, (_, i) => ({ t: i * 50, v: 300 })) },
 ]
 
 // Browser-side /api/* responses (used by page.route in e2e/support/mock-api.ts).

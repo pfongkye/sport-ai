@@ -61,10 +61,10 @@ export interface FitPadding {
 }
 
 const FIT_PADDING_INLINE = 40
-// Portrait fullscreen: clear the top bar (close + summary strip) and bottom controls.
-const FIT_PADDING_FULLSCREEN: FitPadding = { top: 96, bottom: 80, left: 32, right: 32 }
-// Short landscape fullscreen: the summary is a left side panel; zoom/fit buttons sit on the right.
-const FIT_PADDING_FULLSCREEN_LANDSCAPE: FitPadding = { top: 24, bottom: 24, left: 176, right: 72 }
+// Portrait fullscreen: clear the top bar (close + summary strip) and the bottom playback panel + fit button.
+const FIT_PADDING_FULLSCREEN: FitPadding = { top: 96, bottom: 210, left: 32, right: 32 }
+// Short landscape fullscreen: the summary is a left side panel; zoom/fit buttons sit on the right and the playback panel along the bottom.
+const FIT_PADDING_FULLSCREEN_LANDSCAPE: FitPadding = { top: 24, bottom: 130, left: 176, right: 72 }
 
 /** Padding for fitBounds, by overlay state and screen shape. */
 export function fitPaddingFor(fullscreen: boolean, shortLandscape: boolean): number | FitPadding {
