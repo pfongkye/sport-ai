@@ -3,7 +3,63 @@
  * React and the DOM so they can be unit tested (AGENTS.md #81).
  */
 
+/** Fixed speeds used when no duration is known (see adaptiveSpeeds for activities). */
 export const PLAYBACK_SPEEDS = [1, 10, 60] as const
+
+/** Wall-clock seconds a replay should last at the slow, default and fast chip. */
+export const TARGET_REPLAY_SECONDS = [90, 45, 15] as const
+
+/** Round multipliers the chips snap to. Min 1x, max 200x. */
+export const NICE_SPEEDS = [1, 2, 5, 10, 20, 30, 60, 100, 120, 200] as const
+
+export interface AdaptiveSpeeds {
+  /** Three distinct, ascending multipliers (slow, default, fast). */
+  speeds: [number, number, number]
+  /** The speed selected on mount (the middle chip). */
+  defaultSpeed: number
+}
+
+/** Index of the NICE_SPEEDS entry closest to `raw` on a log scale. */
+function nearestNice(raw: number): number {
+  const target = Math.log(Math.min(Math.max(raw, NICE_SPEEDS[0]), NICE_SPEEDS[NICE_SPEEDS.length - 1]))
+  let best = 0
+  for (let i = 1; i < NICE_SPEEDS.length; i++) {
+    if (Math.abs(Math.log(NICE_SPEEDS[i]) - target) < Math.abs(Math.log(NICE_SPEEDS[best]) - target)) best = i
+  }
+  return best
+}
+
+/**
+ * Speeds for an activity of `duration` seconds so a replay lasts about 90 s
+ * (slow), 45 s (default) and 15 s (fast). Each is snapped to a round value and
+ * clamped to 1..200x; when clamping or snapping makes two chips collide, the
+ * neighbours move one step so the three stay distinct and ascending. An
+ * unknown duration (0, negative, NaN) falls back to the fixed PLAYBACK_SPEEDS.
+ */
+export function adaptiveSpeeds(duration: number): AdaptiveSpeeds {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return { speeds: [...PLAYBACK_SPEEDS], defaultSpeed: PLAYBACK_SPEEDS[1] }
+  }
+  const last = NICE_SPEEDS.length - 1
+  let [a, b, c] = TARGET_REPLAY_SECONDS.map((target) => nearestNice(duration / target))
+  b = Math.max(b, a + 1)
+  c = Math.max(c, b + 1)
+  if (c > last) {
+    c = last
+    b = Math.min(b, last - 1)
+    a = Math.min(a, last - 2)
+  }
+  const speeds: [number, number, number] = [NICE_SPEEDS[a], NICE_SPEEDS[b], NICE_SPEEDS[c]]
+  return { speeds, defaultSpeed: speeds[1] }
+}
+
+/** Approximate wall-clock length of a replay, rounded to whole seconds (under 2 min) or minutes. */
+export function replayLength(duration: number, speed: number): { unit: 's' | 'min'; value: number } {
+  const seconds = Number.isFinite(duration) && speed > 0 ? Math.max(0, duration / speed) : 0
+  return seconds < 120
+    ? { unit: 's', value: Math.max(1, Math.round(seconds)) }
+    : { unit: 'min', value: Math.round(seconds / 60) }
+}
 
 export interface PlaybackState {
   /** Elapsed seconds, 0..duration. */

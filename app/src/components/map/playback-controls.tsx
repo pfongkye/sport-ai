@@ -13,7 +13,7 @@ export interface PlaybackReadoutItem {
 }
 
 /**
- * Play/pause, restart, speed (1x/10x/60x), a native range scrubber (arrow keys
+ * Play/pause, restart, speed (chips; activities adapt them to the run length), a native range scrubber (arrow keys
  * work out of the box) and a live readout. Presentational: state comes from usePlayback.
  */
 export function PlaybackControls({
@@ -21,6 +21,7 @@ export function PlaybackControls({
   readout,
   groupLabel,
   note,
+  speedHint,
   compact = false,
   className,
 }: {
@@ -30,6 +31,8 @@ export function PlaybackControls({
   groupLabel?: string
   /** Always-visible line under the readout (route animation disclaimer). */
   note?: string
+  /** Optional second line on each speed chip (e.g. the approximate replay length). */
+  speedHint?: (speed: number) => string
   /** Tighter layout for the fullscreen overlay panel. */
   compact?: boolean
   className?: string
@@ -71,11 +74,19 @@ export function PlaybackControls({
               key={s}
               type="button"
               size="sm"
+              className={speedHint ? 'h-auto py-1' : undefined}
               variant={s === speed ? 'default' : 'outline'}
               aria-pressed={s === speed}
               onClick={() => playback.setSpeed(s)}
             >
-              {s}x
+              {speedHint ? (
+                <span className="flex flex-col items-center leading-tight">
+                  <span>{s}x</span>
+                  <span className="text-[10px] font-normal opacity-80">{speedHint(s)}</span>
+                </span>
+              ) : (
+                `${s}x`
+              )}
             </Button>
           ))}
         </div>

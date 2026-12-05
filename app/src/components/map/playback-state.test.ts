@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   INITIAL_PLAYBACK,
   MAX_FRAME_DT_MS,
+  PLAYBACK_SPEEDS,
+  adaptiveSpeeds,
   advance,
   createFrameBudget,
   evaluateFrames,
   pause,
   play,
+  replayLength,
   restart,
   seek,
   shouldUpdateTrail,
@@ -129,5 +132,57 @@ describe('frame budget', () => {
     const b = createFrameBudget()
     for (let i = 0; i < 200; i++) b.record(i * (1000 / 60))
     expect(b.degraded).toBe(false)
+  })
+})
+
+describe('adaptiveSpeeds', () => {
+  const table = (min: number) => adaptiveSpeeds(min * 60).speeds
+  it('scales with run length (replay about 90 s / 45 s / 15 s)', () => {
+    expect(table(10)).toEqual([5, 10, 30])
+    expect(table(30)).toEqual([20, 30, 120])
+    expect(table(60)).toEqual([30, 100, 200])
+    expect(adaptiveSpeeds(2950).speeds).toEqual([30, 60, 200])
+  })
+  it('selects the middle chip by default', () => {
+    expect(adaptiveSpeeds(2950).defaultSpeed).toBe(60)
+    expect(adaptiveSpeeds(600).defaultSpeed).toBe(10)
+  })
+  it('clamps to 200x and shifts neighbours so chips stay distinct for long runs', () => {
+    expect(table(180)).toEqual([100, 120, 200])
+    expect(adaptiveSpeeds(100 * 3600).speeds).toEqual([100, 120, 200])
+  })
+  it('clamps to 1x and keeps chips distinct for very short runs', () => {
+    expect(adaptiveSpeeds(10).speeds).toEqual([1, 2, 5])
+    expect(adaptiveSpeeds(1).speeds).toEqual([1, 2, 5])
+  })
+  it('always returns three distinct ascending values within 1..200', () => {
+    for (const d of [1, 5, 30, 90, 300, 900, 2950, 7200, 20000, 86400, 1e7]) {
+      const [a, b, c] = adaptiveSpeeds(d).speeds
+      expect(a).toBeLessThan(b)
+      expect(b).toBeLessThan(c)
+      expect(a).toBeGreaterThanOrEqual(1)
+      expect(c).toBeLessThanOrEqual(200)
+    }
+  })
+  it('falls back to the fixed speeds for 0, negative or non-finite durations', () => {
+    for (const d of [0, -5, NaN, Infinity]) {
+      const r = adaptiveSpeeds(d)
+      expect(r.speeds).toEqual([...PLAYBACK_SPEEDS])
+      expect(r.defaultSpeed).toBe(10)
+    }
+  })
+})
+
+describe('replayLength', () => {
+  it('rounds to seconds under 2 min and to minutes above', () => {
+    expect(replayLength(2950, 200)).toEqual({ unit: 's', value: 15 })
+    expect(replayLength(2950, 60)).toEqual({ unit: 's', value: 49 })
+    expect(replayLength(2950, 30)).toEqual({ unit: 's', value: 98 })
+    expect(replayLength(2950, 10)).toEqual({ unit: 'min', value: 5 })
+  })
+  it('never reports 0 s and handles bad input', () => {
+    expect(replayLength(0.1, 200)).toEqual({ unit: 's', value: 1 })
+    expect(replayLength(NaN, 10)).toEqual({ unit: 's', value: 1 })
+    expect(replayLength(100, 0)).toEqual({ unit: 's', value: 1 })
   })
 })

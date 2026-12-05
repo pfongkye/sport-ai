@@ -496,6 +496,8 @@ export const fr: Dictionary = {
   'playback.pause': 'Pause',
   'playback.restart': 'Recommencer',
   'playback.speed': 'Vitesse de lecture',
+  'playback.approxSeconds': '~{n} s',
+  'playback.approxMinutes': '~{n} min',
   'playback.scrubber': 'Position de lecture',
   'playback.elapsedOf': '{elapsed} sur {total}',
   'playback.elapsed': 'Écoulé',
