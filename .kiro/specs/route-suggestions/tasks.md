@@ -33,7 +33,7 @@ architecture are in `design.md`.
 Mirror `lib/integrations/strava/` structure and conventions.
 
 ### Task 2.1 — Config + client
-- [ ] `ors/config.ts`: read `ORS_BASE_URL` (default `https://api.openrouteservice.org`) +
+- [ ] `ors/config.ts`: read `ORS_BASE_URL` (default `https://api.heigit.org/openrouteservice`, was `https://api.openrouteservice.org` until its removal, AGENTS.md #86) +
       `ORS_API_KEY` from `process.env`, server-only. Export a bounded timeout constant.
 - [ ] `ors/client.ts`: sentinel consts (`ORS_RATE_LIMITED`, `ORS_UNAUTHORIZED`, `ORS_NO_ROUTE`,
       `ORS_TIMEOUT`, `ORS_UNAVAILABLE`), `classifyOrsError(status, body)`, and:

@@ -74,7 +74,8 @@ min (flat) or max (uphill). Best-effort: neither exact distance nor exact grade 
 ## OpenRouteService specifics
 
 - **Endpoint**: `POST {ORS_BASE_URL}/v2/directions/foot-walking/geojson` (default
-  `ORS_BASE_URL=https://api.openrouteservice.org`). `Authorization: {ORS_API_KEY}` header.
+  `ORS_BASE_URL=https://api.heigit.org/openrouteservice`; the old host `api.openrouteservice.org`
+  was removed on 2026-11-24, see AGENTS.md #86). `Authorization: {ORS_API_KEY}` header.
 - **Round-trip body**:
   ```json
   {
@@ -86,7 +87,8 @@ min (flat) or max (uphill). Best-effort: neither exact distance nor exact grade 
   ```
   Note ORS uses **[lng, lat]** order. `elevation: true` makes geometry 3D and populates
   `properties.summary.ascent` / `.descent` and `properties.ascent`/`descent`.
-- **Geocoding (optional, Req 2.3)**: `GET {ORS_BASE_URL}/geocode/search?text=<place>` →
+- **Geocoding (optional, Req 2.3)**: `GET {ORS_GEOCODE_BASE_URL}/search?text=<place>` (default
+  `ORS_GEOCODE_BASE_URL=https://api.heigit.org/pelias/v1`) →
   `features[0].geometry.coordinates`. If zero/ambiguous results, return a "please confirm location"
   result rather than guessing. Geocoding is best-effort; if `ORS_BASE_URL` points at a self-hosted
   ORS without the geocode module, the service degrades to requiring a coordinate.
@@ -310,7 +312,7 @@ inputSchema: z.object({
   # Free key: https://openrouteservice.org/dev/#/signup  (hosted free tier).
   # ORS_BASE_URL defaults to the public API; point it at a self-hosted ORS to avoid rate limits.
   ORS_API_KEY=your-openrouteservice-api-key
-  # ORS_BASE_URL=https://api.openrouteservice.org
+  # ORS_BASE_URL=https://api.heigit.org/openrouteservice
   ```
 - `docker/docker-compose.yml` `app` service `environment`: pass `ORS_API_KEY` / `ORS_BASE_URL`
   through (they're app-side, like the AI/Strava keys — NOT GoTrue's `docker/.env`). Remember gotcha

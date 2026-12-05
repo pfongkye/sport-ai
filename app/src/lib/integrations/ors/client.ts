@@ -11,7 +11,7 @@
  * Docs: https://openrouteservice.org/dev/#/api-docs
  */
 
-import { ORS_BASE_URL, ORS_TIMEOUT_MS, getOrsApiKey } from './config'
+import { ORS_BASE_URL, ORS_GEOCODE_BASE_URL, ORS_TIMEOUT_MS, getOrsApiKey } from './config'
 import type { OrsRouteFeature } from './geo'
 import { reportOrsQuota } from './quota'
 import { log } from '@/lib/log'
@@ -44,17 +44,30 @@ export const ORS_UNAVAILABLE = 'ORS_UNAVAILABLE' // 5xx / network
  * ORS returns 404 (or a routing error code in the body) when no runnable path
  * exists for the requested parameters — treated as ORS_NO_ROUTE so the caller
  * can suggest a different distance/start.
+ *
+ * A 404 or 410 with an HTML body comes from a proxy/web server (e.g. nginx), not
+ * from ORS: the URL is wrong or retired (ORS_BASE_URL, see AGENTS.md #86). That
+ * is ORS_UNAVAILABLE (502), not "no route", so the logs point at the config.
  */
 export function classifyOrsError(status: number, body: string): Error | null {
   if (status === 429) return new Error(ORS_RATE_LIMITED, { cause: body })
   if (status === 401 || status === 403) return new Error(ORS_UNAUTHORIZED, { cause: body })
+  if ((status === 404 || status === 410) && looksLikeHtml(body)) {
+    return new Error(ORS_UNAVAILABLE, { cause: `ORS endpoint not found (${status}), check ORS_BASE_URL` })
+  }
   if (status === 404) return new Error(ORS_NO_ROUTE, { cause: body })
+  if (status === 410) return new Error(ORS_UNAVAILABLE, { cause: `ORS endpoint gone (410), check ORS_BASE_URL` })
   if (status >= 500) return new Error(ORS_UNAVAILABLE, { cause: body })
   // Some ORS "no route" errors come back as 4xx with a routing error code.
   if (/2010|could not find|no route|routable point/i.test(body)) {
     return new Error(ORS_NO_ROUTE, { cause: body })
   }
   return null
+}
+
+/** True when a response body is an HTML page (ORS itself answers with JSON). */
+function looksLikeHtml(body: string): boolean {
+  return /^\s*<(!doctype|html|head|body)\b/i.test(body)
 }
 
 function requireKey(): string {
@@ -173,7 +186,7 @@ export async function orsGeocode(
   // Key goes in the Authorization header, NOT a query param (never leak it in a
   // URL / log). ORS accepts the Authorization header on geocode endpoints.
   const params = new URLSearchParams({ text, size: '1' })
-  const url = `${ORS_BASE_URL}/geocode/search?${params.toString()}`
+  const url = `${ORS_GEOCODE_BASE_URL}/search?${params.toString()}`
   const headers = { Authorization: key }
 
   let res: Response

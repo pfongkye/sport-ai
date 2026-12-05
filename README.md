@@ -624,7 +624,7 @@ are powered by [OpenRouteService](https://openrouteservice.org).
    ```bash
    ORS_API_KEY=your-openrouteservice-api-key
    # Optional, defaults to the public API:
-   # ORS_BASE_URL=https://api.openrouteservice.org
+   # ORS_BASE_URL=https://api.heigit.org/openrouteservice
    ```
 3. Restart the app (host: restart `npm run dev`). If you run the app **inside Docker**, the
    `app` service already passes `ORS_API_KEY`/`ORS_BASE_URL` through from `app/.env.local`, but

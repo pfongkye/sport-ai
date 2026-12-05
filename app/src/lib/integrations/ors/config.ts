@@ -6,8 +6,20 @@
  * self-hosted ORS instance is a pure env swap (default is the public API).
  */
 
-/** Base URL for the ORS API. Defaults to the public hosted API. */
-export const ORS_BASE_URL = process.env.ORS_BASE_URL || 'https://api.openrouteservice.org'
+/**
+ * Base URL for the ORS routing API; `/v2/directions/...` is appended. Defaults to the
+ * public hosted API. Since 2026-11-24 the old host `api.openrouteservice.org` is gone and
+ * the service lives under `api.heigit.org/<service>/<version>` (a self-hosted ORS uses just
+ * its own origin here).
+ */
+export const ORS_BASE_URL = process.env.ORS_BASE_URL || 'https://api.heigit.org/openrouteservice'
+
+/**
+ * Base URL for geocoding (Pelias); `/search` is appended. On the hosted API it is a separate
+ * service from routing, so it needs its own setting. Geocoding degrades to null when it fails.
+ */
+export const ORS_GEOCODE_BASE_URL =
+  process.env.ORS_GEOCODE_BASE_URL || 'https://api.heigit.org/pelias/v1'
 
 /**
  * Read the ORS API key from the server environment. Returns null when unset so
