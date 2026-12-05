@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Block shell commands that read secret files",
+      "trigger": "PreToolUse",
+      "matcher": "execute_bash|shell|bash",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/guard-env-shell.js"
+      }
+    }
+  ]
+}
