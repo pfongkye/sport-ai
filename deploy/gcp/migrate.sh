@@ -62,6 +62,17 @@ if [[ ! -f "$SSH_KEY" ]]; then
   ssh-keygen -q -t rsa -b 3072 -N '' -f "$SSH_KEY" </dev/null >/dev/null
 fi
 
+# The VM has a daily stop/start schedule (resource policy sportai-daily-schedule).
+# When it is off, IAP fails with an opaque "failed to connect to backend", so check first.
+# Needs compute.instances.get (roles/compute.viewer on the deploy service account).
+vm_status="$(gcloud compute instances describe "$VM_NAME" --project "$GCP_PROJECT" --zone "$GCP_ZONE" \
+  --format='value(status)')" || { echo "ERROR: could not read the status of VM $VM_NAME" >&2; exit 1; }
+if [[ "$vm_status" != "RUNNING" ]]; then
+  echo "ERROR: VM $VM_NAME is ${vm_status:-in an unknown state}, not RUNNING. It may be stopped by its daily" >&2
+  echo "       schedule. Start it (gcloud compute instances start $VM_NAME --zone $GCP_ZONE) or retry later." >&2
+  exit 1
+fi
+
 list_repo_migrations "$MIG_DIR" >"$TMP/repo.txt"
 [[ -s "$TMP/repo.txt" ]] || { echo "ERROR: no migrations found in $MIG_DIR" >&2; exit 1; }
 
