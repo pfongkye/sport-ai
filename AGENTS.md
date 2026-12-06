@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`020`). Applied manually, NOT auto-run.
+- `supabase/migrations/` — ordered SQL (`001`–`021`). Applied manually, NOT auto-run.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 87. Nutrition seed recipes: edit the TS, regenerate the SQL block in migration 021
+Symptom: `seed-sql.test.ts` fails with a diff in `021_recipes.sql`.
+Cause: the global seed recipes live in `app/src/lib/nutrition/seed-recipes.ts`; the INSERT block between the `BEGIN/END GENERATED SEED` markers in `supabase/migrations/021_recipes.sql` is generated from it.
+Fix: from `app/`, `UPDATE_SEED_SQL=1 npx vitest run src/lib/nutrition/seed-sql.test.ts`, then commit both files. Apply on a database with `docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/021_recipes.sql` (re-runnable). Like totals across users come from the `recipe_like_counts` RPC because RLS hides other users' likes. Shared nutrition queries live in `lib/ai/data/` (RLS-scoped client only).
 
 ### 86. Route suggestions 502 `ORS_UNAVAILABLE` with `upstreamStatus: 410`: `api.openrouteservice.org` was removed, new host has NEW PATHS
 Symptom: every `POST /api/routes/suggest` fails at `stage: directions`, `sentinel: ORS_UNAVAILABLE`, `upstreamStatus: 410`; a direct curl to any profile also returns 410. Swapping only the host to `https://api.heigit.org` gives 404.

@@ -631,3 +631,72 @@ export interface ActivityNote {
   message_id: string | null
   created_at: string
 }
+
+export type RecipeSource = 'ai' | 'user' | 'seed'
+export type RecipeVisibility = 'global' | 'private' | 'shared'
+export type RecipeMealSlot = 'pre' | 'during' | 'post' | 'main'
+export type NutritionDayType = 'rest' | 'easy' | 'quality' | 'long' | 'strength'
+export type RecipeSuggestionAction = 'suggested' | 'skipped' | 'liked' | 'cooked'
+export type DietType = 'omnivore' | 'vegetarian' | 'vegan' | 'pescatarian'
+
+export interface RecipeIngredient {
+  name: string
+  quantity: number | null
+  unit: string | null
+}
+
+export interface RecipeMacros {
+  kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+}
+
+export interface Recipe {
+  id: string
+  /** null for global seed recipes. */
+  owner_id: string | null
+  title: string
+  description: string | null
+  ingredients: RecipeIngredient[]
+  steps: string[]
+  macros: RecipeMacros
+  day_types: NutritionDayType[]
+  meal_slot: RecipeMealSlot
+  diet_tags: string[]
+  allergens: string[]
+  tags: string[]
+  emoji: string | null
+  image_path: string | null
+  source: RecipeSource
+  visibility: RecipeVisibility
+  parent_recipe_id: string | null
+  created_at: string
+}
+
+export interface RecipeLike {
+  user_id: string
+  recipe_id: string
+  created_at: string
+}
+
+export interface RecipeSuggestion {
+  id: string
+  user_id: string
+  recipe_id: string
+  suggested_date: string
+  meal_slot: RecipeMealSlot
+  day_type: NutritionDayType
+  action: RecipeSuggestionAction
+  created_at: string
+}
+
+export interface UserNutritionPreferences {
+  user_id: string
+  diet: DietType
+  allergies: string[]
+  dislikes: string[]
+  cuisines: string[]
+  created_at: string
+  updated_at: string
+}
