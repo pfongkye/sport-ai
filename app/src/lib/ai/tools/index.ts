@@ -19,6 +19,8 @@ import { getAthleteToday } from '@/lib/plan/session-guard'
 import { addDays, isIsoDate, weekdayIndex, WEEKDAY_NAMES } from '@/lib/plan/dates'
 import { parseConstraints, hasConstraints } from '@/lib/plan/constraints'
 import { baselineReducedNote, formatRaceKm, formatTargetTime, RACE_DISTANCES, resolveLimits } from '@/lib/plan/race-goal'
+import { buildAskNutritionistTool } from './nutrition'
+import type { RecipeCard } from '@/lib/nutrition/cards'
 import { suggestRoute as suggestRouteSvc, NO_LOCATION, type Terrain } from '@/lib/integrations/ors/suggest'
 
 /**
@@ -35,8 +37,13 @@ export function buildCoachTools(
   userId: string,
   admin?: SupabaseClient<Database>,
   /** Browser zone for this request (chat `tz` cookie); wins over the stored setting when valid. */
-  timeZone?: string | null
+  timeZone?: string | null,
+  /** Runs the NutritionAgent on a question (built by buildCoachAgent). Omit to return cards only. */
+  runNutritionAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>
 ) {
+  // ─── askNutritionist (delegates to the NutritionAgent) ────────────────────
+  const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent)
+
   // ─── getRecentActivities ──────────────────────────────────────────────────
   const getRecentActivities = createTool({
     id: 'getRecentActivities',
@@ -766,6 +773,7 @@ export function buildCoachTools(
     suggestRoute,
     generatePlan,
     adjustUpcomingSessions,
+    askNutritionist,
   }
 }
 

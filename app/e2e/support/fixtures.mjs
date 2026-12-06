@@ -47,12 +47,94 @@ export const PROFILE = {
   home_label: 'Bordeaux, France',
 }
 
+// Nutrition: one recipe per timing slot (the ranking has a single candidate per slot, so the page is deterministic).
+const recipe = (n, over) => ({
+  id: `5eed0000-0000-4000-8000-00000000e${String(n).padStart(3, '0')}`,
+  owner_id: null,
+  description: null,
+  day_types: ['rest', 'easy', 'quality', 'long', 'strength'],
+  diet_tags: ['vegetarian', 'vegan', 'pescatarian', 'omnivore'],
+  allergens: [],
+  tags: [],
+  image_path: null,
+  source: 'seed',
+  visibility: 'global',
+  parent_recipe_id: null,
+  created_at: '2025-01-01T00:00:00Z',
+  ...over,
+})
+export const RECIPES = [
+  recipe(1, {
+    title: 'Banana oat pancakes with honey and a very long recipe title that must wrap on narrow phones',
+    emoji: '🥞',
+    meal_slot: 'pre',
+    description: 'Quick carbs two hours before a session.',
+    macros: { kcal: 420, protein_g: 14, carbs_g: 78, fat_g: 7 },
+    ingredients: [
+      { name: 'rolled oats', quantity: 60, unit: 'g' },
+      { name: 'banana', quantity: 1, unit: null },
+      { name: 'honey', quantity: 1, unit: 'tbsp' },
+    ],
+    steps: ['Mash the banana and mix with the oats.', 'Cook in a pan for 3 minutes per side.'],
+  }),
+  recipe(2, {
+    title: 'Rice and date energy balls',
+    emoji: '🍙',
+    meal_slot: 'during',
+    macros: { kcal: 180, protein_g: 3, carbs_g: 38, fat_g: 2 },
+    ingredients: [{ name: 'sticky rice', quantity: 100, unit: 'g' }, { name: 'dates', quantity: 4, unit: null }],
+    steps: ['Blend and roll into balls.'],
+  }),
+  recipe(3, {
+    title: 'Chocolate milk recovery shake',
+    emoji: '🥛',
+    meal_slot: 'post',
+    macros: { kcal: 380, protein_g: 28, carbs_g: 52, fat_g: 7 },
+    ingredients: [{ name: 'milk', quantity: 400, unit: 'ml' }, { name: 'cocoa', quantity: 1, unit: 'tbsp' }],
+    steps: ['Shake everything together.'],
+  }),
+  recipe(4, {
+    title: 'Lemon salmon with quinoa',
+    emoji: '🐟',
+    meal_slot: 'main',
+    macros: { kcal: 640, protein_g: 42, carbs_g: 62, fat_g: 22 },
+    ingredients: [{ name: 'salmon fillet', quantity: 150, unit: 'g' }, { name: 'quinoa', quantity: 80, unit: 'g' }],
+    steps: ['Roast the salmon for 12 minutes.', 'Serve over cooked quinoa.'],
+  }),
+]
+// The post-session shake is already a favorite so the Favorites tab has content.
+export const RECIPE_LIKES = [{ user_id: USER.id, recipe_id: RECIPES[2].id, created_at: '2025-06-01T00:00:00Z' }]
+export const NUTRITION_PREFERENCES = [
+  { user_id: USER.id, diet: 'omnivore', allergies: [], dislikes: ['mushrooms'], cuisines: ['italian'] },
+]
+
+// One long run today for `e2e-nutrition-` tokens (a long day uses all four timing slots).
+export function nutritionSessions(now = new Date()) {
+  return [
+    {
+      id: '00000000-0000-4000-8000-0000000004aa',
+      user_id: USER.id,
+      scheduled_date: now.toISOString().slice(0, 10),
+      sport_type: 'run',
+      session_type: 'long run',
+      description: 'Long steady run.',
+      target_distance_m: 20000,
+      target_duration_s: 6600,
+      target_hr_zone: 2,
+      status: 'pending',
+    },
+  ]
+}
+
 // table name -> rows. Missing tables return [].
 export const TABLES = {
   profiles: [PROFILE],
   activities: ACTIVITIES,
   strava_connections: [],
   activity_streams: [],
+  recipes: RECIPES,
+  recipe_likes: RECIPE_LIKES,
+  user_nutrition_preferences: NUTRITION_PREFERENCES,
 }
 
 // GPS stream for an activity detail page (opt-in: tokens starting with `e2e-gps-`; other users get no

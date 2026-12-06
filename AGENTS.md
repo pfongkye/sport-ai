@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`020`). Applied manually, NOT auto-run.
+- `supabase/migrations/` — ordered SQL (`001`–`021`). Applied manually, NOT auto-run.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,21 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 89. Nutrition UI: the `why` line is English, headless-shell has no emoji font, Playwright needs the cached browser
+Symptom: French users see an English "Why this: ..." sentence; screenshots show recipe art as a plain gradient; `npx playwright test` cannot launch Chromium offline.
+Cause: `why` comes from `whyLine` in `lib/nutrition/cards.ts` (deterministic English, shared with the coach card schema), so localising it is Phase 2 work. The sandbox headless shell has no colour emoji font. Chrome for Testing crashes at launch here (crashpad) and the installed `@playwright/test` expects build 1255 while only 1232 is cached.
+Fix: for e2e in this sandbox run `PW_CHROMIUM_PATH=/inner_container/opt/playwright/chromium_headless_shell-1232/chrome-headless-shell-linux64/chrome-headless-shell npx playwright test`. The e2e stub serves nutrition data for `e2e-nutrition-` tokens (one long run today, recipes in `e2e/support/fixtures.mjs`); other tokens see a rest day.
+
+### 88. Nutrition: the coach's `askNutritionist` cards are deterministic, the NutritionAgent only adds a note
+Symptom: a recipe card has the wrong macros or an allergen, or the coach shows no cards when the model call fails.
+Cause: the cards come from `lib/nutrition/service.ts` (`recommendForDay`, allergen/diet hard exclusion, targets from `day-type.ts`) and are validated by `askNutritionistResultSchema` (`lib/nutrition/cards.ts`). The NutritionAgent (`lib/ai/agents/nutrition.ts`) is built lazily through the `runNutritionAgent` callback passed to `buildCoachTools`; its text only fills `note` and a failure leaves `note: null` with the cards intact.
+Fix: change ranking or exclusions in `lib/nutrition/`, never in the prompt. Likes are idempotent via select-then-insert (the in-memory fake Supabase has no upsert or `rpc`; `lib/nutrition/__fixtures__.ts` adds an `rpc` stub). API routes live in `app/api/nutrition/{today,like,favorites,preferences}`.
+
+### 87. Nutrition seed recipes: edit the TS, regenerate the SQL block in migration 021
+Symptom: `seed-sql.test.ts` fails with a diff in `021_recipes.sql`.
+Cause: the global seed recipes live in `app/src/lib/nutrition/seed-recipes.ts`; the INSERT block between the `BEGIN/END GENERATED SEED` markers in `supabase/migrations/021_recipes.sql` is generated from it.
+Fix: from `app/`, `UPDATE_SEED_SQL=1 npx vitest run src/lib/nutrition/seed-sql.test.ts`, then commit both files. Apply on a database with `docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/021_recipes.sql` (re-runnable). Like totals across users come from the `recipe_like_counts` RPC because RLS hides other users' likes. Shared nutrition queries live in `lib/ai/data/` (RLS-scoped client only).
 
 ### 86. Route suggestions 502 `ORS_UNAVAILABLE` with `upstreamStatus: 410`: `api.openrouteservice.org` was removed, new host has NEW PATHS
 Symptom: every `POST /api/routes/suggest` fails at `stage: directions`, `sentinel: ORS_UNAVAILABLE`, `upstreamStatus: 410`; a direct curl to any profile also returns 410. Swapping only the host to `https://api.heigit.org` gives 404.

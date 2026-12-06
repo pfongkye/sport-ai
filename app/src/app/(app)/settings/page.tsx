@@ -3,6 +3,9 @@ import { createClient } from '@/lib/supabase/server'
 import { StravaSettings } from '@/components/strava/strava-settings'
 import { HomeLocationEditor } from '@/components/routes/home-location-editor'
 import { Preferences } from '@/components/settings/preferences'
+import { NutritionPreferences } from '@/components/settings/nutrition-preferences'
+import { userNutritionPreferences } from '@/lib/ai/data/nutrition'
+import { DEFAULT_PREFERENCES } from '@/lib/nutrition/types'
 import { getT } from '@/lib/i18n/server'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,6 +41,10 @@ export default async function SettingsPage({
         .maybeSingle()
     : { data: null }
 
+  const nutritionPrefs = user
+    ? await userNutritionPreferences(supabase, user.id).catch(() => DEFAULT_PREFERENCES)
+    : DEFAULT_PREFERENCES
+
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
       <div>
@@ -52,6 +59,13 @@ export default async function SettingsPage({
           {t('settings.preferences')}
         </h2>
         <Preferences />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+          {t('nutrition.prefs.title')}
+        </h2>
+        <NutritionPreferences initial={nutritionPrefs} />
       </section>
 
       <section className="space-y-3">
