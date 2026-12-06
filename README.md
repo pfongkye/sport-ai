@@ -968,12 +968,20 @@ See full spec: `.kiro/specs/sportai-coaching-app/`
 
 ## Nutrition (recipes matched to the training day)
 
-The Nutrition page classifies today (rest, easy, quality, long or strength) from your planned sessions and shows a fuel timeline (before, during, after, main meal), macro rings against the daily target, and one recipe per slot with a "why this" line. Tap a recipe for ingredients, steps and macros. The heart likes a recipe (saved at once, undone if the request fails); liked recipes appear in the Favorites tab and are recommended more often on similar days. Diet, allergies (never recommended), dislikes and cuisines are set in **Settings > Dietary preferences**. The coach can also suggest recipes through the `askNutritionist` tool. Recipe images are a gradient and emoji placeholder for now.
+The Nutrition page classifies today (rest, easy, quality, long or strength) from your planned sessions and shows a fuel timeline (before, during, after, main meal), macro rings against the daily target, and one recipe per slot with a "why this" line. Tap a recipe for ingredients, steps and macros. The heart likes a recipe (saved at once, undone if the request fails); liked recipes appear in the Favorites tab and are recommended more often on similar days. Diet, allergies (never recommended), dislikes and cuisines are set in **Settings > Dietary preferences**. The coach can also suggest recipes through the `askNutritionist` tool. Each card has a **Skip** button: the recipe is marked skipped for today (a replacement is picked) and ranked lower on later days. The "why this" line is shown in English or French.
+
+**Recipe images:** each recipe gets one AI-generated picture (top-down food photo), created in the background the first time it is shown, stored in the private `recipe-images` bucket and shared by all users. The gradient and emoji placeholder shows until it is ready. The image uses your own OpenAI (`gpt-image-1`) or Google (`gemini-2.5-flash-image`) key. With an Anthropic or Mistral key, or no key, it falls back to a system key, and without one the placeholder stays. Optional env vars (server only): `OPENAI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY` (system fallback), `NUTRITION_IMAGE_DAILY_CAP` (generations per user per UTC day, default 10), `NUTRITION_IMAGES_DISABLED=1` (turn generation off).
 
 **Manual migration step:** the recipes schema and 32 seed recipes are in `supabase/migrations/021_recipes.sql`. Apply it once on each database:
 
 ```bash
 docker exec -i sportai-db psql -U postgres -d postgres < supabase/migrations/021_recipes.sql
+```
+
+Phase 2 (recipe images) adds `supabase/migrations/022_recipe_images.sql` (storage bucket, read policy, generation log). Apply it the same way; it is re-runnable:
+
+```bash
+docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/022_recipe_images.sql
 ```
 
 ## Plan form inputs

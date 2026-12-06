@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { apiError } from '@/lib/i18n/api-error'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
 import { fuelingContext, logSuggestions, recommendForDay } from '@/lib/nutrition/service'
+import { recipesNeedingImages, scheduleRecipeImages } from '@/lib/nutrition/images-server'
 
 export const runtime = 'nodejs'
 
@@ -29,6 +30,8 @@ export async function GET() {
       f,
       recs.flatMap((r) => (r.card ? [r.card] : []))
     ).catch((e) => console.error('[nutrition/today] suggestion log failed:', e))
+    // Recipes without an image get one generated after the response; hasImage flips when it is ready.
+    scheduleRecipeImages(user.id, await recipesNeedingImages(supabase, recs.flatMap((r) => (r.card && !r.card.hasImage ? [r.card.id] : []))))
     return NextResponse.json({
       date: f.date,
       dayType: f.dayType,

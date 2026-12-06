@@ -67,6 +67,8 @@ export default defineConfig({
         NEXT_PUBLIC_APP_URL: baseURL,
         ALLOWED_EMAILS: '',
         NEXT_TELEMETRY_DISABLED: '1',
+        // Never call an image provider from e2e, even when a system key is set in the shell.
+        NUTRITION_IMAGES_DISABLED: '1',
       },
     },
   ],
