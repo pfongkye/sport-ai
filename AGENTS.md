@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 88. Nutrition: the coach's `askNutritionist` cards are deterministic, the NutritionAgent only adds a note
+Symptom: a recipe card has the wrong macros or an allergen, or the coach shows no cards when the model call fails.
+Cause: the cards come from `lib/nutrition/service.ts` (`recommendForDay`, allergen/diet hard exclusion, targets from `day-type.ts`) and are validated by `askNutritionistResultSchema` (`lib/nutrition/cards.ts`). The NutritionAgent (`lib/ai/agents/nutrition.ts`) is built lazily through the `runNutritionAgent` callback passed to `buildCoachTools`; its text only fills `note` and a failure leaves `note: null` with the cards intact.
+Fix: change ranking or exclusions in `lib/nutrition/`, never in the prompt. Likes are idempotent via select-then-insert (the in-memory fake Supabase has no upsert or `rpc`; `lib/nutrition/__fixtures__.ts` adds an `rpc` stub). API routes live in `app/api/nutrition/{today,like,favorites,preferences}`.
+
 ### 87. Nutrition seed recipes: edit the TS, regenerate the SQL block in migration 021
 Symptom: `seed-sql.test.ts` fails with a diff in `021_recipes.sql`.
 Cause: the global seed recipes live in `app/src/lib/nutrition/seed-recipes.ts`; the INSERT block between the `BEGIN/END GENERATED SEED` markers in `supabase/migrations/021_recipes.sql` is generated from it.

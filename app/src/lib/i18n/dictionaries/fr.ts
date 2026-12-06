@@ -589,6 +589,10 @@ export const fr: Dictionary = {
   'api.goalTooLong': "L'objectif ne doit pas dépasser 300 caractères",
   'api.goalNotFound': 'Profil introuvable',
   'api.goalSaveFailed': "Impossible d'enregistrer l'objectif",
+  'api.nutritionInvalid': 'Requête de nutrition invalide',
+  'api.recipeNotFound': 'Recette introuvable',
+  'api.nutritionFailed': 'Impossible de charger les données de nutrition',
+  'api.preferencesInvalid': 'Préférences alimentaires invalides',
 
   // Friendly errors for untranslated or technical API failures
   'error.session': 'Votre session a expiré. Veuillez vous reconnecter.',

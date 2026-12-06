@@ -1,0 +1,43 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
+
+let current: ReturnType<typeof makeNutritionFake>
+let authUser: { id: string } | null = null
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    ...(current.client as object),
+    auth: { getUser: async () => ({ data: { user: authUser } }) },
+  }),
+}))
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
+vi.mock('@/lib/i18n/api-error', async () => {
+  const { NextResponse } = await import('next/server')
+  return { apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }) }
+})
+
+import { GET } from './route'
+
+beforeEach(() => {
+  authUser = { id: 'u1' }
+  current = makeNutritionFake()
+})
+
+describe('GET /api/nutrition/today', () => {
+  it('401 when signed out', async () => {
+    authUser = null
+    expect((await GET()).status).toBe(401)
+  })
+  it('returns day type, targets, a timeline with recipes and logs suggestions', async () => {
+    const res = await GET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.dayType).toBe('rest')
+    expect(body.daily.kcal).toBeGreaterThan(0)
+    expect(body.timeline.length).toBeGreaterThan(0)
+    for (const t of body.timeline) {
+      expect(t.recipe.slot).toBe(t.slot)
+      expect(t.recipe.why).toBeTruthy()
+    }
+    expect(current.tables.recipe_suggestions).toHaveLength(body.timeline.length)
+  })
+})

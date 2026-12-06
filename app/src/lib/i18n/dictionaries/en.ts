@@ -580,6 +580,10 @@ export const en = {
   'api.goalTooLong': 'Goal must be 300 characters or fewer',
   'api.goalNotFound': 'Profile not found',
   'api.goalSaveFailed': 'Could not save the goal',
+  'api.nutritionInvalid': 'Invalid nutrition request',
+  'api.recipeNotFound': 'Recipe not found',
+  'api.nutritionFailed': 'Could not load nutrition data',
+  'api.preferencesInvalid': 'Invalid dietary preferences',
 
   // Friendly errors for untranslated or technical API failures
   'error.session': 'Your session expired. Please sign in again.',
