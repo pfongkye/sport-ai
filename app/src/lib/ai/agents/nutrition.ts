@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, AIProvider, UserSettings } from '@/types/database'
 import { buildNutritionTools } from '../tools/nutrition'
 import { buildNutritionSystemPrompt } from '../prompts/nutrition'
+import type { RecipeCard } from '@/lib/nutrition/cards'
 import { resolveModel } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
@@ -35,13 +36,35 @@ export function buildNutritionAgent(params: BuildNutritionAgentParams): Agent {
     name: 'NutritionAgent',
     instructions: buildNutritionSystemPrompt({ today, locale: settings?.language }),
     model,
-    tools: buildNutritionTools(supabase, userId, timeZone),
+    // No searchRecipes: the cards are chosen once by the engine and passed in the prompt,
+    // so the note cannot describe a different set of recipes than the one rendered.
+    tools: (({ getDayFuelingTarget, saveLike }) => ({ getDayFuelingTarget, saveLike }))(
+      buildNutritionTools(supabase, userId, timeZone)
+    ),
   })
 }
 
-/** Runs the agent on one question and returns its short text answer (null when empty). */
-export async function askNutritionAgent(agent: Agent, question: string): Promise<string | null> {
-  const res = await agent.generate(question, { maxSteps: 4 })
+/** Prompt block listing the cards the app is about to render. */
+export function formatShownCards(cards: RecipeCard[]): string {
+  if (cards.length === 0) return 'Recipe cards shown to the athlete: none.'
+  const lines = cards.map((c) => {
+    const m = c.macros
+    const missing = c.missingIngredients?.length ? `; missing: ${c.missingIngredients.join(', ')}` : ''
+    return `- [${c.slot}] ${c.title} (${m.kcal} kcal, ${m.carbs_g} g carbs, ${m.protein_g} g protein, ${m.fat_g} g fat)${missing}`
+  })
+  return `Recipe cards shown to the athlete:\n${lines.join('\n')}`
+}
+
+/**
+ * Runs the agent on one question and the cards already chosen, and returns its short
+ * text answer (null when empty).
+ */
+export async function askNutritionAgent(
+  agent: Agent,
+  question: string,
+  shownCards: RecipeCard[] = []
+): Promise<string | null> {
+  const res = await agent.generate(`${question}\n\n${formatShownCards(shownCards)}`, { maxSteps: 4 })
   const text = typeof res.text === 'string' ? res.text.trim() : ''
   return text || null
 }

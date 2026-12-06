@@ -112,7 +112,11 @@ DROP POLICY IF EXISTS "recipe_likes: users can insert own" ON public.recipe_like
 CREATE POLICY "recipe_likes: users can insert own"
   ON public.recipe_likes FOR INSERT
   TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    -- the recipe must be visible to the caller (recipes RLS applies inside this subquery)
+    AND EXISTS (SELECT 1 FROM public.recipes r WHERE r.id = recipe_id)
+  );
 
 DROP POLICY IF EXISTS "recipe_likes: users can delete own" ON public.recipe_likes;
 CREATE POLICY "recipe_likes: users can delete own"
@@ -126,7 +130,7 @@ CREATE OR REPLACE FUNCTION public.recipe_like_counts(recipe_ids uuid[])
 RETURNS TABLE (recipe_id uuid, like_count bigint)
 LANGUAGE sql
 STABLE
-SECURITY DEFINER SET search_path = public
+SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
   SELECT l.recipe_id, count(*)::bigint
   FROM public.recipe_likes l
@@ -159,6 +163,9 @@ CREATE TABLE IF NOT EXISTS public.recipe_suggestions (
 
 CREATE INDEX IF NOT EXISTS recipe_suggestions_user_date
   ON public.recipe_suggestions (user_id, suggested_date DESC);
+-- One row per recipe/slot/day per user; concurrent logging is skipped, not duplicated.
+CREATE UNIQUE INDEX IF NOT EXISTS recipe_suggestions_unique_day
+  ON public.recipe_suggestions (user_id, recipe_id, suggested_date, meal_slot);
 CREATE INDEX IF NOT EXISTS recipe_suggestions_recipe
   ON public.recipe_suggestions (recipe_id);
 

@@ -49,7 +49,7 @@ export function buildNutritionTools(
   const searchRecipes = createTool({
     id: 'searchRecipes',
     description:
-      'Pick recipe cards that fit the athlete day type and slot targets. Hard-excludes allergens and diet conflicts. Pass availableIngredients to prefer recipes needing the fewest extra items (cards list missingIngredients). Never invent recipes or macros: only use returned cards.',
+      'Pick recipe cards that fit the athlete day type and slot targets. Hard-excludes allergens and diet conflicts. Pass availableIngredients to favor recipes needing fewer extra items (cards list missingIngredients). Never invent recipes or macros: only use returned cards.',
     inputSchema: z.object({
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
       slot: slotEnum.optional().describe('Restrict to one timing slot'),
@@ -89,13 +89,13 @@ export function buildNutritionTools(
 /**
  * Coach-facing delegate. Cards are chosen by the deterministic engine and
  * validated against the card schema; the optional NutritionAgent only adds a
- * short adaptation note, so a model failure never loses the cards.
+ * short note about those same cards, so a model failure never loses them.
  */
 export function buildAskNutritionistTool(
   supabase: SupabaseClient<Database>,
   userId: string,
   timeZone?: string | null,
-  runAgent?: (question: string) => Promise<string | null>
+  runAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>
 ) {
   return createTool({
     id: 'askNutritionist',
@@ -121,7 +121,7 @@ export function buildAskNutritionistTool(
       let note: string | null = null
       if (runAgent) {
         try {
-          note = await runAgent(inputData.question)
+          note = await runAgent(inputData.question, cards)
         } catch (e) {
           console.error('[ai/nutrition] agent failed:', e instanceof Error ? e.message : String(e))
         }

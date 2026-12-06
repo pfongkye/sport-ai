@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, AIProvider, Profile, UserSettings } from '@/types/database'
 import type { ReadinessResult } from '@/types/activity'
 import { buildCoachTools } from '../tools'
+import type { RecipeCard } from '@/lib/nutrition/cards'
 import { buildNutritionAgent, askNutritionAgent } from './nutrition'
 import { buildCoachSystemPrompt } from '../prompts/coach'
 import { resolveModel } from '../provider'
@@ -48,10 +49,11 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
   const model = resolveModel(provider, modelId, userApiKey)
 
   // The NutritionAgent is built on first use so chats that never ask about food pay nothing.
-  const runNutritionAgent = (question: string) =>
+  const runNutritionAgent = (question: string, shownCards: RecipeCard[]) =>
     askNutritionAgent(
       buildNutritionAgent({ supabase, userId, settings, userApiKey, timeZone }),
-      question
+      question,
+      shownCards
     )
   const tools = buildCoachTools(supabase, userId, admin, timeZone, runNutritionAgent)
 

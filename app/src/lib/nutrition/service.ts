@@ -28,6 +28,27 @@ type Client = SupabaseClient<Database>
 
 const HISTORY_DAYS = 30
 
+/** Each missing ingredient scales the score by this factor (bounded, so fit and likes still count). */
+const MISSING_INGREDIENT_FACTOR = 0.8
+const MAX_COUNTED_MISSING = 5
+
+/** Small deterministic PRNG (mulberry32) seeded from a string, so a day's pick is stable. */
+export function seededRng(seed: string): () => number {
+  let h = 1779033703 ^ seed.length
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 export interface FuelingContext {
   date: string
   dayType: NutritionDayType
@@ -78,11 +99,12 @@ export interface SlotRecommendation {
 export interface RecommendOptions {
   /** Only these slots (default: every slot of the day). */
   slots?: RecipeMealSlot[]
-  /** Ingredients on hand; recipes needing fewer extras rank first and cards list what is missing. */
+  /** Ingredients on hand; recipes needing extras are scored down and cards list what is missing. */
   availableIngredients?: string[]
   /** Free text matched against title, tags and ingredients. */
   query?: string
   count?: number
+  /** Defaults to a PRNG seeded from user, date and slot. */
   rng?: () => number
 }
 
@@ -108,7 +130,12 @@ export async function recommendForDay(
     likedRecipeIds(supabase, userId),
     recentSuggestions(supabase, userId, addDays(fueling.date, -HISTORY_DAYS)),
   ])
-  const { daysSinceSuggested, skippedIds } = suggestionSignals(history, fueling.date)
+  // Only earlier days feed freshness. Rows logged for this date are what we showed
+  // (or will show) today, and penalising them would swap the pick on every reload.
+  const { daysSinceSuggested, skippedIds } = suggestionSignals(
+    history.filter((h) => h.suggested_date < fueling.date),
+    fueling.date
+  )
 
   const q = opts.query ? norm(opts.query) : ''
   const available = opts.availableIngredients ?? []
@@ -132,15 +159,20 @@ export async function recommendForDay(
     }
     let picked
     if (available.length) {
-      // Ingredient adaptation: among eligible recipes prefer the fewest missing items, then score.
-      const ranked = rankRecipes(inSlot, ctx)
-      picked = ranked
-        .map((s) => ({ s, miss: missingIngredients(s.recipe, available).length }))
-        .sort((a, b) => a.miss - b.miss || b.s.score - a.s.score)
+      // Ingredient adaptation: each missing item scales the score down by a bounded factor,
+      // so day-type fit, macro fit and likes still decide between similar recipes.
+      picked = rankRecipes(inSlot, ctx)
+        .map((s) => {
+          const miss = Math.min(missingIngredients(s.recipe, available).length, MAX_COUNTED_MISSING)
+          return { s, adjusted: s.score * MISSING_INGREDIENT_FACTOR ** miss }
+        })
+        .sort((a, b) => b.adjusted - a.adjusted || b.s.score - a.s.score)
         .slice(0, count)
         .map((x) => x.s)
     } else {
-      picked = pickRecommendations(inSlot, ctx, count, opts.rng)
+      // Seeded per user, date and slot: repeat requests the same day give the same pick.
+      const rng = opts.rng ?? seededRng(`${userId}|${fueling.date}|${st.slot}`)
+      picked = pickRecommendations(inSlot, ctx, count, rng)
     }
     const cards = picked.map((p) =>
       toCard(
@@ -190,7 +222,14 @@ export async function logSuggestions(
     }))
   if (rows.length === 0) return
   const { error: insErr } = await supabase.from('recipe_suggestions').insert(rows)
-  if (insErr) throw insErr
+  if (!insErr) return
+  // 23505 = a concurrent request logged the same recipe/slot/day (unique index). Retry row by
+  // row so one duplicate does not drop the others.
+  if ((insErr as { code?: string }).code !== '23505') throw insErr
+  for (const row of rows) {
+    const { error } = await supabase.from('recipe_suggestions').insert(row)
+    if (error && (error as { code?: string }).code !== '23505') throw error
+  }
 }
 
 /** Idempotent like: liking twice leaves one row. Returns false when the recipe is not visible. */

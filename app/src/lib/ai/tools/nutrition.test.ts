@@ -51,6 +51,17 @@ describe('askNutritionist', () => {
     expect(parsed.note).toBe('Swap the milk for oat milk.')
   })
 
+  it('hands the rendered cards to the agent so the note describes them', async () => {
+    const fake = makeNutritionFake()
+    let seen: unknown[] = []
+    const tool = buildAskNutritionistTool(fake.client, 'u1', null, async (_q, cards) => {
+      seen = cards
+      return 'ok'
+    })
+    const out = askNutritionistResultSchema.parse(await run(tool, { question: 'x', date: '2025-06-02' }))
+    expect(seen).toEqual(out.cards)
+  })
+
   it('still returns cards when the agent fails or is absent', async () => {
     const fake = makeNutritionFake()
     const failing = buildAskNutritionistTool(fake.client, 'u1', null, async () => {

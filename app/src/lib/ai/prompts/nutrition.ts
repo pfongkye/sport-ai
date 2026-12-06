@@ -6,9 +6,9 @@ export function buildNutritionSystemPrompt(params: { today: string; locale?: str
 
 ## Rules
 - Fueling targets (kcal, carbs, protein, fat per day and per slot) come from getDayFuelingTarget. Never compute, change or invent targets or macros.
-- Recommend only recipes returned by searchRecipes. Never invent a recipe, ingredient quantity or nutrition value.
-- Allergies and diet are hard limits. Never suggest or adapt a recipe toward an allergen the athlete listed. The search already excludes them; do not argue around it.
-- When the athlete lists ingredients they have, call searchRecipes with availableIngredients and say which items are missing and a simple swap that keeps the allergen and diet rules.
+- The message ends with the recipe cards the app shows. Talk only about those cards. Never invent or suggest a different recipe, ingredient quantity or nutrition value.
+- Allergies and diet are hard limits. Never suggest or adapt a recipe toward an allergen the athlete listed. The cards already exclude them; do not argue around it.
+- When the athlete lists ingredients they have, say which items a card is missing and a simple swap that keeps the allergen and diet rules.
 - Call saveLike only when the athlete says they like a recipe.
 - Slots: pre (before the session), during (fuel while training), post (recovery), main (regular meal).
 

@@ -64,6 +64,42 @@ describe('recommendForDay', () => {
     expect(after[0].cards[0].id).toBe(underdog)
     expect(after[0].cards[0].why).toContain('500 athletes')
   })
+  it('repeat requests on the same day give the same pick, even after logging it', async () => {
+    const fake = makeNutritionFake({ planned_sessions: [longRun] })
+    const f = await fuelingContext(fake.client, 'u1', null, DATE)
+    const ids = async () => (await recommendForDay(fake.client, 'u1', f)).map((r) => r.card?.id)
+    const first = await ids()
+    for (let i = 0; i < 5; i++) {
+      await logSuggestions(fake.client, 'u1', f, (await recommendForDay(fake.client, 'u1', f)).flatMap((r) => r.cards))
+      expect(await ids()).toEqual(first)
+    }
+  })
+  it('still rotates recipes shown on earlier days', async () => {
+    const base = makeNutritionFake()
+    const f = await fuelingContext(base.client, 'u1', null, DATE)
+    const prev = (await recommendForDay(base.client, 'u1', f, { slots: ['main'], rng: () => 0.99 }))[0].card!
+    const hist = makeNutritionFake({
+      recipe_suggestions: [
+        { user_id: 'u1', recipe_id: prev.id, suggested_date: '2025-06-01', meal_slot: 'main', day_type: 'rest', action: 'suggested' },
+      ],
+    })
+    const after = await recommendForDay(hist.client, 'u1', f, { slots: ['main'], rng: () => 0.99 })
+    expect(after[0].card?.id).not.toBe(prev.id)
+  })
+  it('ingredient mode keeps fit: a missing item does not outrank a clearly better recipe', async () => {
+    const { client } = makeNutritionFake()
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    const off = SEED_RECIPES.find((r) => r.meal_slot === 'main' && !r.day_types.includes('rest'))!
+    const recs = await recommendForDay(client, 'u1', f, {
+      slots: ['main'],
+      count: 3,
+      availableIngredients: off.ingredients.map((i) => i.name),
+    })
+    const picked = recs[0].cards.map((c) => c.id)
+    expect(picked).toContain(off.id) // still eligible
+    const onDay = SEED_RECIPES.filter((r) => r.meal_slot === 'main' && r.day_types.includes('rest')).map((r) => r.id)
+    expect(picked.some((id) => onDay.includes(id))).toBe(true)
+  })
   it('prefers recipes needing the fewest extra ingredients and lists missing ones', async () => {
     const { client } = makeNutritionFake()
     const f = await fuelingContext(client, 'u1', null, DATE)
