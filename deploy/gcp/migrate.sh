@@ -53,6 +53,15 @@ remote_psql() {
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# On a machine with no gcloud SSH key (every fresh CI runner), `gcloud compute ssh`
+# runs ssh-keygen and prints its output on STDOUT, which would be read as psql output.
+# Create the key up front, silently.
+SSH_KEY="$HOME/.ssh/google_compute_engine"
+if [[ ! -f "$SSH_KEY" ]]; then
+  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+  ssh-keygen -q -t rsa -b 3072 -N '' -f "$SSH_KEY" </dev/null >/dev/null
+fi
+
 list_repo_migrations "$MIG_DIR" >"$TMP/repo.txt"
 [[ -s "$TMP/repo.txt" ]] || { echo "ERROR: no migrations found in $MIG_DIR" >&2; exit 1; }
 
@@ -63,7 +72,7 @@ if [[ "$exists" == "t" ]]; then
   printf 'SELECT filename FROM public.schema_migrations ORDER BY filename;\n' |
     remote_psql -q -t -A >"$TMP/applied.txt"
 elif [[ "$exists" != "f" ]]; then
-  echo "ERROR: unexpected response while checking schema_migrations" >&2; exit 1
+  echo "ERROR: unexpected response while checking schema_migrations (expected t or f, got: ${exists:0:120})" >&2; exit 1
 fi
 for n in $(grep -v '^$' "$TMP/applied.txt" || true); do
   is_valid_migration_name "$n" || { echo "ERROR: invalid name recorded in schema_migrations" >&2; exit 1; }
