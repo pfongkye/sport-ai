@@ -18,12 +18,14 @@ export function RecipeDetailSheet({
   recipe,
   why,
   liked,
+  imageReady = false,
   onToggleLike,
   onClose,
 }: {
   recipe: Recipe | null
   why?: string | null
   liked: boolean
+  imageReady?: boolean
   onToggleLike: (id: string, want: boolean) => void
   onClose: () => void
 }) {
@@ -38,7 +40,13 @@ export function RecipeDetailSheet({
           {recipe && (
             <>
               <div className="relative shrink-0">
-                <RecipeArt slot={recipe.meal_slot} emoji={recipe.emoji} className="h-36 w-full" />
+                <RecipeArt
+                  recipeId={recipe.id}
+                  slot={recipe.meal_slot}
+                  emoji={recipe.emoji}
+                  imageReady={imageReady}
+                  className="h-36 w-full"
+                />
                 <LikeButton
                   title={recipe.title}
                   liked={liked}

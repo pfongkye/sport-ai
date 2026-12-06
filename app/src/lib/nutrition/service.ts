@@ -132,6 +132,12 @@ export async function recommendForDay(
   ])
   // Only earlier days feed freshness. Rows logged for this date are what we showed
   // (or will show) today, and penalising them would swap the pick on every reload.
+  // Recipes the athlete skipped today are dropped from today's candidates (a reload shows the next best).
+  const skippedToday = new Set(
+    history
+      .filter((h) => h.suggested_date === fueling.date && h.action === 'skipped')
+      .map((h) => `${h.recipe_id}:${h.meal_slot}`)
+  )
   const { daysSinceSuggested, skippedIds } = suggestionSignals(
     history.filter((h) => h.suggested_date < fueling.date),
     fueling.date
@@ -145,6 +151,7 @@ export async function recommendForDay(
     const inSlot = recipes.filter(
       (r) =>
         r.meal_slot === st.slot &&
+        !skippedToday.has(`${r.id}:${st.slot}`) &&
         (!q ||
           [r.title, ...r.tags, ...r.ingredients.map((i) => i.name)].some((t) => norm(t).includes(q)))
     )
@@ -174,19 +181,21 @@ export async function recommendForDay(
       const rng = opts.rng ?? seededRng(`${userId}|${fueling.date}|${st.slot}`)
       picked = pickRecommendations(inSlot, ctx, count, rng)
     }
-    const cards = picked.map((p) =>
-      toCard(
+    const cards = picked.map((p) => {
+      const parts = {
+        dayType: fueling.dayType,
+        slot: st.slot,
+        likes: likeCounts.get(p.recipe.id) ?? 0,
+        liked: liked.has(p.recipe.id),
+        exploratory: p.exploratory,
+      }
+      return toCard(
         p.recipe,
-        whyLine({
-          dayType: fueling.dayType,
-          slot: st.slot,
-          likes: likeCounts.get(p.recipe.id) ?? 0,
-          liked: liked.has(p.recipe.id),
-          exploratory: p.exploratory,
-        }),
-        available.length ? missingIngredients(p.recipe, available) : undefined
+        whyLine(parts),
+        available.length ? missingIngredients(p.recipe, available) : undefined,
+        parts
       )
-    )
+    })
     return { slot: st.slot, target: st.macros, card: cards[0] ?? null, cards }
   })
 }
@@ -230,6 +239,64 @@ export async function logSuggestions(
     const { error } = await supabase.from('recipe_suggestions').insert(row)
     if (error && (error as { code?: string }).code !== '23505') throw error
   }
+}
+
+/**
+ * Marks today's suggestion of a recipe as skipped (the existing 'skipped' action, which the
+ * ranking penalises on later days). Creates the row when it was never logged. Returns false
+ * when the recipe is not visible to the user.
+ */
+export async function skipRecipe(
+  supabase: Client,
+  userId: string,
+  fueling: Pick<FuelingContext, 'date' | 'dayType'>,
+  recipeId: string,
+  slot: RecipeMealSlot
+): Promise<boolean> {
+  const { data: recipe, error: rErr } = await supabase
+    .from('recipes')
+    .select('id')
+    .eq('id', recipeId)
+    .maybeSingle()
+  if (rErr) throw rErr
+  if (!recipe) return false
+  const { data: existing, error: eErr } = await supabase
+    .from('recipe_suggestions')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('recipe_id', recipeId)
+    .eq('suggested_date', fueling.date)
+    .eq('meal_slot', slot)
+    .maybeSingle()
+  if (eErr) throw eErr
+  if (existing) {
+    const { error } = await supabase
+      .from('recipe_suggestions')
+      .update({ action: 'skipped' })
+      .eq('id', (existing as { id: string }).id)
+    if (error) throw error
+    return true
+  }
+  const { error } = await supabase.from('recipe_suggestions').insert({
+    user_id: userId,
+    recipe_id: recipeId,
+    suggested_date: fueling.date,
+    meal_slot: slot,
+    day_type: fueling.dayType,
+    action: 'skipped',
+  })
+  // 23505 = a concurrent request logged the row first; skip it there.
+  if (error && (error as { code?: string }).code === '23505') {
+    const { error: uErr } = await supabase
+      .from('recipe_suggestions')
+      .update({ action: 'skipped' })
+      .eq('user_id', userId)
+      .eq('recipe_id', recipeId)
+      .eq('suggested_date', fueling.date)
+      .eq('meal_slot', slot)
+    if (uErr) throw uErr
+  } else if (error) throw error
+  return true
 }
 
 /** Idempotent like: liking twice leaves one row. Returns false when the recipe is not visible. */

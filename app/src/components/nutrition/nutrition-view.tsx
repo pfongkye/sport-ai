@@ -2,16 +2,19 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { http } from '@/lib/http'
 import { useT } from '@/lib/i18n/client'
 import type { RecipeCard } from '@/lib/nutrition/cards'
-import type { NutritionDayType, RecipeMacros } from '@/lib/nutrition/types'
+import type { NutritionDayType, RecipeMacros, RecipeMealSlot } from '@/lib/nutrition/types'
 import type { Recipe } from '@/types/database'
 import { cn } from '@/lib/utils'
 import { LikeButton } from './like-button'
 import { MealSlotCarousel, type SlotEntry } from './meal-slot-carousel'
 import { RecipeArt } from './recipe-art'
 import { RecipeDetailSheet } from './recipe-detail-sheet'
+import { useRecipeImages } from './use-recipe-images'
+import { localizeWhy } from './why'
 import { TodayHero } from './today-hero'
 import { optimisticLike, sumMacros, withLike } from './ui-state'
 
@@ -36,8 +39,19 @@ async function sendLike(id: string, want: boolean): Promise<boolean> {
   return res.ok
 }
 
+async function sendSkip(id: string, slot: RecipeMealSlot): Promise<boolean> {
+  const res = await http('/api/nutrition/skip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipeId: id, slot }),
+  })
+  return res.ok
+}
+
 export function NutritionView({ dayType, daily, timeline, recipes, favorites, likedIds }: NutritionViewProps) {
   const t = useT()
+  const router = useRouter()
+  const [skipped, setSkipped] = useState<Set<string>>(() => new Set())
   const [tab, setTab] = useState<Tab>('today')
   const [liked, setLiked] = useState<Set<string>>(() => new Set(likedIds))
   const [openId, setOpenId] = useState<string | null>(null)
@@ -56,6 +70,11 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
     return [...extra, ...ordered]
   }, [favorites, liked, known])
 
+  const imageReady = useRecipeImages(
+    [...known.keys()],
+    [...known.values()].filter((r) => r.image_path).map((r) => r.id)
+  )
+
   const cards = new Map<string, RecipeCard>()
   for (const e of timeline) if (e.card) cards.set(e.card.id, e.card)
   const planned = sumMacros(timeline.map((e) => e.card?.macros))
@@ -70,6 +89,28 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
       sendLike
     )
     if (!ok) setError(t('nutrition.likeError'))
+  }
+
+  async function skip(id: string, slot: RecipeMealSlot) {
+    setError(null)
+    setSkipped((prev) => new Set(prev).add(id))
+    let ok = false
+    try {
+      ok = await sendSkip(id, slot)
+    } catch {
+      ok = false
+    }
+    if (!ok) {
+      setSkipped((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      setError(t('nutrition.skipError'))
+      return
+    }
+    // Re-render the server page: today's ranking now drops the skipped recipe and picks the next one.
+    router.refresh()
   }
 
   const open = openId ? (known.get(openId) ?? null) : null
@@ -131,7 +172,15 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
             daily={daily}
           />
           {hasAny ? (
-            <MealSlotCarousel entries={timeline} liked={liked} onOpen={setOpenId} onToggleLike={toggleLike} />
+            <MealSlotCarousel
+              entries={timeline}
+              liked={liked}
+              imageReady={imageReady}
+              skipped={skipped}
+              onOpen={setOpenId}
+              onToggleLike={toggleLike}
+              onSkip={skip}
+            />
           ) : (
             <div className="rounded-lg border border-dashed border-[var(--border)] p-6 text-center">
               <p className="text-3xl" aria-hidden>
@@ -170,7 +219,13 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
                     aria-label={t('nutrition.openRecipe', { title: r.title })}
                     className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
-                    <RecipeArt slot={r.meal_slot} emoji={r.emoji} className="h-24 w-full" />
+                    <RecipeArt
+                      recipeId={r.id}
+                      slot={r.meal_slot}
+                      emoji={r.emoji}
+                      imageReady={imageReady.has(r.id)}
+                      className="h-24 w-full"
+                    />
                     <p className="line-clamp-2 p-3 text-sm font-semibold text-[var(--foreground)]">{r.title}</p>
                   </button>
                   <LikeButton
@@ -188,7 +243,8 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
 
       <RecipeDetailSheet
         recipe={open}
-        why={openId ? cards.get(openId)?.why : null}
+        why={openId && cards.has(openId) ? localizeWhy(t, cards.get(openId)!) : null}
+        imageReady={openId ? imageReady.has(openId) : false}
         liked={openId ? liked.has(openId) : false}
         onToggleLike={toggleLike}
         onClose={() => setOpenId(null)}
