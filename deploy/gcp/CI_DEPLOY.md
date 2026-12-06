@@ -470,4 +470,5 @@ Troubleshooting: `Permission denied (publickey)` or `Required 'compute.instances
 step 2 or 3 is missing; `failed to connect to backend` means the firewall rule (step 4) or
 IAP API (step 1) is missing. `unexpected response while checking schema_migrations` on a fresh
 runner was gcloud's first-run ssh-keygen output on stdout; `migrate.sh` now creates the key first
-(AGENTS.md #93).
+(AGENTS.md #93). `VM sportai-supabase is TERMINATED, not RUNNING`
+means the daily schedule stopped the VM (23:00 to 08:00 Paris); run later or start it (AGENTS.md #94).

@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 94. `migrate.yml` fails with IAP "failed to connect to backend": the Supabase VM is off by schedule
+Symptom: the migrate workflow (or any IAP SSH) fails with `4003: 'failed to connect to backend'` although the firewall rule and IAM are in place.
+Cause: `sportai-supabase` has the resource policy `sportai-daily-schedule`: it stops at 14:00 America/Los_Angeles (23:00 Paris) and starts at 23:00 LA (08:00 Paris). While it is `TERMINATED` the app's database is down too.
+Fix: `migrate.sh` now checks the VM status first and fails with "VM ... is TERMINATED, not RUNNING". Run migrations while the VM is up, or start it by hand (`gcloud compute instances start sportai-supabase --zone europe-west1-b`) and stop it again after (the schedule only stops it at the next 23:00 Paris).
+
 ### 93. `migrate.yml` fails "unexpected response while checking schema_migrations" on a fresh runner
 Symptom: the migrate workflow reaches the VM over IAP, then `deploy/gcp/migrate.sh` stops at its first check, even in a dry run. The same command works from a workstation.
 Cause: a fresh runner has no `~/.ssh/google_compute_engine`, so `gcloud compute ssh` runs ssh-keygen and prints "Generating public/private rsa key pair..." on STDOUT. The script captures stdout as the psql answer and sees that text plus `f`. Reproduced locally with `--ssh-key-file` pointing to a new path.
