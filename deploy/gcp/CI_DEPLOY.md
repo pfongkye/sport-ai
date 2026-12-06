@@ -382,3 +382,90 @@ The one intentional CI improvement: the script uses only `:latest`; CI tags and 
 
 > CI does not move `:latest`: re-pointing an existing tag needs `artifactregistry.tags.delete`
 > (repoAdmin), which the least-privilege `artifactregistry.writer` role lacks. Nothing deploys `:latest` from CI.
+
+---
+
+## Database migrations (manual workflow)
+
+`.github/workflows/migrate.yml` applies the files in `supabase/migrations/` to the
+Supabase Postgres on the VM. It is **manual only** (`workflow_dispatch`), never runs on
+push, and its job uses the GitHub Environment `production-db` (required reviewer), so
+every run, including a dry run, waits for approval.
+
+How it works: it authenticates with the same Workload Identity Federation setup as the
+deploy workflow (`GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `GCP_PROJECT`), then
+`deploy/gcp/migrate.sh` streams each pending file over
+`gcloud compute ssh --tunnel-through-iap` into
+`sudo docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1`.
+VM `sportai-supabase`, zone `europe-west1-b` (override with `VM_NAME` / `GCP_ZONE`).
+
+- Applied files are recorded in `public.schema_migrations`
+  (`filename`, `checksum`, `applied_at`, `applied_by`). Only files not recorded run.
+- Each file runs in its own transaction together with its bookkeeping row. A file with its
+  own `BEGIN`/`COMMIT`, `CREATE INDEX CONCURRENTLY` or `ALTER TYPE ... ADD VALUE` runs
+  without the wrapper (so keep those files idempotent).
+- File names must match `^[0-9]{3}_[a-z0-9_]+\.sql$`; anything else aborts the run.
+- `dry_run` (default **true**) lists `BASELINE` / `PENDING` files and changes nothing.
+  It prints file names only, never table data.
+- `baseline_through` (e.g. `021`) records files up to that number as already applied
+  **without running them**. It is required while `schema_migrations` is missing or empty,
+  and does nothing once those files are recorded. Use it for the first run only.
+- If you applied a new file by hand first (for example 022), use `baseline_through=022`
+  on the first run. Otherwise use `021` and 022 is listed as pending.
+- Selection logic is unit tested: `bash deploy/gcp/test_migrate.sh`.
+
+Run by hand from Cloud Shell (same behaviour):
+
+```bash
+export GCP_PROJECT="your-gcp-project-id"
+deploy/gcp/migrate.sh --dry-run --baseline-through 021   # list only
+deploy/gcp/migrate.sh --baseline-through 021             # first real run
+deploy/gcp/migrate.sh                                    # later runs
+```
+
+### One-time setup
+
+Run as a project owner. Uses `GCP_PROJECT`, `DEPLOY_SA_EMAIL` (`sportai-deployer@<project>.iam.gserviceaccount.com`)
+and `RUNTIME_SA` from the section above, plus:
+
+```bash
+export ZONE="europe-west1-b"; export VM="sportai-supabase"
+
+# 1. APIs: IAP tunnel, OS Login, Compute
+gcloud services enable iap.googleapis.com oslogin.googleapis.com compute.googleapis.com --project "$GCP_PROJECT"
+
+# 2. OS Login on the VM (lets the deploy SA SSH with its own identity, no project-wide keys)
+gcloud compute instances add-metadata "$VM" --zone "$ZONE" --project "$GCP_PROJECT" \
+  --metadata enable-oslogin=TRUE
+
+# 3. IAM for the deploy SA (narrowest set that works; sudo needs osAdminLogin)
+for ROLE in roles/compute.osAdminLogin roles/iap.tunnelResourceAccessor roles/compute.viewer ; do
+  gcloud projects add-iam-policy-binding "$GCP_PROJECT" \
+    --member="serviceAccount:${DEPLOY_SA_EMAIL}" --role="$ROLE"
+done
+# act-as the VM's service account (the default compute SA unless you changed it)
+gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
+  --member="serviceAccount:${DEPLOY_SA_EMAIL}" --role="roles/iam.serviceAccountUser" \
+  --project "$GCP_PROJECT"
+
+# 4. Firewall: allow the IAP range to reach SSH on the VM
+gcloud compute firewall-rules create sportai-allow-iap-ssh \
+  --project "$GCP_PROJECT" --network default --direction INGRESS --action allow \
+  --rules tcp:22 --source-ranges 35.235.240.0/20 --target-tags sportai-supabase
+```
+
+`roles/compute.instanceAdmin.v1` also works but is broader than needed. Check the
+firewall network with `gcloud compute instances describe "$VM" --zone "$ZONE" --format='value(networkInterfaces[0].network)'`
+and replace `default` if it differs.
+
+5. GitHub: **Settings -> Environments -> New environment** `production-db` -> enable
+   **Required reviewers** and add yourself. Optionally restrict **Deployment branches** to `main`.
+   The secrets and variable are the existing repository ones (no new ones).
+6. Merge the PR (the workflow can only be dispatched once the file is on the default branch).
+7. **Actions -> Apply DB migrations -> Run workflow** with `dry_run` checked and
+   `baseline_through` = `021`. Approve the run. Expect `BASELINE 001..021` (and `PENDING 022` once it is on main).
+8. Run again with `dry_run` unchecked and the same `baseline_through`. Later runs: leave `baseline_through` empty.
+
+Troubleshooting: `Permission denied (publickey)` or `Required 'compute.instances.get'` means
+step 2 or 3 is missing; `failed to connect to backend` means the firewall rule (step 4) or
+IAP API (step 1) is missing.

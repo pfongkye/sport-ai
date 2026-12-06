@@ -1,0 +1,82 @@
+# SportAI: apply pending supabase/migrations/*.sql to the production Supabase DB.
+# Manual only (workflow_dispatch). Runs deploy/gcp/migrate.sh over IAP SSH.
+# Setup and first run: deploy/gcp/CI_DEPLOY.md, section "Database migrations".
+name: Apply DB migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list pending files. Changes nothing."
+        type: boolean
+        default: true
+      baseline_through:
+        description: "3-digit number (e.g. 021). Record files up to it as already applied WITHOUT running them. Needed on the first run only."
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: migrate-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    # Required reviewer is configured on this environment (Settings -> Environments).
+    environment: production-db
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 20
+
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
+      # Inputs go through env, never interpolated into scripts. migrate.sh validates them.
+      INPUT_DRY_RUN: ${{ inputs.dry_run }}
+      INPUT_BASELINE: ${{ inputs.baseline_through }}
+      MIGRATE_ACTOR: ${{ github.actor }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Preflight, check required secrets and variables
+        run: |
+          missing=0
+          check () {
+            if [ -z "$2" ]; then
+              echo "::error::Missing required $1 '$3'. See deploy/gcp/CI_DEPLOY.md."
+              missing=1
+            fi
+          }
+          check secret   "$GCP_WIF_PROVIDER" GCP_WIF_PROVIDER
+          check secret   "$GCP_DEPLOY_SA"    GCP_DEPLOY_SA
+          check variable "$GCP_PROJECT"      GCP_PROJECT
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          echo "Preflight OK"
+
+      - name: Unit tests for migration selection
+        run: bash deploy/gcp/test_migrate.sh
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ env.GCP_PROJECT }}
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Run migrations
+        run: |
+          args=()
+          if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ -n "$INPUT_BASELINE" ]; then args+=(--baseline-through "$INPUT_BASELINE"); fi
+          bash deploy/gcp/migrate.sh "${args[@]}"
