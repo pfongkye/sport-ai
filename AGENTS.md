@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 93. `migrate.yml` fails "unexpected response while checking schema_migrations" on a fresh runner
+Symptom: the migrate workflow reaches the VM over IAP, then `deploy/gcp/migrate.sh` stops at its first check, even in a dry run. The same command works from a workstation.
+Cause: a fresh runner has no `~/.ssh/google_compute_engine`, so `gcloud compute ssh` runs ssh-keygen and prints "Generating public/private rsa key pair..." on STDOUT. The script captures stdout as the psql answer and sees that text plus `f`. Reproduced locally with `--ssh-key-file` pointing to a new path.
+Fix: `migrate.sh` creates the key silently before the first `gcloud compute ssh` call. Any wrapper that captures `gcloud compute ssh` stdout must do the same (or warm up with `</dev/null >/dev/null`).
+
 ### 92. Nutrition: user/AI recipes must go through `createRecipe` (allergen tags are required)
 Symptom: a recipe with empty `allergens` is recommended to an athlete with that allergy.
 Cause: allergen exclusion trusts the tags. There is no recipe-creation UI or agent tool yet; the single enforcement point is `createRecipe` in `lib/nutrition/recipes.ts`, using `resolveAllergens` (`allergens.ts`): omitted tags are derived from ingredient keywords (en/fr, over-tagging on purpose), declared tags are merged with derived ones, and nothing declared plus nothing derived is rejected (pass `[]` to state "none").
