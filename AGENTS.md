@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`021`). Applied manually, NOT auto-run.
+- `supabase/migrations/` — ordered SQL (`001`–`022`). Applied manually, NOT auto-run.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -24,9 +24,24 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
-### 89. Nutrition UI: the `why` line is English, headless-shell has no emoji font, Playwright needs the cached browser
-Symptom: French users see an English "Why this: ..." sentence; screenshots show recipe art as a plain gradient; `npx playwright test` cannot launch Chromium offline.
-Cause: `why` comes from `whyLine` in `lib/nutrition/cards.ts` (deterministic English, shared with the coach card schema), so localising it is Phase 2 work. The sandbox headless shell has no colour emoji font. Chrome for Testing crashes at launch here (crashpad) and the installed `@playwright/test` expects build 1255 while only 1232 is cached.
+### 92. Nutrition: user/AI recipes must go through `createRecipe` (allergen tags are required)
+Symptom: a recipe with empty `allergens` is recommended to an athlete with that allergy.
+Cause: allergen exclusion trusts the tags. There is no recipe-creation UI or agent tool yet; the single enforcement point is `createRecipe` in `lib/nutrition/recipes.ts`, using `resolveAllergens` (`allergens.ts`): omitted tags are derived from ingredient keywords (en/fr, over-tagging on purpose), declared tags are merged with derived ones, and nothing declared plus nothing derived is rejected (pass `[]` to state "none").
+Fix: any new creation path (UI, tool) must call `createRecipe`, never insert into `recipes` directly. Skipping: `POST /api/nutrition/skip` writes `recipe_suggestions.action='skipped'`; `recommendForDay` drops today's skipped recipe per slot (earlier-day skips only penalise).
+
+### 91. Nutrition: the `why` line is translated on the client from `whyParts`
+Symptom: French users see English "Why this" text, or a card without `whyParts` shows English.
+Cause: `whyLine` in `lib/nutrition/cards.ts` stays English for the coach; each card also carries structured `whyParts` and `components/nutrition/why.ts` (`localizeWhy`) builds the sentence from `nutrition.why.*` dictionary keys. Keep both in sync when changing wording.
+Fix: add keys to `en.ts` and `fr.ts` together (the type enforces it) and extend `why.test.ts`.
+
+### 90. Nutrition images: generated in the background, one per recipe, never call a provider in tests
+Symptom: no image appears, or e2e tries to reach an image provider.
+Cause: `scheduleRecipeImages` (`lib/nutrition/images-server.ts`) uses `after()` from the page and `/api/nutrition/today`, so the page never waits. `generateRecipeImage` (`images.ts`) skips recipes with `image_path`, claims the recipe in `recipe_image_generations` (partial unique index, so concurrent requests do not double-generate), enforces the per-user UTC-day cap (`NUTRITION_IMAGE_DAILY_CAP`, default 10, failed attempts count) and writes with the service-role client because global recipes and the private `recipe-images` bucket are not user-writable. `IMAGE_MODELS`/`resolveImageModel` in `lib/ai/provider.ts` pick the user's OpenAI/Google key, else system `OPENAI_API_KEY`, else `GOOGLE_GENERATIVE_AI_API_KEY`, else no image (placeholder stays). The client polls `GET /api/nutrition/image?ids=` and loads `/api/nutrition/image/[id]` (auth-checked stream). Needs migration 022.
+Fix: tests inject `ImageDeps` (no provider call); e2e sets `NUTRITION_IMAGES_DISABLED=1` in `playwright.config.ts` and mocks the image routes in `e2e/support/mock-api.ts`. Without migration 022 generation fails and is only logged.
+
+### 89. Nutrition UI: headless-shell has no emoji font, Playwright needs the cached browser
+Symptom: screenshots show recipe art as a plain gradient; `npx playwright test` cannot launch Chromium offline.
+Cause: the why line is localised since phase 2 (see #91). The sandbox headless shell has no colour emoji font. Chrome for Testing crashes at launch here (crashpad) and the installed `@playwright/test` expects build 1255 while only 1232 is cached.
 Fix: for e2e in this sandbox run `PW_CHROMIUM_PATH=/inner_container/opt/playwright/chromium_headless_shell-1232/chrome-headless-shell-linux64/chrome-headless-shell npx playwright test`. The e2e stub serves nutrition data for `e2e-nutrition-` tokens (one long run today, recipes in `e2e/support/fixtures.mjs`); other tokens see a rest day.
 
 ### 88. Nutrition: the coach's `askNutritionist` cards are deterministic, the NutritionAgent only adds a note
