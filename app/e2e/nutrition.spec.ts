@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { signIn } from './support/auth'
-import { mockBrowserApis } from './support/mock-api'
+import { mockBrowserApis, RECIPE_IMAGE_PNG } from './support/mock-api'
 import { expectNoHorizontalOverflow } from './support/layout'
 
 // `e2e-nutrition-` tokens have a long run planned today, which uses all four fueling slots.
@@ -87,6 +87,78 @@ test('rest day (no session planned) shows the main meal only', async ({ page, co
   await expect(page.getByTestId('day-type-chip')).toHaveText('Rest day')
   await expect(page.getByTestId('meal-carousel').getByRole('listitem')).toHaveCount(1)
   await expectNoHorizontalOverflow(page)
+})
+
+test('recipe art shows the placeholder first, then swaps in the generated image', async ({ page }, testInfo) => {
+  let polls = 0
+  await page.route(/\/api\/nutrition\/image\?ids=/, async (route) => {
+    polls++
+    const ids = new URL(route.request().url()).searchParams.get('ids')!.split(',')
+    // Not ready on the first poll, ready on the second.
+    await route.fulfill({ json: { ready: polls >= 2 ? ids : [] } })
+  })
+  await page.route(/\/api\/nutrition\/image\/[0-9a-f-]+$/, (r) =>
+    r.fulfill({ status: 200, contentType: 'image/png', body: RECIPE_IMAGE_PNG })
+  )
+  await page.goto('/nutrition')
+  const art = page.getByTestId('slot-main').getByTestId('recipe-art')
+  await expect(art).toHaveAttribute('data-image', 'placeholder')
+  await expect(page.getByTestId('slot-main').locator('img')).toHaveCount(0)
+  await page.screenshot({ path: `${shotDir(testInfo.project.name)}/nutrition-image-placeholder.png`, style })
+
+  await expect(art).toHaveAttribute('data-image', 'loaded', { timeout: 20_000 })
+  await expect(page.getByTestId('slot-main').locator('img')).toHaveAttribute('src', /\/api\/nutrition\/image\//)
+  expect(polls).toBeGreaterThanOrEqual(2)
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: `${shotDir(testInfo.project.name)}/nutrition-image-swapped.png`, style })
+
+  // The detail sheet shows the same image.
+  await page.getByRole('button', { name: 'Open recipe: Lemon salmon with quinoa' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByTestId('recipe-art')).toHaveAttribute('data-image', 'loaded')
+  await page.screenshot({ path: `${shotDir(testInfo.project.name)}/nutrition-image-detail.png`, style })
+})
+
+test('skip writes the skipped state and hides the recipe; a failed skip restores it', async ({ page }, testInfo) => {
+  const title = 'Lemon salmon with quinoa'
+  await page.goto('/nutrition')
+  await page.waitForLoadState('networkidle')
+
+  // A failing request keeps the recipe and shows the error.
+  await page.route('**/api/nutrition/skip', (r) => r.fulfill({ status: 500, json: { error: 'boom' } }))
+  await page.getByRole('button', { name: `Skip ${title}` }).click()
+  await expect(page.getByText('Could not skip this recipe')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Open recipe: ${title}` })).toBeVisible()
+  await page.unroute('**/api/nutrition/skip')
+
+  let body: Record<string, unknown> | null = null
+  await page.route('**/api/nutrition/skip', async (route) => {
+    body = route.request().postDataJSON()
+    await route.fulfill({ json: { ...body, skipped: true } })
+  })
+  await page.getByRole('button', { name: `Skip ${title}` }).click()
+  await expect(page.getByTestId('slot-main').getByTestId('skipped-note')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Open recipe: ${title}` })).toHaveCount(0)
+  expect(body).toMatchObject({ slot: 'main', recipeId: expect.stringMatching(/^5eed0000-/) })
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: `${shotDir(testInfo.project.name)}/nutrition-skipped.png`, style })
+})
+
+test('the why line is translated to French', async ({ browser, baseURL }, testInfo) => {
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, locale: 'fr-FR' })
+  const page = await ctx.newPage()
+  await signIn(ctx, baseURL!, `e2e-nutrition-fr-${testInfo.project.name}`)
+  await mockBrowserApis(page)
+  await page.goto('/nutrition')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  const why = page.getByTestId('slot-main').getByTestId('why-line')
+  await expect(why).toContainText('Pourquoi')
+  await expect(why).toContainText('Un repas équilibré pour la journée, jour de sortie longue')
+  await expect(why).not.toContainText('a balanced meal')
+  await expect(page.getByRole('button', { name: /^Passer / }).first()).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: `${shotDir(testInfo.project.name)}/nutrition-today-fr.png`, style })
+  await ctx.close()
 })
 
 test('settings: dietary preferences are saved through the API', async ({ page }, testInfo) => {

@@ -9,6 +9,11 @@ vi.mock('@/lib/supabase/server', () => ({
     auth: { getUser: async () => ({ data: { user: authUser } }) },
   }),
 }))
+const scheduled = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/nutrition/images-server', async (orig) => ({
+  ...(await orig<typeof import('@/lib/nutrition/images-server')>()),
+  scheduleRecipeImages: (...a: unknown[]) => scheduled(...a),
+}))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock('@/lib/i18n/api-error', async () => {
   const { NextResponse } = await import('next/server')
@@ -20,6 +25,7 @@ import { GET } from './route'
 beforeEach(() => {
   authUser = { id: 'u1' }
   current = makeNutritionFake()
+  scheduled.mockClear()
 })
 
 describe('GET /api/nutrition/today', () => {
@@ -39,5 +45,22 @@ describe('GET /api/nutrition/today', () => {
       expect(t.recipe.why).toBeTruthy()
     }
     expect(current.tables.recipe_suggestions).toHaveLength(body.timeline.length)
+  })
+  it('exposes whyParts and hasImage, and schedules generation only for recipes without an image', async () => {
+    const body = await (await GET()).json()
+    for (const t of body.timeline) {
+      expect(t.recipe.whyParts).toMatchObject({ slot: t.slot, dayType: 'rest' })
+      expect(t.recipe.hasImage).toBe(false)
+    }
+    expect(scheduled).toHaveBeenCalledOnce()
+    const [uid, recipes] = scheduled.mock.calls[0]
+    expect(uid).toBe('u1')
+    expect((recipes as Array<{ id: string }>).map((r) => r.id)).toEqual(body.timeline.map((t: { recipe: { id: string } }) => t.recipe.id))
+  })
+  it('reports hasImage once image_path is set', async () => {
+    for (const r of current.tables.recipes) r.image_path = `${r.id}.png`
+    const body = await (await GET()).json()
+    expect(body.timeline.every((t: { recipe: { hasImage: boolean } }) => t.recipe.hasImage)).toBe(true)
+    expect(scheduled.mock.calls[0][1]).toEqual([])
   })
 })

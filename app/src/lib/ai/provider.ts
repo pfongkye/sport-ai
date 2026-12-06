@@ -116,6 +116,52 @@ export const DEFAULT_MODELS: Record<AIProvider, string> = {
   mistral: 'mistral-large-latest',
 }
 
+/**
+ * Provider → image generation model. Only providers with an image API are listed:
+ * Anthropic and Mistral have none, so they fall back to a system key (see `resolveImageModel`).
+ * Ids checked against @ai-sdk/openai 4.0.96 (`OpenAIImageModelId`) and @ai-sdk/google 4.0.99
+ * (`GoogleImageModelId`).
+ */
+export const IMAGE_MODELS: Partial<Record<AIProvider, string>> = {
+  openai: 'gpt-image-1',
+  google: 'gemini-2.5-flash-image',
+}
+
+/** Order tried with the SYSTEM keys when the user's own provider cannot generate images. */
+const SYSTEM_IMAGE_PROVIDERS = ['openai', 'google'] as const
+
+function buildImageModel(provider: AIProvider, apiKey: string) {
+  const modelId = IMAGE_MODELS[provider]!
+  return provider === 'google'
+    ? createGoogleGenerativeAI({ apiKey }).image(modelId)
+    : createOpenAI({ apiKey }).image(modelId)
+}
+
+/**
+ * Picks the image model for a user, or null when none is available (the UI then keeps
+ * its gradient + emoji placeholder). Order: the user's own provider with their own key
+ * (OpenAI or Google), then the system OPENAI_API_KEY, then GOOGLE_GENERATIVE_AI_API_KEY.
+ * Anthropic and Mistral users therefore only get images when a system key exists.
+ */
+export function resolveImageModel(
+  provider: AIProvider | null | undefined,
+  userApiKey: string | null,
+  env: Record<string, string | undefined> = process.env
+): { model: ReturnType<typeof buildImageModel>; provider: AIProvider; source: 'user' | 'system' } | null {
+  if (provider && IMAGE_MODELS[provider] && userApiKey) {
+    return { model: buildImageModel(provider, userApiKey), provider, source: 'user' }
+  }
+  const systemKeys = {
+    openai: env.OPENAI_API_KEY,
+    google: env.GOOGLE_GENERATIVE_AI_API_KEY,
+  }
+  for (const p of SYSTEM_IMAGE_PROVIDERS) {
+    const key = systemKeys[p]
+    if (key) return { model: buildImageModel(p, key), provider: p, source: 'system' }
+  }
+  return null
+}
+
 /** All available models per provider */
 export const AVAILABLE_MODELS: Record<AIProvider, { id: string; label: string }[]> = {
   openai: [

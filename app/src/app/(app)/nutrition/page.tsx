@@ -12,6 +12,7 @@ import {
   logSuggestions,
   recommendForDay,
 } from '@/lib/nutrition/service'
+import { scheduleRecipeImages } from '@/lib/nutrition/images-server'
 import { NutritionView } from '@/components/nutrition/nutrition-view'
 import type { Recipe } from '@/types/database'
 
@@ -50,6 +51,9 @@ export default async function NutritionPage() {
       for (const r of (data ?? []) as Recipe[]) have.set(r.id, r)
     }
     const recipes = Object.fromEntries(cards.flatMap((c) => (have.has(c.id) ? [[c.id, have.get(c.id)!]] : [])))
+
+    // Generate missing images after the page is sent; the view polls and swaps them in.
+    scheduleRecipeImages(user.id, Object.values(recipes))
 
     props = {
       dayType: fueling.dayType,

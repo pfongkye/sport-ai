@@ -16,7 +16,20 @@ export const recipeCardSchema = z.object({
   emoji: z.string().nullable(),
   slot: z.enum(['pre', 'during', 'post', 'main']),
   macros: macrosSchema,
+  /** English one-liner (what the coach reads). The app renders `whyParts` in the user's language. */
   why: z.string(),
+  /** Structured reason, so the client can translate it. */
+  whyParts: z
+    .object({
+      dayType: z.enum(['rest', 'easy', 'quality', 'long', 'strength']),
+      slot: z.enum(['pre', 'during', 'post', 'main']),
+      likes: z.number(),
+      liked: z.boolean(),
+      exploratory: z.boolean(),
+    })
+    .optional(),
+  /** True once the recipe has a generated image (the app loads it from /api/nutrition/image/[id]). */
+  hasImage: z.boolean().optional(),
   /** Ingredients the athlete said they do not have (only when availableIngredients was given). */
   missingIngredients: z.array(z.string()).optional(),
 })
@@ -44,14 +57,16 @@ const DAY_WHY: Record<NutritionDayType, string> = {
   strength: 'a strength day',
 }
 
-/** Deterministic one-line reason; the model may rephrase it but never invents the numbers. */
-export function whyLine(opts: {
+export interface WhyParts {
   dayType: NutritionDayType
   slot: RecipeMealSlot
   likes: number
   liked: boolean
   exploratory?: boolean
-}): string {
+}
+
+/** Deterministic one-line reason; the model may rephrase it but never invents the numbers. */
+export function whyLine(opts: WhyParts): string {
   const parts = [`${SLOT_WHY[opts.slot]} on ${DAY_WHY[opts.dayType]}`]
   if (opts.liked) parts.push('you liked it before')
   else if (opts.likes > 0) parts.push(`liked by ${opts.likes} ${opts.likes === 1 ? 'athlete' : 'athletes'}`)
@@ -61,9 +76,10 @@ export function whyLine(opts: {
 }
 
 export function toCard(
-  recipe: Pick<Recipe, 'id' | 'title' | 'emoji' | 'meal_slot' | 'macros'>,
+  recipe: Pick<Recipe, 'id' | 'title' | 'emoji' | 'meal_slot' | 'macros'> & { image_path?: string | null },
   why: string,
-  missingIngredients?: string[]
+  missingIngredients?: string[],
+  whyParts?: WhyParts
 ): RecipeCard {
   return {
     id: recipe.id,
@@ -72,6 +88,8 @@ export function toCard(
     slot: recipe.meal_slot,
     macros: recipe.macros,
     why,
+    ...(whyParts ? { whyParts: { ...whyParts, exploratory: !!whyParts.exploratory } } : {}),
+    hasImage: !!recipe.image_path,
     ...(missingIngredients ? { missingIngredients } : {}),
   }
 }

@@ -10,6 +10,7 @@ import {
   parsePreferences,
   recommendForDay,
   savePreferences,
+  skipRecipe,
   unlikeRecipe,
 } from './service'
 
@@ -178,5 +179,31 @@ describe('preferences', () => {
     await savePreferences(fake.client, 'u1', { ...p, diet: 'omnivore' })
     expect(fake.tables.user_nutrition_preferences).toHaveLength(1)
     expect(fake.tables.user_nutrition_preferences[0].diet).toBe('omnivore')
+  })
+})
+
+describe('skipRecipe', () => {
+  const f = { date: DATE, dayType: 'long' as const }
+  it('skipped today drops that recipe from today picks, per slot', async () => {
+    const { client, tables } = makeNutritionFake({ planned_sessions: [longRun] })
+    const ctx = await fuelingContext(client, 'u1', null, DATE)
+    const first = await recommendForDay(client, 'u1', ctx, { rng: () => 0.5 })
+    const card = first.find((r) => r.slot === 'main')!.card!
+    expect(await skipRecipe(client, 'u1', f, card.id, 'main')).toBe(true)
+    expect(tables.recipe_suggestions).toMatchObject([{ recipe_id: card.id, action: 'skipped', day_type: 'long' }])
+    const again = await recommendForDay(client, 'u1', ctx, { rng: () => 0.5 })
+    expect(again.find((r) => r.slot === 'main')!.card?.id).not.toBe(card.id)
+  })
+  it('does not downgrade a skipped row when suggestions are logged again', async () => {
+    const { client, tables } = makeNutritionFake()
+    const id = SEED_RECIPES.find((r) => r.meal_slot === 'main')!.id
+    await skipRecipe(client, 'u1', f, id, 'main')
+    await logSuggestions(client, 'u1', f, [{ id, slot: 'main' } as never])
+    expect(tables.recipe_suggestions).toHaveLength(1)
+    expect(tables.recipe_suggestions[0].action).toBe('skipped')
+  })
+  it('returns false for an unknown recipe', async () => {
+    const { client } = makeNutritionFake()
+    expect(await skipRecipe(client, 'u1', f, 'nope', 'main')).toBe(false)
   })
 })

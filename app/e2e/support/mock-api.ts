@@ -7,6 +7,12 @@ const PNG = Buffer.from(
   'base64'
 )
 
+/** Stand-in for a generated recipe image (96x64 plate on a neutral surface). No image provider is ever called in e2e. */
+export const RECIPE_IMAGE_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAABiUlEQVR4nO3bMQ7CMBAEwLyOJ0YUvISaghdQUlPwCPpEOOfz7tqGla6MEt9obSuJvKzni6tQS/cRDF4GMpCBDPSvQPfbNV5/BFTl0l1KCtRI04VJBPStz/frGamOTAqgtEtEanogFE2BaVYgBo2eiQXE1pEZUYA0OhojOlBtw4/1tKkqowmAgjrfmk8AUY3AQFU6QCCeERIoMbMiHHEyhhEFCLviVGVqXKDD+KSbzwGhjPBAhaQIgOAhwgBF4qMHghiBgcoLjQYIGyIFEJzj8IKxgOK7ux6o3QgJdJh8GRAwRL8ARJ1lBjLQyEAyDgMZyEAGMpCB4EAkjt/Z5g00BNA0U8xv860h0gO1tzY9EHV+4YH8TToZoi5AkL78X0wFdBgi6qpEig8LKG6EBYLHBwyUMILsWTwdPFDcCLUkU3UoQIkcNQLxdBRACaOq2jxrDiCZEVuHCCQwEuhwgXhMGhoR0N6ohWl/K/bgfdpnDKAyU6JkY/aJw/GAclK9BulTzwYykIEMNHB9AIvOQln9EUt7AAAAAElFTkSuQmCC',
+  'base64'
+)
+
 const SUGGESTED_ROUTE_RESULT = {
   routeId: SUGGESTED_ROUTE.id,
   requestedDistanceM: 10000,
@@ -60,6 +66,12 @@ export async function mockBrowserApis(page: Page) {
   await page.route('**/api/routes/suggest', (r) => r.fulfill({ json: { route: SUGGESTED_ROUTE_RESULT } }))
   await page.route('**/api/nutrition/like', (r) =>
     r.fulfill({ json: { recipeId: r.request().postDataJSON().recipeId, liked: r.request().method() === 'POST' } })
+  )
+  // No images exist yet and none are ever generated in e2e (NUTRITION_IMAGES_DISABLED=1 in playwright.config.ts).
+  await page.route(/\/api\/nutrition\/image\?ids=/, (r) => r.fulfill({ json: { ready: [] } }))
+  await page.route(/\/api\/nutrition\/image\/[0-9a-f-]+$/, (r) => r.fulfill({ status: 404, body: '' }))
+  await page.route('**/api/nutrition/skip', (r) =>
+    r.fulfill({ json: { ...r.request().postDataJSON(), skipped: true } })
   )
   await page.route('**/api/nutrition/preferences', (r) =>
     r.fulfill({ json: { preferences: r.request().postDataJSON() ?? null } })
