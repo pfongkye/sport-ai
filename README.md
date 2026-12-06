@@ -966,6 +966,16 @@ npx supabase gen types typescript \
 
 See full spec: `.kiro/specs/sportai-coaching-app/`
 
+## Nutrition (recipes matched to the training day)
+
+The Nutrition page classifies today (rest, easy, quality, long or strength) from your planned sessions and shows a fuel timeline (before, during, after, main meal), macro rings against the daily target, and one recipe per slot with a "why this" line. Tap a recipe for ingredients, steps and macros. The heart likes a recipe (saved at once, undone if the request fails); liked recipes appear in the Favorites tab and are recommended more often on similar days. Diet, allergies (never recommended), dislikes and cuisines are set in **Settings > Dietary preferences**. The coach can also suggest recipes through the `askNutritionist` tool. Recipe images are a gradient and emoji placeholder for now.
+
+**Manual migration step:** the recipes schema and 32 seed recipes are in `supabase/migrations/021_recipes.sql`. Apply it once on each database:
+
+```bash
+docker exec -i sportai-db psql -U postgres -d postgres < supabase/migrations/021_recipes.sql
+```
+
 ## Plan form inputs
 
 The Plan page form takes structured inputs, so nothing is parsed out of free text:

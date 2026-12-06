@@ -1,0 +1,198 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { http } from '@/lib/http'
+import { useT } from '@/lib/i18n/client'
+import type { RecipeCard } from '@/lib/nutrition/cards'
+import type { NutritionDayType, RecipeMacros } from '@/lib/nutrition/types'
+import type { Recipe } from '@/types/database'
+import { cn } from '@/lib/utils'
+import { LikeButton } from './like-button'
+import { MealSlotCarousel, type SlotEntry } from './meal-slot-carousel'
+import { RecipeArt } from './recipe-art'
+import { RecipeDetailSheet } from './recipe-detail-sheet'
+import { TodayHero } from './today-hero'
+import { optimisticLike, sumMacros, withLike } from './ui-state'
+
+export interface NutritionViewProps {
+  dayType: NutritionDayType
+  daily: RecipeMacros
+  timeline: SlotEntry[]
+  /** Full recipes for every card in the timeline, keyed by id. */
+  recipes: Record<string, Recipe>
+  favorites: Recipe[]
+  likedIds: string[]
+}
+
+type Tab = 'today' | 'favorites'
+
+async function sendLike(id: string, want: boolean): Promise<boolean> {
+  const res = await http('/api/nutrition/like', {
+    method: want ? 'POST' : 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipeId: id }),
+  })
+  return res.ok
+}
+
+export function NutritionView({ dayType, daily, timeline, recipes, favorites, likedIds }: NutritionViewProps) {
+  const t = useT()
+  const [tab, setTab] = useState<Tab>('today')
+  const [liked, setLiked] = useState<Set<string>>(() => new Set(likedIds))
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const known = useMemo(() => {
+    const m = new Map<string, Recipe>(Object.entries(recipes))
+    for (const f of favorites) m.set(f.id, f)
+    return m
+  }, [recipes, favorites])
+  // Favorites tab: every recipe we know about that is currently liked, newest likes first from the server.
+  const favoriteList = useMemo(() => {
+    const ordered = favorites.filter((r) => liked.has(r.id))
+    const seen = new Set(ordered.map((r) => r.id))
+    const extra = [...liked].flatMap((id) => (!seen.has(id) && known.has(id) ? [known.get(id)!] : []))
+    return [...extra, ...ordered]
+  }, [favorites, liked, known])
+
+  const cards = new Map<string, RecipeCard>()
+  for (const e of timeline) if (e.card) cards.set(e.card.id, e.card)
+  const planned = sumMacros(timeline.map((e) => e.card?.macros))
+  const hasAny = timeline.some((e) => e.card)
+
+  async function toggleLike(id: string, want: boolean) {
+    setError(null)
+    const ok = await optimisticLike(
+      id,
+      want,
+      (rid, l) => setLiked((prev) => withLike(prev, rid, l)),
+      sendLike
+    )
+    if (!ok) setError(t('nutrition.likeError'))
+  }
+
+  const open = openId ? (known.get(openId) ?? null) : null
+
+  return (
+    <div className="min-w-0 space-y-4 p-4 md:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('nutrition.title')}</h1>
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t('nutrition.subtitle')}</p>
+        </div>
+        <Link
+          href="/settings"
+          className="shrink-0 rounded-md px-2 py-2 text-xs font-medium text-[var(--primary)] underline-offset-2 hover:underline"
+        >
+          {t('nutrition.preferencesLink')}
+        </Link>
+      </div>
+
+      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--muted)] p-1">
+        {(['today', 'favorites'] as const).map((id) => (
+          <button
+            key={id}
+            role="tab"
+            type="button"
+            id={`nutrition-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`nutrition-panel-${id}`}
+            onClick={() => setTab(id)}
+            className={cn(
+              'min-h-11 rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
+              tab === id
+                ? 'bg-[var(--background)] text-[var(--foreground)] shadow-sm'
+                : 'text-[var(--muted-foreground)]'
+            )}
+          >
+            {t(id === 'today' ? 'nutrition.tab.today' : 'nutrition.tab.favorites')}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <p role="alert" className="text-sm text-[var(--destructive)]">
+          {error}
+        </p>
+      )}
+
+      {tab === 'today' ? (
+        <div
+          role="tabpanel"
+          id="nutrition-panel-today"
+          aria-labelledby="nutrition-tab-today"
+          className="min-w-0 space-y-4"
+        >
+          <TodayHero
+            dayType={dayType}
+            timeline={timeline.map((e) => ({ slot: e.slot, target: e.target }))}
+            planned={planned}
+            daily={daily}
+          />
+          {hasAny ? (
+            <MealSlotCarousel entries={timeline} liked={liked} onOpen={setOpenId} onToggleLike={toggleLike} />
+          ) : (
+            <div className="rounded-lg border border-dashed border-[var(--border)] p-6 text-center">
+              <p className="text-3xl" aria-hidden>
+                🥗
+              </p>
+              <p className="mt-2 font-semibold text-[var(--foreground)]">{t('nutrition.empty')}</p>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t('nutrition.emptyHelp')}</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="nutrition-panel-favorites"
+          aria-labelledby="nutrition-tab-favorites"
+          className="min-w-0"
+        >
+          {favoriteList.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-[var(--border)] p-6 text-center">
+              <p className="text-3xl" aria-hidden>
+                ❤️
+              </p>
+              <p className="mt-2 font-semibold text-[var(--foreground)]">{t('nutrition.favorites.empty')}</p>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t('nutrition.favorites.emptyHelp')}</p>
+            </div>
+          ) : (
+            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3" data-testid="favorites-list">
+              {favoriteList.map((r) => (
+                <li
+                  key={r.id}
+                  className="relative min-w-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-sm"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(r.id)}
+                    aria-label={t('nutrition.openRecipe', { title: r.title })}
+                    className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  >
+                    <RecipeArt slot={r.meal_slot} emoji={r.emoji} className="h-24 w-full" />
+                    <p className="line-clamp-2 p-3 text-sm font-semibold text-[var(--foreground)]">{r.title}</p>
+                  </button>
+                  <LikeButton
+                    title={r.title}
+                    liked={liked.has(r.id)}
+                    onToggle={() => void toggleLike(r.id, !liked.has(r.id))}
+                    className="absolute right-1.5 top-1.5"
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <RecipeDetailSheet
+        recipe={open}
+        why={openId ? cards.get(openId)?.why : null}
+        liked={openId ? liked.has(openId) : false}
+        onToggleLike={toggleLike}
+        onClose={() => setOpenId(null)}
+      />
+    </div>
+  )
+}

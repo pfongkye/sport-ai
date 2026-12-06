@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 89. Nutrition UI: the `why` line is English, headless-shell has no emoji font, Playwright needs the cached browser
+Symptom: French users see an English "Why this: ..." sentence; screenshots show recipe art as a plain gradient; `npx playwright test` cannot launch Chromium offline.
+Cause: `why` comes from `whyLine` in `lib/nutrition/cards.ts` (deterministic English, shared with the coach card schema), so localising it is Phase 2 work. The sandbox headless shell has no colour emoji font. Chrome for Testing crashes at launch here (crashpad) and the installed `@playwright/test` expects build 1255 while only 1232 is cached.
+Fix: for e2e in this sandbox run `PW_CHROMIUM_PATH=/inner_container/opt/playwright/chromium_headless_shell-1232/chrome-headless-shell-linux64/chrome-headless-shell npx playwright test`. The e2e stub serves nutrition data for `e2e-nutrition-` tokens (one long run today, recipes in `e2e/support/fixtures.mjs`); other tokens see a rest day.
+
 ### 88. Nutrition: the coach's `askNutritionist` cards are deterministic, the NutritionAgent only adds a note
 Symptom: a recipe card has the wrong macros or an allergen, or the coach shows no cards when the model call fails.
 Cause: the cards come from `lib/nutrition/service.ts` (`recommendForDay`, allergen/diet hard exclusion, targets from `day-type.ts`) and are validated by `askNutritionistResultSchema` (`lib/nutrition/cards.ts`). The NutritionAgent (`lib/ai/agents/nutrition.ts`) is built lazily through the `runNutritionAgent` callback passed to `buildCoachTools`; its text only fills `note` and a failure leaves `note: null` with the cards intact.

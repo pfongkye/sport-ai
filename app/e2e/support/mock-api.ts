@@ -58,5 +58,11 @@ export async function mockBrowserApis(page: Page) {
   )
   await page.route('**/api/ai/chat', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'Mocked reply' }))
   await page.route('**/api/routes/suggest', (r) => r.fulfill({ json: { route: SUGGESTED_ROUTE_RESULT } }))
+  await page.route('**/api/nutrition/like', (r) =>
+    r.fulfill({ json: { recipeId: r.request().postDataJSON().recipeId, liked: r.request().method() === 'POST' } })
+  )
+  await page.route('**/api/nutrition/preferences', (r) =>
+    r.fulfill({ json: { preferences: r.request().postDataJSON() ?? null } })
+  )
   await page.route('**/api/integrations/strava/**', (r) => r.fulfill({ json: { activities: [] } }))
 }
