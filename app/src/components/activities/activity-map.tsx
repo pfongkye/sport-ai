@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type * as maplibregl from 'maplibre-gl'
 import { useT } from '@/lib/i18n/client'
 import { fitMapToBounds, useBaseMap, whenMapReady } from '../map/base-map'
@@ -15,6 +15,12 @@ interface ActivityMapProps {
   path: [number, number][]
   /** Optional playback overlay (lng-first): moving dot and progressive trail. Same on the SVG fallback. */
   playback?: PlaybackOverlay | null
+  /** True while the map fills the screen: larger fit padding to clear the overlay chrome. */
+  fullscreen?: boolean
+  /** Increment to refit the track (the "fit route" button). */
+  fitSignal?: number
+  /** Container classes. The default is the inline card size. */
+  className?: string
 }
 
 const SOURCE_ID = 'activity'
@@ -28,10 +34,18 @@ const END_COLOR = '#ef4444'
  * Activity track on the shared MapLibre base, or the shared SVG fallback when
  * WebGL2 is unavailable. Loaded via `next/dynamic` with `ssr: false`.
  */
-export default function ActivityMap({ path, playback = null }: ActivityMapProps) {
+export default function ActivityMap({
+  path,
+  playback = null,
+  fullscreen = false,
+  fitSignal = 0,
+  className = 'h-[320px] w-full rounded-lg overflow-hidden',
+}: ActivityMapProps) {
   const t = useT()
+  const fitRef = useRef<(() => void) | null>(null)
+  const fullscreenRef = useRef(fullscreen)
   const line = useMemo(() => toLngLatLine(path), [path])
-  const { containerRef, map, unavailable } = useBaseMap()
+  const { containerRef, map, unavailable } = useBaseMap({ onOrientationChange: () => fitRef.current?.() })
 
   useEffect(() => {
     if (!map || !line.length) return
@@ -71,10 +85,22 @@ export default function ActivityMap({ path, playback = null }: ActivityMapProps)
           },
         })
       }
-      fitMapToBounds(map, bounds)
+      fitRef.current = () => fitMapToBounds(map, bounds, fullscreenRef.current)
+      fitRef.current()
     }
-    return whenMapReady(map, apply)
+    const cancelReady = whenMapReady(map, apply)
+    return () => {
+      cancelReady()
+      fitRef.current = null
+    }
   }, [map, line])
+
+  // Entering/leaving fullscreen changes the container size: resize + refit.
+  // The "fit route" button bumps fitSignal to do the same.
+  useEffect(() => {
+    fullscreenRef.current = fullscreen
+    fitRef.current?.()
+  }, [fullscreen, fitSignal])
 
   usePlaybackLayer(map, playback)
 
@@ -82,17 +108,17 @@ export default function ActivityMap({ path, playback = null }: ActivityMapProps)
   const ariaLabel = t('map.activityAria')
   if (unavailable) {
     return (
-      <SvgTrackFallback line={line} color={ACTIVITY_COLOR} ariaLabel={ariaLabel}>
+      <SvgTrackFallback
+        line={line}
+        color={ACTIVITY_COLOR}
+        ariaLabel={ariaLabel}
+        className={fullscreen ? `${className} px-2 pt-20 pb-52 short-landscape:pt-4 short-landscape:pb-44` : className}
+      >
         {playback ? ({ project, unit }) => <PlaybackSvgOverlay playback={playback} project={project} unit={unit} /> : undefined}
       </SvgTrackFallback>
     )
   }
   return (
-    <div
-      ref={containerRef}
-      className="h-[320px] w-full rounded-lg overflow-hidden"
-      role="img"
-      aria-label={ariaLabel}
-    />
+    <div ref={containerRef} className={className} role="img" aria-label={ariaLabel} />
   )
 }
