@@ -19,7 +19,7 @@ export async function GET() {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
 
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null

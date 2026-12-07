@@ -8,7 +8,7 @@ import {
   translationPrompt,
   type TranslationDeps,
 } from './translations-server'
-import { translationsDisabled } from './translations'
+import { translationJobsDisabled, translationsDisabled } from './translations'
 
 const NOW = new Date('2025-06-02T10:00:00Z')
 const recipe = (id: string) => ({
@@ -182,6 +182,9 @@ describe('flags and prompt', () => {
     expect(translationsDisabled({ NUTRITION_TRANSLATIONS_DISABLED: '1' })).toBe(true)
     expect(translationsDisabled({ NUTRITION_TRANSLATIONS_DISABLED: 'true' })).toBe(true)
     expect(translationsDisabled({})).toBe(false)
+    // e2e mode: no jobs, but pending is still reported
+    expect(translationJobsDisabled({ NUTRITION_TRANSLATIONS_DISABLED: 'jobs' })).toBe(true)
+    expect(translationsDisabled({ NUTRITION_TRANSLATIONS_DISABLED: 'jobs' })).toBe(false)
   })
   it('the prompt names the language, keeps item counts and passes the recipe as data', () => {
     const p = translationPrompt(recipe('r1'), 'fr')

@@ -69,7 +69,8 @@ export default defineConfig({
         NEXT_TELEMETRY_DISABLED: '1',
         // Never call an image provider from e2e, even when a system key is set in the shell.
         NUTRITION_IMAGES_DISABLED: '1',
-        NUTRITION_TRANSLATIONS_DISABLED: '1',
+        // 'jobs': the background translation never runs (no model call) but pending state is still reported.
+        NUTRITION_TRANSLATIONS_DISABLED: 'jobs',
       },
     },
   ],

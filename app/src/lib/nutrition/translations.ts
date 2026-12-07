@@ -14,6 +14,32 @@ export function translationsDisabled(env: Record<string, string | undefined> = p
   return env.NUTRITION_TRANSLATIONS_DISABLED === '1' || env.NUTRITION_TRANSLATIONS_DISABLED === 'true'
 }
 
+/** English unit text to its French form (only units that differ). */
+export const FR_UNITS: Record<string, string> = {
+  tbsp: 'c. à s.',
+  tsp: 'c. à c.',
+  slices: 'tranches',
+  pinch: 'pincée',
+  clove: 'gousse',
+  cloves: 'gousses',
+  leaves: 'feuilles',
+}
+
+/** Unit text as displayed in `locale`. Units already in the locale (or unknown ones) pass through. */
+export function displayUnit(unit: string | null, locale: string): string | null {
+  if (!unit) return unit
+  return locale === 'fr' ? (FR_UNITS[unit] ?? unit) : unit
+}
+
+/**
+ * NUTRITION_TRANSLATIONS_DISABLED=jobs is the e2e mode: the background job never runs (no model
+ * call, no claim), but missing translations are still reported as pending so the UI state can be
+ * tested with the polling route mocked.
+ */
+export function translationJobsDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return translationsDisabled(env) || env.NUTRITION_TRANSLATIONS_DISABLED === 'jobs'
+}
+
 /** The fields of a recipe that are shown as text. Everything else is language-neutral. */
 export type TranslatableRecipe = Pick<
   Recipe,

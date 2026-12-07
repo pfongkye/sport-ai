@@ -11,6 +11,7 @@ import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { formatLocalDateTime } from '@/lib/activities/started-at'
 import { loadActiveRace } from '@/lib/plan/active-race'
+import { isLocale } from '@/lib/i18n/locales'
 
 interface BuildCoachAgentParams {
   supabase: SupabaseClient<Database>
@@ -24,6 +25,8 @@ interface BuildCoachAgentParams {
   admin?: SupabaseClient<Database>
   /** Browser zone for this request (validated `tz` cookie), passed to the plan tools. */
   timeZone?: string | null
+  /** Request locale (cookie / Accept-Language) used when the user has no saved language. */
+  locale?: string | null
 }
 
 /**
@@ -43,7 +46,10 @@ interface BuildCoachAgentParams {
  * prefer adding typed tools or a remote (HTTP) MCP service. See AGENTS.md.
  */
 export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Agent> {
-  const { supabase, userId, profile, settings, readiness, userApiKey, admin, timeZone } = params
+  const { supabase, userId, profile, settings: savedSettings, readiness, userApiKey, admin, timeZone, locale } = params
+  // Nutrition cards and replies follow the saved language, else the request locale.
+  const settings =
+    savedSettings && !savedSettings.language && isLocale(locale) ? { ...savedSettings, language: locale } : savedSettings
 
   const provider: AIProvider = settings?.ai_provider ?? 'openai'
   const modelId = settings?.ai_model ?? 'gpt-4o'
@@ -58,7 +64,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
     )
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const nowDate = new Date()
-  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language)
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale)
 
   const activeRace = await loadActiveRace(supabase, userId)
 

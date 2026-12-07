@@ -9,6 +9,7 @@ import {
   localizeRecipes,
   translationOutputSchema,
   translationsDisabled,
+  translationJobsDisabled,
   type TranslatableRecipe,
   type TranslationOutput,
 } from './translations'
@@ -225,7 +226,7 @@ export function scheduleRecipeTranslations(
   recipes: TranslatableRecipe[],
   makeDeps: (userId: string) => Promise<TranslationDeps> = providerTranslationDeps
 ): void {
-  if (translationsDisabled() || recipes.length === 0 || !LOCALE_FORMAT.test(locale)) return
+  if (translationJobsDisabled() || recipes.length === 0 || !LOCALE_FORMAT.test(locale)) return
   try {
     after(async () => {
       try {
@@ -267,7 +268,7 @@ export async function scheduleMissingTranslations(
   locale: string,
   ids: string[]
 ): Promise<void> {
-  if (ids.length === 0 || translationsDisabled()) return
+  if (ids.length === 0 || translationJobsDisabled()) return
   const { data, error } = await supabase.from('recipes').select('*').in('id', ids)
   if (error) {
     console.error('[nutrition/translations] recipe lookup failed:', error.message)

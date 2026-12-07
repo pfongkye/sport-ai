@@ -2,15 +2,19 @@
 
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { intlLocale, type Locale } from '@/lib/i18n/locales'
+import { displayUnit } from '@/lib/nutrition/translations'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { Recipe } from '@/types/database'
 import { LikeButton } from './like-button'
 import { RecipeArt } from './recipe-art'
 
-function quantity(q: number | null, unit: string | null): string {
+function quantity(q: number | null, unit: string | null, locale: Locale): string {
   if (q == null) return ''
-  return `${Number.isInteger(q) ? q : Math.round(q * 10) / 10}${unit ? ` ${unit}` : ''}`
+  const n = new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(q)
+  const u = displayUnit(unit, locale)
+  return `${n}${u ? ` ${u}` : ''}`
 }
 
 /** Bottom sheet on phones, centered dialog on larger screens. */
@@ -19,6 +23,7 @@ export function RecipeDetailSheet({
   why,
   liked,
   imageReady = false,
+  translating = false,
   onToggleLike,
   onClose,
 }: {
@@ -26,10 +31,13 @@ export function RecipeDetailSheet({
   why?: string | null
   liked: boolean
   imageReady?: boolean
+  /** The text is still being translated: shown in its base language meanwhile. */
+  translating?: boolean
   onToggleLike: (id: string, want: boolean) => void
   onClose: () => void
 }) {
   const t = useT()
+  const locale = useLocale()
   return (
     <Dialog.Root open={recipe !== null} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
@@ -69,9 +77,14 @@ export function RecipeDetailSheet({
                   <Dialog.Description className="text-sm text-[var(--muted-foreground)]">
                     {recipe.description ?? t('nutrition.detail.description')}
                   </Dialog.Description>
+                  {translating && (
+                    <p role="status" data-testid="translating" className="text-xs text-[var(--muted-foreground)]">
+                      {t('nutrition.translating')}
+                    </p>
+                  )}
                   {why && (
                     <p className="text-xs">
-                      <span className="font-semibold">{t('nutrition.why')}: </span>
+                      <span className="font-semibold">{t('nutrition.why')} </span>
                       {why}
                     </p>
                   )}
@@ -104,7 +117,7 @@ export function RecipeDetailSheet({
                     {recipe.ingredients.map((i) => (
                       <li key={i.name} className="flex justify-between gap-3">
                         <span className="min-w-0 break-words">{i.name}</span>
-                        <span className="shrink-0 text-[var(--muted-foreground)]">{quantity(i.quantity, i.unit)}</span>
+                        <span className="shrink-0 text-[var(--muted-foreground)]">{quantity(i.quantity, i.unit, locale)}</span>
                       </li>
                     ))}
                   </ul>

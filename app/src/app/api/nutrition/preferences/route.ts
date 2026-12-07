@@ -12,7 +12,7 @@ export async function GET() {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
   try {
     return NextResponse.json({ preferences: await userNutritionPreferences(supabase, user.id) })
   } catch (e) {
@@ -30,7 +30,7 @@ export async function PUT(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
 
   let body: unknown
   try {

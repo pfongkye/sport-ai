@@ -6,6 +6,8 @@
  * list (see seed-sql.ts); seed-sql.test.ts fails when they drift.
  * Regenerate with: UPDATE_SEED_SQL=1 npx vitest run src/lib/nutrition/seed-sql.test.ts
  */
+import { FR_UNITS } from './translations'
+
 export interface SeedTranslation {
   recipeId: string
   locale: string
@@ -17,16 +19,7 @@ export interface SeedTranslation {
 
 type Ing = [name: string, unit: string | null]
 
-/** English unit text to its French form (only units that differ). */
-export const FR_UNITS: Record<string, string> = {
-  tbsp: 'c. à s.',
-  tsp: 'c. à c.',
-  slices: 'tranches',
-  pinch: 'pincée',
-  clove: 'gousse',
-  cloves: 'gousses',
-  leaves: 'feuilles',
-}
+export { FR_UNITS }
 
 function fr(n: number, title: string, description: string, ings: Ing[], steps: string[]): SeedTranslation {
   return {

@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { buildCoachAgent, streamAgentText } from '@/lib/ai/agents/coach'
+import { isLocale, LANG_COOKIE, localeFromAcceptLanguage } from '@/lib/i18n/locales'
 import { tzFromCookieHeader } from '@/lib/plan/timezone'
 import { resolveUserAISettings } from '@/lib/ai/provider'
 import { computeReadiness } from '@/lib/ai/readiness'
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
       userApiKey: aiSettings.userApiKey,
       admin,
       timeZone: tzFromCookieHeader(request.headers.get('cookie')),
+      locale: requestLocale(request),
     })
   } catch (err) {
     console.error('[ai/chat] failed to build agent', err)
@@ -227,4 +229,10 @@ export async function POST(request: Request) {
       'X-Accel-Buffering': 'no',
     },
   })
+}
+
+/** Language cookie, else Accept-Language (same order as getLocale without the saved preference). */
+function requestLocale(request: Request): string | null {
+  const cookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${LANG_COOKIE}=([^;]+)`))?.[1]
+  return isLocale(cookie) ? cookie : localeFromAcceptLanguage(request.headers.get('accept-language'))
 }

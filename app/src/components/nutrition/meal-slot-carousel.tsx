@@ -20,6 +20,7 @@ export function MealSlotCarousel({
   liked,
   imageReady,
   skipped,
+  pending,
   onOpen,
   onToggleLike,
   onSkip,
@@ -29,6 +30,8 @@ export function MealSlotCarousel({
   imageReady: ReadonlySet<string>
   /** Recipe ids skipped today; their slot shows a short note instead of the card. */
   skipped: ReadonlySet<string>
+  /** Recipe ids whose translation is still in progress (shown in their base language). */
+  pending: ReadonlySet<string>
   onOpen: (id: string) => void
   onToggleLike: (id: string, want: boolean) => void
   onSkip: (id: string, slot: RecipeMealSlot) => void
@@ -74,13 +77,18 @@ export function MealSlotCarousel({
                   <div className="space-y-1.5 p-3">
                     <p className="line-clamp-2 text-sm font-semibold text-[var(--foreground)]">{e.card.title}</p>
                     <p className="text-xs text-[var(--muted-foreground)]">
-                      {Math.round(e.card.macros.kcal)} {t('nutrition.unit.kcal')} · P {Math.round(e.card.macros.protein_g)}
-                      {t('nutrition.unit.g')} · C {Math.round(e.card.macros.carbs_g)}
-                      {t('nutrition.unit.g')} · F {Math.round(e.card.macros.fat_g)}
+                      {Math.round(e.card.macros.kcal)} {t('nutrition.unit.kcal')} · {t('nutrition.macro.letter.protein')} {Math.round(e.card.macros.protein_g)}
+                      {t('nutrition.unit.g')} · {t('nutrition.macro.letter.carbs')} {Math.round(e.card.macros.carbs_g)}
+                      {t('nutrition.unit.g')} · {t('nutrition.macro.letter.fat')} {Math.round(e.card.macros.fat_g)}
                       {t('nutrition.unit.g')}
                     </p>
+                    {pending.has(e.card.id) && (
+                      <p className="text-xs text-[var(--muted-foreground)]" data-testid="translating" role="status">
+                        {t('nutrition.translating')}
+                      </p>
+                    )}
                     <p className="text-xs text-[var(--foreground)]" data-testid="why-line">
-                      <span className="font-semibold">{t('nutrition.why')}: </span>
+                      <span className="font-semibold">{t('nutrition.why')} </span>
                       {localizeWhy(t, e.card)}
                     </p>
                   </div>
