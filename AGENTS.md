@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 95. Chat `addActivity` fails for "today at noon": local date-times were rejected, the prompt had no clock
+Symptom: asking the coach (fr: "rajoute pour aujourd'hui à midi une heure de football") ends with "technical problem with the date format"; the model retries and even invents another date (30 November when it was 7 December).
+Cause: the tool validated `startedAt` with `activityDraftSchema` (`z.string().datetime()`), which only accepts `Z` or an offset. Models emit local wall-clock time (`2026-12-07T12:00`, with or without seconds, or with a space), so every call returned a schema error. The prompt (`prompts/coach.ts`) only gave `Today: YYYY-MM-DD`, no time, weekday or zone, and the tool received only the cookie zone.
+Fix: `lib/activities/started-at.ts` (`normalizeStartedAt`) reads zone-less strings as wall-clock time in the athlete zone (DST-safe, via `tzOffsetMs` in `plan/dates.ts`) and keeps explicit `Z`/offsets; `addActivity` calls it before the schema and returns an error that spells out the expected `YYYY-MM-DDTHH:mm`, plus `startedAtLocal` in the draft for read-back. `buildCoachAgent` resolves the zone once (cookie > settings > UTC) and passes it to the tools and to the prompt, which now states date, weekday, local time and zone. `draft-schema.ts` stays strict (UTC/offset only) for the REST path. Tests: `started-at.test.ts`, `tools/index.test.ts`, `prompts/coach.test.ts`.
+
 ### 94. `migrate.yml` fails with IAP "failed to connect to backend": the Supabase VM is off by schedule
 Symptom: the migrate workflow (or any IAP SSH) fails with `4003: 'failed to connect to backend'` although the firewall rule and IAM are in place.
 Cause: `sportai-supabase` has the resource policy `sportai-daily-schedule`: it stops at 14:00 America/Los_Angeles (23:00 Paris) and starts at 23:00 LA (08:00 Paris). While it is `TERMINATED` the app's database is down too.

@@ -69,7 +69,7 @@ export const WEEKDAY_NAMES = [
 ] as const
 
 /** Offset (ms) of `tz` from UTC at `instant`: local wall clock minus UTC. */
-function tzOffsetMs(instant: number, tz: string): number {
+export function tzOffsetMs(instant: number, tz: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hourCycle: 'h23',

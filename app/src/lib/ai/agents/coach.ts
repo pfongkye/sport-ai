@@ -9,6 +9,7 @@ import { buildCoachSystemPrompt } from '../prompts/coach'
 import { resolveModel } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
+import { formatLocalDateTime } from '@/lib/activities/started-at'
 import { loadActiveRace } from '@/lib/plan/active-race'
 
 interface BuildCoachAgentParams {
@@ -55,7 +56,9 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
       question,
       shownCards
     )
-  const tools = buildCoachTools(supabase, userId, admin, timeZone, runNutritionAgent)
+  const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
+  const nowDate = new Date()
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent)
 
   const activeRace = await loadActiveRace(supabase, userId)
 
@@ -64,10 +67,8 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
     profile,
     settings,
     readiness,
-    today: localDateInTz(
-      new Date(),
-      resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
-    ),
+    today: localDateInTz(nowDate, tz),
+    now: { time: formatLocalDateTime(nowDate.toISOString(), tz).slice(11), timeZone: tz },
   })
 
   return new Agent({

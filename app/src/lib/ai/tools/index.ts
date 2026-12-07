@@ -15,6 +15,7 @@ import { formatDistance, formatDuration } from '@/lib/utils'
 import { ORS_LOOP_TOO_FAR } from '@/lib/integrations/ors/client'
 import { generateTrainingPlan, PlanGenerationError } from '@/lib/ai/workflows/generate-plan'
 import { adjustUpcomingSessions as adjustUpcomingSessionsSvc } from '@/lib/plan/adjust'
+import { normalizeStartedAt, formatLocalDateTime, STARTED_AT_FORMAT_HINT } from '@/lib/activities/started-at'
 import { getAthleteToday } from '@/lib/plan/session-guard'
 import { addDays, isIsoDate, weekdayIndex, WEEKDAY_NAMES } from '@/lib/plan/dates'
 import { parseConstraints, hasConstraints } from '@/lib/plan/constraints'
@@ -263,14 +264,17 @@ export function buildCoachTools(
       'TWO-STEP CONFIRMATION: first call with confirmed=false to get a normalised draft, then read it back to the athlete in plain language and ask them to confirm. ' +
       'Only after they say yes, call again with confirmed=true to actually save. ' +
       'Never fabricate metrics that were not stated — leave them null. ' +
-      'startedAt must be an ISO datetime; if the athlete did not give a clear date/time, ask them before saving rather than guessing.',
+      'startedAt is the LOCAL date and time in the athlete\'s time zone, formatted YYYY-MM-DDTHH:mm (e.g. 2026-12-07T12:00), no offset or Z. ' +
+      'Resolve "today", "yesterday", "noon/midi" from the current date and time in the system prompt. If the athlete did not give a clear date/time, ask them before saving rather than guessing.',
     inputSchema: z.object({
       confirmed: z
         .boolean()
         .default(false)
         .describe('false = return a draft for confirmation; true = save it'),
       sportType: z.enum(['run', 'football', 'gym', 'cycle', 'other']),
-      startedAt: z.string().describe('ISO 8601 datetime the activity started'),
+      startedAt: z
+        .string()
+        .describe("Local start date-time in the athlete's time zone, YYYY-MM-DDTHH:mm (no offset)"),
       durationS: z.number().int().positive().nullable().default(null),
       distanceM: z.number().positive().nullable().default(null),
       avgHrBpm: z.number().int().nullable().default(null),
@@ -290,9 +294,16 @@ export function buildCoachTools(
         .default([]),
     }),
     execute: async (inputData) => {
+      const startedAt = normalizeStartedAt(inputData.startedAt, timeZone)
+      if (!startedAt) {
+        return {
+          saved: false,
+          error: `Could not read startedAt "${inputData.startedAt}". ${STARTED_AT_FORMAT_HINT}`,
+        }
+      }
       const draftInput = {
         sportType: inputData.sportType,
-        startedAt: inputData.startedAt,
+        startedAt,
         dateTimeNeedsConfirmation: false,
         durationS: inputData.durationS,
         distanceM: inputData.distanceM,
@@ -325,6 +336,8 @@ export function buildCoachTools(
           saved: false,
           needsConfirmation: true,
           draft,
+          startedAtLocal: formatLocalDateTime(draft.startedAt, timeZone),
+          timeZone: timeZone || 'UTC',
           possibleDuplicate: dup ?? undefined,
           message: 'Read this draft back to the athlete and ask them to confirm before saving.',
         }
