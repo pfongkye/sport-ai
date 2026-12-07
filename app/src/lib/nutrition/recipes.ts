@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Recipe } from '@/types/database'
 import { resolveAllergens } from './allergens'
 import { macrosSchema } from './cards'
+import { LOCALE_FORMAT } from './translations'
 import { DAY_TYPES, DIETS, MEAL_SLOTS } from './types'
 
 type Client = SupabaseClient<Database>
@@ -33,13 +34,16 @@ export type CreateRecipeResult = { ok: true; recipe: Recipe } | { ok: false; err
 /**
  * The only way user- or AI-created recipes enter the table. Allergen tags are required (or
  * derived from the ingredients), because allergen exclusion in ranking relies on them.
- * Always private; global recipes come from the seed only.
+ * Always private; global recipes come from the seed only. `baseLocale` marks the language of the
+ * text so other languages get translations (recipe_translations) instead of the original.
  */
 export async function createRecipe(
   supabase: Client,
   userId: string,
   input: unknown,
-  source: 'user' | 'ai'
+  source: 'user' | 'ai',
+  /** Language the recipe text is written in (the author's locale). Default 'en'. */
+  baseLocale?: string
 ): Promise<CreateRecipeResult> {
   const parsed = newRecipeSchema.safeParse(input)
   if (!parsed.success) {
@@ -55,6 +59,7 @@ export async function createRecipe(
     allergens: allergens.allergens,
     owner_id: userId,
     source,
+    base_locale: baseLocale && LOCALE_FORMAT.test(baseLocale) ? baseLocale : 'en',
     visibility: 'private' as const,
   }
   const { data, error } = await supabase.from('recipes').insert(row).select('*').single()

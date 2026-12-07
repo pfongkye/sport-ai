@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { makeNutritionFake } from './__fixtures__'
 import { SEED_RECIPES } from './seed-recipes'
+import { SEED_TRANSLATIONS_FR } from './seed-recipes-fr'
 import {
   favoriteRecipes,
   fuelingContext,
@@ -205,5 +206,67 @@ describe('skipRecipe', () => {
   it('returns false for an unknown recipe', async () => {
     const { client } = makeNutritionFake()
     expect(await skipRecipe(client, 'u1', f, 'nope', 'main')).toBe(false)
+  })
+})
+
+describe('recommendForDay in another language', () => {
+  const seedRows = SEED_TRANSLATIONS_FR.map((t) => ({ ...t, recipe_id: t.recipeId, source: 'seed' }))
+  const frTitle = (id: string) => SEED_TRANSLATIONS_FR.find((t) => t.recipeId === id)!.title
+
+  it('returns French titles for seed recipes and nothing pending, with no model call', async () => {
+    const { client } = makeNutritionFake({ recipe_translations: seedRows })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    const recs = await recommendForDay(client, 'u1', f, { locale: 'fr', count: 2 })
+    const cards = recs.flatMap((r) => r.cards)
+    expect(cards.length).toBeGreaterThan(0)
+    for (const c of cards) {
+      expect(c.title).toBe(frTitle(c.id))
+      expect(c.translationPending).toBeUndefined()
+      expect(c.why).toMatch(/^[A-Z]/) // the coach line stays English
+    }
+  })
+
+  it('keeps the base title and flags pending when there is no translation yet', async () => {
+    const { client } = makeNutritionFake()
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    const recs = await recommendForDay(client, 'u1', f, { locale: 'fr', slots: ['main'] })
+    const card = recs[0].card!
+    expect(card.title).toBe(SEED_RECIPES.find((r) => r.id === card.id)!.title)
+    expect(card.translationPending).toBe(true)
+  })
+
+  it('does not flag pending in the recipes base language', async () => {
+    const { client } = makeNutritionFake()
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    const recs = await recommendForDay(client, 'u1', f, { locale: 'en' })
+    expect(recs.flatMap((r) => r.cards).some((c) => c.translationPending)).toBe(false)
+  })
+
+  it('matches the search query against the translated title and keeps ranking on canonical data', async () => {
+    const { client } = makeNutritionFake({ recipe_translations: seedRows })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    // a rest-day recipe whose French title has a word that is not in any English text
+    const en = SEED_RECIPES.find(
+      (r) => r.day_types.includes('rest') && r.meal_slot === 'main' && frTitle(r.id).split(' ').some((w) => w.length > 5)
+    )!
+    const target = SEED_TRANSLATIONS_FR.find((t) => t.recipeId === en.id)!
+    const word = target.title.split(' ').find((w) => w.length > 5)!.toLowerCase()
+    expect(en.title.toLowerCase()).not.toContain(word)
+    const recs = await recommendForDay(client, 'u1', f, { locale: 'fr', query: word, count: 5, slots: ['main'] })
+    const titles = recs.flatMap((r) => r.cards.map((c) => c.title))
+    expect(titles).toContain(target.title)
+  })
+
+  it('leaves allergen exclusion on the canonical ingredients', async () => {
+    const { client } = makeNutritionFake({
+      recipe_translations: seedRows,
+      user_nutrition_preferences: [
+        { user_id: 'u1', diet: 'omnivore', allergies: ['egg'], dislikes: [], cuisines: [] },
+      ],
+    })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    const recs = await recommendForDay(client, 'u1', f, { locale: 'fr', count: 5 })
+    const eggy = new Set(SEED_RECIPES.filter((r) => r.allergens.includes('egg')).map((r) => r.id))
+    expect(recs.flatMap((r) => r.cards).some((c) => eggy.has(c.id))).toBe(false)
   })
 })

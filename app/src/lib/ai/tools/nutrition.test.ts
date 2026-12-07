@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { buildNutritionTools, buildAskNutritionistTool } from './nutrition'
 import { askNutritionistResultSchema } from '@/lib/nutrition/cards'
 import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
+import { SEED_TRANSLATIONS_FR } from '@/lib/nutrition/seed-recipes-fr'
+import { buildNutritionSystemPrompt } from '../prompts/nutrition'
 
 type Exec = (input: unknown) => Promise<Record<string, unknown>>
 const run = (tool: unknown, input: unknown) => (tool as { execute: Exec }).execute(input)
@@ -80,5 +82,39 @@ describe('askNutritionist', () => {
     expect(() =>
       askNutritionistResultSchema.parse({ dayType: 'rest', note: null, cards: [{ id: 'a', title: 'T' }] })
     ).toThrow()
+  })
+})
+
+describe('askNutritionist language', () => {
+  const rows = SEED_TRANSLATIONS_FR.map((t) => ({ ...t, recipe_id: t.recipeId, source: 'seed' }))
+
+  it('returns cards with French titles for a French user', async () => {
+    const fake = makeNutritionFake({ recipe_translations: rows })
+    const tool = buildAskNutritionistTool(fake.client, 'u1', null, undefined, 'fr')
+    const out = askNutritionistResultSchema.parse(await run(tool, { question: 'à manger ?', date: '2025-06-02' }))
+    expect(out.cards.length).toBeGreaterThan(0)
+    for (const c of out.cards) {
+      expect(c.title).toBe(SEED_TRANSLATIONS_FR.find((t) => t.recipeId === c.id)!.title)
+      expect(c.translationPending).toBeUndefined()
+    }
+  })
+
+  it('keeps English cards without a language and flags untranslated ones for a French user', async () => {
+    vi.stubEnv('NUTRITION_TRANSLATIONS_DISABLED', '1')
+    const fake = makeNutritionFake()
+    const en = askNutritionistResultSchema.parse(
+      await run(buildAskNutritionistTool(fake.client, 'u1', null), { question: 'eat?', date: '2025-06-02' })
+    )
+    expect(en.cards.every((c) => !c.translationPending)).toBe(true)
+    const fr = askNutritionistResultSchema.parse(
+      await run(buildAskNutritionistTool(fake.client, 'u1', null, undefined, 'fr'), { question: 'eat?', date: '2025-06-02' })
+    )
+    expect(fr.cards.every((c) => c.title === SEED_RECIPES.find((r) => r.id === c.id)!.title)).toBe(true)
+    vi.unstubAllEnvs()
+  })
+
+  it('the NutritionAgent prompt asks for the user language', () => {
+    expect(buildNutritionSystemPrompt({ today: '2025-06-02', locale: 'fr' })).toContain('Always reply in French')
+    expect(buildNutritionSystemPrompt({ today: '2025-06-02', locale: 'en' })).toContain('Always reply in English')
   })
 })

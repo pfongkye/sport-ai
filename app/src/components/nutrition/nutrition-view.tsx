@@ -26,6 +26,8 @@ export interface NutritionViewProps {
   recipes: Record<string, Recipe>
   favorites: Recipe[]
   likedIds: string[]
+  /** Recipes still being translated into the user's language (shown in their base language meanwhile). */
+  pendingTranslationIds?: string[]
 }
 
 type Tab = 'today' | 'favorites'

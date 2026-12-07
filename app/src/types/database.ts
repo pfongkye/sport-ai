@@ -671,6 +671,20 @@ export interface Recipe {
   source: RecipeSource
   visibility: RecipeVisibility
   parent_recipe_id: string | null
+  /** Language of title, description, ingredient names and steps (a code like 'en'). */
+  base_locale: string
+  created_at: string
+}
+
+/** The same recipe in another language (ingredients align by index with Recipe.ingredients). */
+export interface RecipeTranslation {
+  recipe_id: string
+  locale: string
+  title: string
+  description: string | null
+  ingredients: Array<{ name: string; unit: string | null }>
+  steps: string[]
+  source: 'seed' | 'ai' | 'user'
   created_at: string
 }
 

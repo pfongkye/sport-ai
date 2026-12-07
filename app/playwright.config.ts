@@ -69,6 +69,7 @@ export default defineConfig({
         NEXT_TELEMETRY_DISABLED: '1',
         // Never call an image provider from e2e, even when a system key is set in the shell.
         NUTRITION_IMAGES_DISABLED: '1',
+        NUTRITION_TRANSLATIONS_DISABLED: '1',
       },
     },
   ],
