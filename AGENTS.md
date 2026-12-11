@@ -24,6 +24,11 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 98. Map fullscreen overlay: one shared hook, and e2e needs the MapLibre worker copied
+Behaviour: the route proposal map (`routes/route-map-frame.tsx`) and the activity map (`activities/activity-playback.tsx`) share `map/use-map-overlay.ts` (open/close, Back via a marked history entry, Escape, Tab trap, focus return, body scroll lock) and `map/overlay-buttons.tsx` (expand, close, fit buttons and the fixed overlay classes). The map container is restyled, never remounted, so the MapLibre instance and playback state survive the toggle; the map component refits on `fullscreen`/`fitSignal` changes. Keep playback state ABOVE the restyled container. The activity overlay moves the OSM attribution under the zoom buttons because the playback panel covers the bottom edge.
+Symptom (e2e): with `PW_WEBGL=1` the MapLibre canvas renders tiles but no track or dot, console shows `Worker failed to load`. Cause: Playwright starts `npx next dev` directly, so the `predev` step that copies `public/maplibre-gl-worker.mjs` (#39) never runs in a fresh worktree. Fix: run `node scripts/copy-maplibre-worker.mjs` in `app/` once before the e2e run.
+e2e: `e2e/activity-map-fullscreen.spec.ts`. Screenshots in `docs/pr-screenshots/activity-map-fullscreen/`.
+
 ### 97. Nutrition: recipe text is translated on demand, e2e never runs the job
 Symptom: a French user sees a card in English with "Traduction…", or e2e would call a model.
 Cause: a recipe without a `recipe_translations` row for the user's locale is shown in its base language with `translationPending` / `pendingTranslationIds`; `NutritionView` polls `GET /api/nutrition/translations?ids=&locale=` through `components/nutrition/use-recipe-translations.ts` (4 s, 15 tries, no polling when nothing is pending) and swaps title, ingredients and steps in place with `applyTranslation`. The job claims the recipe in `recipe_translation_jobs`, is capped by `NUTRITION_TRANSLATION_DAILY_CAP` and switched off by `NUTRITION_TRANSLATIONS_DISABLED`: `1` also reports nothing as pending (production kill switch), `jobs` skips the model and the claim but still reports pending. Without a provider key the recipe stays pending until the poll gives up.

@@ -491,6 +491,7 @@ export const fr: Dictionary = {
   'routes.mapAria': 'Carte du parcours de course proposé',
   'map.basemapUnavailable': 'Fond de carte indisponible',
   'map.activityAria': "Carte du tracé de l'activité",
+  'map.activityDialog': "Carte de l'activité",
   'playback.group': "Relecture de l'activité",
   'playback.play': 'Lecture',
   'playback.pause': 'Pause',

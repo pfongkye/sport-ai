@@ -482,6 +482,7 @@ export const en = {
   'routes.mapAria': 'Map of the suggested running route',
   'map.basemapUnavailable': 'Basemap unavailable',
   'map.activityAria': 'Map of the activity track',
+  'map.activityDialog': 'Activity map',
   'playback.group': 'Activity playback',
   'playback.play': 'Play',
   'playback.pause': 'Pause',

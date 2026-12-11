@@ -1,6 +1,6 @@
 'use client'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { formatDistance } from '@/lib/utils'
 import { RouteSummary, type RouteSummaryProps } from './route-summary'
@@ -15,12 +15,8 @@ import {
   routePositionAt,
   routeTrailAt,
 } from './route-playback'
-import {
-  isMapHistoryState,
-  trapTabTarget,
-  withMapHistoryState,
-  withoutMapHistoryState,
-} from './map-overlay'
+import { useMapOverlay } from '../map/use-map-overlay'
+import { CloseButton, ExpandButton, FitButton, OVERLAY_OPEN_CLASS } from '../map/overlay-buttons'
 
 // MapLibre touches window / WebGL — load client-only, no SSR.
 const RouteMap = dynamic(() => import('./route-map'), {
@@ -34,29 +30,18 @@ interface RouteMapFrameProps {
   summary: RouteSummaryProps
 }
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
-const ICON_BUTTON =
-  'flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-900 shadow-md ring-1 ring-black/10 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]'
-
 /**
  * The route map card. ONE MapLibre instance: the same container is restyled
  * from inline to a fixed full-screen overlay (no remount), and RouteMap
  * resizes and refits when `fullscreen` changes.
- *
- * Back button: opening pushes a history entry marked in history.state; Back
- * (popstate) closes. The X button calls history.back() so the entry is popped
- * rather than left behind.
+
+ * Open/close, Back, Escape, scroll lock and focus live in useMapOverlay.
  */
 export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
   const t = useT()
   const locale = useLocale()
-  const [open, setOpen] = useState(false)
+  const { open, openMap, closeMap, onKeyDown, triggerRef, closeRef, dialogRef } = useMapOverlay()
   const [fitSignal, setFitSignal] = useState(0)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const closeRef = useRef<HTMLButtonElement | null>(null)
-  const dialogRef = useRef<HTMLDivElement | null>(null)
-  const wasOpenRef = useRef(false)
 
   // Constant-speed animation of the course by distance (no time data on a proposal).
   // Cumulative distances are computed once per geometry.
@@ -98,74 +83,6 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
     />
   )
 
-  // A reload on the marked entry would leave a stale marker: clear it so the
-  // page shows normally and Back leaves /routes as usual.
-  useEffect(() => {
-    if (isMapHistoryState(window.history.state)) {
-      window.history.replaceState(withoutMapHistoryState(window.history.state), '')
-    }
-  }, [])
-
-  // System Back closes the overlay (and Forward onto the marked entry reopens it).
-  useEffect(() => {
-    const onPop = (e: PopStateEvent) => setOpen(isMapHistoryState(e.state))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
-
-  const openMap = useCallback(() => {
-    window.history.pushState(withMapHistoryState(window.history.state), '')
-    setOpen(true)
-  }, [])
-
-  const closeMap = useCallback(() => {
-    if (isMapHistoryState(window.history.state))
-      window.history.back() // popstate closes
-    else setOpen(false)
-  }, [])
-
-  // Scroll lock; restored on close and unmount.
-  useEffect(() => {
-    if (!open) return
-    const { style } = document.body
-    const prev = { overflow: style.overflow, overscroll: style.overscrollBehavior }
-    style.overflow = 'hidden'
-    style.overscrollBehavior = 'none'
-    return () => {
-      style.overflow = prev.overflow
-      style.overscrollBehavior = prev.overscroll
-    }
-  }, [open])
-
-  // Focus into the dialog on open, back to the expand button on close.
-  useEffect(() => {
-    if (open) closeRef.current?.focus()
-    else if (wasOpenRef.current) triggerRef.current?.focus()
-    wasOpenRef.current = open
-  }, [open])
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (!open) return
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      closeMap()
-      return
-    }
-    if (e.key !== 'Tab' || !dialogRef.current) return
-    const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-      (el) => el.offsetParent !== null || el === document.activeElement
-    )
-    const target = trapTabTarget(
-      items.length,
-      items.indexOf(document.activeElement as HTMLElement),
-      e.shiftKey
-    )
-    if (target !== null) {
-      e.preventDefault()
-      items[target]?.focus()
-    }
-  }
-
   return (
     <div>
       <div className="short-landscape:h-[calc(100dvh-14rem)] relative h-[320px] w-full">
@@ -177,7 +94,7 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
           onKeyDown={onKeyDown}
           className={
             open
-              ? 'map-overlay-in fixed inset-0 z-[100] h-dvh w-screen overscroll-contain bg-[var(--background)] [&_.maplibregl-ctrl-top-right]:mt-[max(env(safe-area-inset-top),0.75rem)] [&_.maplibregl-ctrl-top-right]:mr-[max(env(safe-area-inset-right),0.5rem)]'
+              ? OVERLAY_OPEN_CLASS
               : 'relative h-full w-full [&_.maplibregl-ctrl-top-right]:mt-14'
           }
         >
@@ -191,27 +108,12 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
           />
 
           {!open && (
-            <button
-              ref={triggerRef}
-              type="button"
+            <ExpandButton
+              buttonRef={triggerRef}
               onClick={openMap}
-              aria-label={t('routes.viewFullscreen')}
-              className={`${ICON_BUTTON} absolute top-2 right-2`}
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-              </svg>
-            </button>
+              label={t('routes.viewFullscreen')}
+              className="absolute top-2 right-2"
+            />
           )}
 
           {open && (
@@ -223,27 +125,12 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
                   paddingLeft: 'max(env(safe-area-inset-left), 0.75rem)',
                 }}
               >
-                <button
-                  ref={closeRef}
-                  type="button"
+                <CloseButton
+                  buttonRef={closeRef}
                   onClick={closeMap}
-                  aria-label={t('routes.closeFullscreen')}
-                  className={`${ICON_BUTTON} pointer-events-auto shrink-0`}
-                >
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                </button>
+                  label={t('routes.closeFullscreen')}
+                  className="pointer-events-auto shrink-0"
+                />
                 <div
                   aria-hidden="true"
                   className="short-landscape:flex-col short-landscape:items-start short-landscape:gap-1 short-landscape:rounded-2xl short-landscape:py-2 flex min-h-11 min-w-0 items-center gap-3 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 tabular-nums shadow-md ring-1 ring-black/10"
@@ -268,27 +155,11 @@ export function RouteMapFrame({ geometry, bbox, summary }: RouteMapFrameProps) {
                   paddingBottom: 'max(env(safe-area-inset-bottom), 0.5rem)',
                 }}
               >
-                <button
-                  type="button"
+                <FitButton
                   onClick={() => setFitSignal((n) => n + 1)}
-                  aria-label={t('routes.fit')}
-                  className={`${ICON_BUTTON} pointer-events-auto`}
-                >
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-                  </svg>
-                </button>
+                  label={t('routes.fit')}
+                  className="pointer-events-auto"
+                />
                 {playable && (
                   <div className="short-landscape:p-2 pointer-events-auto w-full rounded-xl bg-[var(--card)] p-3 text-[var(--foreground)] shadow-md ring-1 ring-black/10">
                     {controls(true)}
