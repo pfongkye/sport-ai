@@ -15,6 +15,7 @@ import {
 import { classifyDayType, dailyTargets, slotTargets, type SlotTarget } from './day-type'
 import { pickRecommendations, rankRecipes } from './ranking'
 import { toCard, whyLine, type RecipeCard } from './cards'
+import { loadTranslations, localizeRecipes, translationsDisabled, type RecipeTranslation } from './translations'
 import {
   ALLERGENS,
   DIETS,
@@ -104,6 +105,8 @@ export interface RecommendOptions {
   /** Free text matched against title, tags and ingredients. */
   query?: string
   count?: number
+  /** Language of the cards (default: the recipes' base language). Missing translations come back pending. */
+  locale?: string
   /** Defaults to a PRNG seeded from user, date and slot. */
   rng?: () => number
 }
@@ -143,17 +146,31 @@ export async function recommendForDay(
     fueling.date
   )
 
+  // Translations are only overlaid for display and text search. Ranking, allergen and dislike
+  // checks keep using the canonical recipe, so a translated name can never bypass them.
+  const locale = opts.locale
+  const needsTranslation = (r: Recipe) => !!locale && (r.base_locale ?? 'en') !== locale
+  let allTranslations: Map<string, RecipeTranslation> | undefined
+  if (locale && opts.query) {
+    allTranslations = await loadTranslations(
+      supabase,
+      recipes.filter(needsTranslation).map((r) => r.id),
+      locale
+    )
+  }
+
   const q = opts.query ? norm(opts.query) : ''
   const available = opts.availableIngredients ?? []
   const count = opts.count ?? 1
 
-  return wanted.map((st) => {
+  const built = wanted.map((st) => {
     const inSlot = recipes.filter(
       (r) =>
         r.meal_slot === st.slot &&
         !skippedToday.has(`${r.id}:${st.slot}`) &&
         (!q ||
-          [r.title, ...r.tags, ...r.ingredients.map((i) => i.name)].some((t) => norm(t).includes(q)))
+          [r.title, ...r.tags, ...r.ingredients.map((i) => i.name)].some((t) => norm(t).includes(q)) ||
+          matchesTranslation(allTranslations?.get(r.id), q))
     )
     const ctx = {
       dayType: fueling.dayType,
@@ -181,6 +198,18 @@ export async function recommendForDay(
       const rng = opts.rng ?? seededRng(`${userId}|${fueling.date}|${st.slot}`)
       picked = pickRecommendations(inSlot, ctx, count, rng)
     }
+    return { st, picked }
+  })
+
+  // One lookup for every picked recipe, then cards carry the localized title.
+  const pickedRecipes = built.flatMap((b) => b.picked.map((p) => p.recipe))
+  const localized = locale
+    ? await localizeRecipes(supabase, pickedRecipes, locale, allTranslations)
+    : { recipes: pickedRecipes, missing: [] as string[] }
+  const byId = new Map(localized.recipes.map((r) => [r.id, r]))
+  const pending = new Set(translationsDisabled() ? [] : localized.missing)
+
+  return built.map(({ st, picked }) => {
     const cards = picked.map((p) => {
       const parts = {
         dayType: fueling.dayType,
@@ -190,14 +219,20 @@ export async function recommendForDay(
         exploratory: p.exploratory,
       }
       return toCard(
-        p.recipe,
+        byId.get(p.recipe.id) ?? p.recipe,
         whyLine(parts),
         available.length ? missingIngredients(p.recipe, available) : undefined,
-        parts
+        parts,
+        pending.has(p.recipe.id)
       )
     })
     return { slot: st.slot, target: st.macros, card: cards[0] ?? null, cards }
   })
+}
+
+function matchesTranslation(tr: RecipeTranslation | undefined, q: string): boolean {
+  if (!tr) return false
+  return [tr.title, ...tr.ingredients.map((i) => i.name)].some((t) => norm(t).includes(q))
 }
 
 /** Record which recipes were shown (one row per recipe/slot/day; repeats are skipped). */

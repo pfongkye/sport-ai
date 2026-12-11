@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
+import { SEED_TRANSLATIONS_FR } from '@/lib/nutrition/seed-recipes-fr'
 
 let current: ReturnType<typeof makeNutritionFake>
 let authUser: { id: string } | null = null
+let locale = 'en'
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -17,13 +19,17 @@ vi.mock('@/lib/nutrition/images-server', async (orig) => ({
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock('@/lib/i18n/api-error', async () => {
   const { NextResponse } = await import('next/server')
-  return { apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }) }
+  return {
+    apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }),
+    apiLocale: async () => locale,
+  }
 })
 
 import { GET } from './route'
 
 beforeEach(() => {
   authUser = { id: 'u1' }
+  locale = 'en'
   current = makeNutritionFake()
   scheduled.mockClear()
 })
@@ -62,5 +68,16 @@ describe('GET /api/nutrition/today', () => {
     const body = await (await GET()).json()
     expect(body.timeline.every((t: { recipe: { hasImage: boolean } }) => t.recipe.hasImage)).toBe(true)
     expect(scheduled.mock.calls[0][1]).toEqual([])
+  })
+  it('returns French titles for a French request without a model call', async () => {
+    locale = 'fr'
+    current = makeNutritionFake({
+      recipe_translations: SEED_TRANSLATIONS_FR.map((t) => ({ ...t, recipe_id: t.recipeId, source: 'seed' })),
+    })
+    const body = await (await GET()).json()
+    for (const t of body.timeline) {
+      expect(t.recipe.title).toBe(SEED_TRANSLATIONS_FR.find((x) => x.recipeId === t.recipe.id)!.title)
+      expect(t.recipe.translationPending).toBeUndefined()
+    }
   })
 })

@@ -40,10 +40,12 @@ export function buildCoachTools(
   /** Browser zone for this request (chat `tz` cookie); wins over the stored setting when valid. */
   timeZone?: string | null,
   /** Runs the NutritionAgent on a question (built by buildCoachAgent). Omit to return cards only. */
-  runNutritionAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>
+  runNutritionAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>,
+  /** The user's language setting: askNutritionist cards come back in it. */
+  locale?: string | null
 ) {
   // ─── askNutritionist (delegates to the NutritionAgent) ────────────────────
-  const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent)
+  const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent, locale)
 
   // ─── getRecentActivities ──────────────────────────────────────────────────
   const getRecentActivities = createTool({

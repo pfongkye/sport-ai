@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { apiError } from '@/lib/i18n/api-error'
+import { apiError, apiLocale } from '@/lib/i18n/api-error'
 import { favoriteRecipes } from '@/lib/nutrition/service'
+import { localizeAndSchedule } from '@/lib/nutrition/translations-server'
 
 export const runtime = 'nodejs'
 
@@ -11,9 +12,15 @@ export async function GET() {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
   try {
-    return NextResponse.json({ recipes: await favoriteRecipes(supabase, user.id) })
+    const { recipes, pending } = await localizeAndSchedule(
+      supabase,
+      user.id,
+      await apiLocale(),
+      await favoriteRecipes(supabase, user.id)
+    )
+    return NextResponse.json({ recipes, pendingTranslationIds: pending })
   } catch (e) {
     console.error('[nutrition/favorites]', e)
     return apiError('api.nutritionFailed', 500)

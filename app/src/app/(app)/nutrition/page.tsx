@@ -13,6 +13,7 @@ import {
   recommendForDay,
 } from '@/lib/nutrition/service'
 import { scheduleRecipeImages } from '@/lib/nutrition/images-server'
+import { localizeAndSchedule } from '@/lib/nutrition/translations-server'
 import { NutritionView } from '@/components/nutrition/nutrition-view'
 import type { Recipe } from '@/types/database'
 
@@ -22,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NutritionPage() {
-  const { t } = await getT()
+  const { t, locale } = await getT()
   const supabase = await createClient()
   const {
     data: { user },
@@ -33,24 +34,33 @@ export default async function NutritionPage() {
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
     const fueling = await fuelingContext(supabase, user.id, tz)
-    const recs = await recommendForDay(supabase, user.id, fueling)
+    const recs = await recommendForDay(supabase, user.id, fueling, { locale })
     const cards = recs.flatMap((r) => (r.card ? [r.card] : []))
     await logSuggestions(supabase, user.id, fueling, cards).catch((e) =>
       console.error('[nutrition page] suggestion log failed:', e)
     )
 
-    const [favorites, liked] = await Promise.all([
+    const [rawFavorites, liked] = await Promise.all([
       favoriteRecipes(supabase, user.id),
       likedRecipeIds(supabase, user.id),
     ])
     // Full recipes (ingredients, steps) for the detail sheet. Favorites already carry theirs.
-    const have = new Map<string, Recipe>(favorites.map((r) => [r.id, r]))
+    const have = new Map<string, Recipe>(rawFavorites.map((r) => [r.id, r]))
     const missing = cards.map((c) => c.id).filter((id) => !have.has(id))
     if (missing.length) {
       const { data } = await supabase.from('recipes').select('*').in('id', missing)
       for (const r of (data ?? []) as Recipe[]) have.set(r.id, r)
     }
-    const recipes = Object.fromEntries(cards.flatMap((c) => (have.has(c.id) ? [[c.id, have.get(c.id)!]] : [])))
+    // Everything the page shows, in the user's language. Recipes without a translation yet stay
+    // in their base language and are translated in the background (the view polls for them).
+    const shown = [...have.values()].filter(
+      (r) => cards.some((c) => c.id === r.id) || rawFavorites.some((f) => f.id === r.id)
+    )
+    const localized = await localizeAndSchedule(supabase, user.id, locale, shown)
+    const byId = new Map(localized.recipes.map((r) => [r.id, r]))
+    const favorites = rawFavorites.map((r) => byId.get(r.id) ?? r)
+    const recipes = Object.fromEntries(cards.flatMap((c) => (byId.has(c.id) ? [[c.id, byId.get(c.id)!]] : [])))
+    const pendingTranslationIds = [...new Set([...localized.pending, ...cards.flatMap((c) => (c.translationPending ? [c.id] : []))])]
 
     // Generate missing images after the page is sent; the view polls and swaps them in.
     scheduleRecipeImages(user.id, Object.values(recipes))
@@ -62,6 +72,7 @@ export default async function NutritionPage() {
       recipes,
       favorites,
       likedIds: [...liked],
+      pendingTranslationIds,
     }
   } catch (e) {
     console.error('[nutrition page]', e)

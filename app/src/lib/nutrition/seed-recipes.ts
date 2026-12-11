@@ -8,7 +8,7 @@ import type { NutritionDayType, Recipe, RecipeMealSlot } from '@/types/database'
  */
 export type SeedRecipe = Omit<
   Recipe,
-  'owner_id' | 'image_path' | 'source' | 'visibility' | 'parent_recipe_id' | 'created_at'
+  'owner_id' | 'image_path' | 'source' | 'visibility' | 'parent_recipe_id' | 'created_at' | 'base_locale'
 >
 
 type Level = 'vegan' | 'vegetarian' | 'pescatarian' | 'omnivore'

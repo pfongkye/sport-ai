@@ -30,6 +30,8 @@ export const recipeCardSchema = z.object({
     .optional(),
   /** True once the recipe has a generated image (the app loads it from /api/nutrition/image/[id]). */
   hasImage: z.boolean().optional(),
+  /** True while the title is still in the recipe's base language and a translation is being prepared. */
+  translationPending: z.boolean().optional(),
   /** Ingredients the athlete said they do not have (only when availableIngredients was given). */
   missingIngredients: z.array(z.string()).optional(),
 })
@@ -79,7 +81,8 @@ export function toCard(
   recipe: Pick<Recipe, 'id' | 'title' | 'emoji' | 'meal_slot' | 'macros'> & { image_path?: string | null },
   why: string,
   missingIngredients?: string[],
-  whyParts?: WhyParts
+  whyParts?: WhyParts,
+  translationPending?: boolean
 ): RecipeCard {
   return {
     id: recipe.id,
@@ -90,6 +93,7 @@ export function toCard(
     why,
     ...(whyParts ? { whyParts: { ...whyParts, exploratory: !!whyParts.exploratory } } : {}),
     hasImage: !!recipe.image_path,
+    ...(translationPending ? { translationPending: true } : {}),
     ...(missingIngredients ? { missingIngredients } : {}),
   }
 }

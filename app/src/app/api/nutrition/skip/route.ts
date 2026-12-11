@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
 
   let body: { recipeId?: unknown; slot?: unknown }
   try {

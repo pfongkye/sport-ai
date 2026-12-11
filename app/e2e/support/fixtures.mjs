@@ -102,6 +102,47 @@ export const RECIPES = [
     steps: ['Roast the salmon for 12 minutes.', 'Serve over cooked quinoa.'],
   }),
 ]
+// French text of the fixture recipes. The main-meal recipe (RECIPES[3]) has French content too, but the stub hides
+// it for `-pending-` tokens so the page shows it in English with a "Translating" note until the poll resolves.
+const fr = (r, title, description, ingredients, steps) => ({
+  recipe_id: r.id,
+  locale: 'fr',
+  title,
+  description,
+  ingredients,
+  steps,
+  source: 'seed',
+})
+export const RECIPE_TRANSLATIONS = [
+  fr(
+    RECIPES[0],
+    'Pancakes banane avoine au miel avec un titre de recette très long qui doit passer à la ligne sur petit écran',
+    'Des glucides rapides deux heures avant une séance.',
+    [{ name: "flocons d'avoine", unit: 'g' }, { name: 'banane', unit: null }, { name: 'miel', unit: 'c. à s.' }],
+    ["Écrasez la banane et mélangez-la à l'avoine.", 'Faites cuire à la poêle 3 minutes de chaque côté.']
+  ),
+  fr(
+    RECIPES[1],
+    'Boules énergétiques riz et dattes',
+    null,
+    [{ name: 'riz gluant', unit: 'g' }, { name: 'dattes', unit: null }],
+    ['Mixez et formez des boules.']
+  ),
+  fr(
+    RECIPES[2],
+    'Shake de récupération au lait chocolaté',
+    null,
+    [{ name: 'lait', unit: 'ml' }, { name: 'cacao', unit: 'c. à s.' }],
+    ['Secouez le tout ensemble.']
+  ),
+  fr(
+    RECIPES[3],
+    'Saumon au citron et quinoa',
+    null,
+    [{ name: 'filet de saumon', unit: 'g' }, { name: 'quinoa', unit: 'g' }],
+    ['Faites rôtir le saumon 12 minutes.', 'Servez sur du quinoa cuit.']
+  ),
+]
 // The post-session shake is already a favorite so the Favorites tab has content.
 export const RECIPE_LIKES = [{ user_id: USER.id, recipe_id: RECIPES[2].id, created_at: '2025-06-01T00:00:00Z' }]
 export const NUTRITION_PREFERENCES = [
@@ -133,6 +174,7 @@ export const TABLES = {
   strava_connections: [],
   activity_streams: [],
   recipes: RECIPES,
+  recipe_translations: RECIPE_TRANSLATIONS,
   recipe_likes: RECIPE_LIKES,
   user_nutrition_preferences: NUTRITION_PREFERENCES,
 }

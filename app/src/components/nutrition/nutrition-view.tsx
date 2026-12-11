@@ -14,6 +14,8 @@ import { MealSlotCarousel, type SlotEntry } from './meal-slot-carousel'
 import { RecipeArt } from './recipe-art'
 import { RecipeDetailSheet } from './recipe-detail-sheet'
 import { useRecipeImages } from './use-recipe-images'
+import { useRecipeTranslations } from './use-recipe-translations'
+import { applyTranslation } from '@/lib/nutrition/translations'
 import { localizeWhy } from './why'
 import { TodayHero } from './today-hero'
 import { optimisticLike, sumMacros, withLike } from './ui-state'
@@ -26,6 +28,8 @@ export interface NutritionViewProps {
   recipes: Record<string, Recipe>
   favorites: Recipe[]
   likedIds: string[]
+  /** Recipes still being translated into the user's language (shown in their base language meanwhile). */
+  pendingTranslationIds?: string[]
 }
 
 type Tab = 'today' | 'favorites'
@@ -48,7 +52,15 @@ async function sendSkip(id: string, slot: RecipeMealSlot): Promise<boolean> {
   return res.ok
 }
 
-export function NutritionView({ dayType, daily, timeline, recipes, favorites, likedIds }: NutritionViewProps) {
+export function NutritionView({
+  dayType,
+  daily,
+  timeline: baseTimeline,
+  recipes: baseRecipes,
+  favorites: baseFavorites,
+  likedIds,
+  pendingTranslationIds = [],
+}: NutritionViewProps) {
   const t = useT()
   const router = useRouter()
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set())
@@ -56,6 +68,31 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
   const [liked, setLiked] = useState<Set<string>>(() => new Set(likedIds))
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Translations that finished after the page loaded replace the base-language text in place.
+  const arrived = useRecipeTranslations(pendingTranslationIds)
+  const pending = useMemo(
+    () => new Set(pendingTranslationIds.filter((id) => !arrived.has(id))),
+    [pendingTranslationIds, arrived]
+  )
+  const recipes = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(baseRecipes).map(([id, r]) => [id, arrived.has(id) ? applyTranslation(r, arrived.get(id)!) : r])
+      ),
+    [baseRecipes, arrived]
+  )
+  const favorites = useMemo(
+    () => baseFavorites.map((r) => (arrived.has(r.id) ? applyTranslation(r, arrived.get(r.id)!) : r)),
+    [baseFavorites, arrived]
+  )
+  const timeline = useMemo(
+    () =>
+      baseTimeline.map((e) =>
+        e.card && arrived.has(e.card.id) ? { ...e, card: { ...e.card, title: arrived.get(e.card.id)!.title } } : e
+      ),
+    [baseTimeline, arrived]
+  )
 
   const known = useMemo(() => {
     const m = new Map<string, Recipe>(Object.entries(recipes))
@@ -177,6 +214,7 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
               liked={liked}
               imageReady={imageReady}
               skipped={skipped}
+              pending={pending}
               onOpen={setOpenId}
               onToggleLike={toggleLike}
               onSkip={skip}
@@ -226,7 +264,10 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
                       imageReady={imageReady.has(r.id)}
                       className="h-24 w-full"
                     />
-                    <p className="line-clamp-2 p-3 text-sm font-semibold text-[var(--foreground)]">{r.title}</p>
+                    <p className="line-clamp-2 px-3 pt-3 text-sm font-semibold text-[var(--foreground)]">{r.title}</p>
+                    <p className="min-h-4 px-3 pb-3 text-xs text-[var(--muted-foreground)]">
+                      {pending.has(r.id) && <span data-testid="translating">{t('nutrition.translating')}</span>}
+                    </p>
                   </button>
                   <LikeButton
                     title={r.title}
@@ -245,6 +286,7 @@ export function NutritionView({ dayType, daily, timeline, recipes, favorites, li
         recipe={open}
         why={openId && cards.has(openId) ? localizeWhy(t, cards.get(openId)!) : null}
         imageReady={openId ? imageReady.has(openId) : false}
+        translating={openId ? pending.has(openId) : false}
         liked={openId ? liked.has(openId) : false}
         onToggleLike={toggleLike}
         onClose={() => setOpenId(null)}

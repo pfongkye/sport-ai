@@ -1,4 +1,5 @@
 import { SEED_RECIPES } from './seed-recipes'
+import { SEED_TRANSLATIONS_FR } from './seed-recipes-fr'
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`
 const arr = (a: string[]) => (a.length ? `ARRAY[${a.map(q).join(', ')}]::text[]` : `'{}'::text[]`)
@@ -20,4 +21,22 @@ VALUES
 ${rows}
 ON CONFLICT (id) DO NOTHING;
 ${SEED_SQL_END}`
+}
+
+export const TRANSLATIONS_SQL_BEGIN = '-- BEGIN GENERATED SEED TRANSLATIONS (lib/nutrition/seed-recipes-fr.ts)'
+export const TRANSLATIONS_SQL_END = '-- END GENERATED SEED TRANSLATIONS'
+
+/** SQL for the seed translations. ON CONFLICT DO NOTHING keeps it re-runnable and keeps later edits. */
+export function seedTranslationsSql(): string {
+  const rows = SEED_TRANSLATIONS_FR.map(
+    (t) =>
+      `  (${q(t.recipeId)}, ${q(t.locale)}, ${q(t.title)}, ${q(t.description)}, ${json(t.ingredients)}, ${json(t.steps)}, 'seed')`
+  ).join(',\n')
+  return `${TRANSLATIONS_SQL_BEGIN}
+INSERT INTO public.recipe_translations
+  (recipe_id, locale, title, description, ingredients, steps, source)
+VALUES
+${rows}
+ON CONFLICT (recipe_id, locale) DO NOTHING;
+${TRANSLATIONS_SQL_END}`
 }

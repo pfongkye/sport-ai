@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return apiError('api.unauthorized', 401)
 
   const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').filter(Boolean)
   if (ids.length === 0 || ids.length > MAX_IDS || !ids.every((i) => UUID.test(i))) {

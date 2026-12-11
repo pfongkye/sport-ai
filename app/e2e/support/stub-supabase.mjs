@@ -21,7 +21,7 @@
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
-import { USER, TABLES, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, planFixtures, planActivities, manyActivities, nutritionSessions } from './fixtures.mjs'
+import { USER, TABLES, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, planFixtures, planActivities, manyActivities, nutritionSessions, RECIPES } from './fixtures.mjs'
 
 const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 
@@ -141,6 +141,8 @@ http
       if (token.startsWith(MANY_TOKEN_PREFIX) && table === 'activities') rows = manyActivitiesPage(url.searchParams)
       if (token.startsWith('e2e-gps-') && table === 'activity_streams') rows = token.startsWith('e2e-gps-short-') ? GPS_STREAMS_SHORT : token.startsWith('e2e-gps-long-') ? GPS_STREAMS_LONG : GPS_STREAMS
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)
+      // `-pending-` tokens have no French text for the main-meal recipe yet (see fixtures.mjs).
+      if (table === 'recipe_translations' && token.includes('-pending-')) rows = rows.filter((r) => r.recipe_id !== RECIPES[3].id)
       if (token.startsWith('e2e-nutrition-') && table === 'planned_sessions') rows = applyFilters(nutritionSessions(), url.searchParams)
       const limit = Number(url.searchParams.get('limit'))
       if (limit > 0) rows = rows.slice(0, limit)

@@ -70,6 +70,11 @@ export async function mockBrowserApis(page: Page) {
   // No images exist yet and none are ever generated in e2e (NUTRITION_IMAGES_DISABLED=1 in playwright.config.ts).
   await page.route(/\/api\/nutrition\/image\?ids=/, (r) => r.fulfill({ json: { ready: [] } }))
   await page.route(/\/api\/nutrition\/image\/[0-9a-f-]+$/, (r) => r.fulfill({ status: 404, body: '' }))
+  // Translations never arrive unless a test overrides this route (jobs never run in e2e).
+  await page.route(/\/api\/nutrition\/translations\?/, (r) => {
+    const ids = (new URL(r.request().url()).searchParams.get('ids') ?? '').split(',').filter(Boolean)
+    return r.fulfill({ json: { locale: 'fr', items: ids.map((id) => ({ id, ready: false })) } })
+  })
   await page.route('**/api/nutrition/skip', (r) =>
     r.fulfill({ json: { ...r.request().postDataJSON(), skipped: true } })
   )

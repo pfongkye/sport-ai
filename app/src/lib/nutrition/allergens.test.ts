@@ -51,6 +51,15 @@ describe('createRecipe', () => {
     const row = tables.recipes.at(-1)!
     expect(row).toMatchObject({ owner_id: 'u1', source: 'ai', visibility: 'private', allergens: ['fish'] })
   })
+  it('stores the author language as base_locale (default en, bad values ignored)', async () => {
+    const { client, tables } = makeNutritionFake()
+    await createRecipe(client, 'u1', base, 'user', 'fr')
+    expect(tables.recipes.at(-1)).toMatchObject({ base_locale: 'fr' })
+    await createRecipe(client, 'u1', base, 'user')
+    expect(tables.recipes.at(-1)).toMatchObject({ base_locale: 'en' })
+    await createRecipe(client, 'u1', base, 'user', "x'; --")
+    expect(tables.recipes.at(-1)).toMatchObject({ base_locale: 'en' })
+  })
   it('rejects a recipe whose allergens cannot be determined', async () => {
     const { client, tables } = makeNutritionFake()
     const before = tables.recipes.length

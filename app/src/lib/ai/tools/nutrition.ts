@@ -14,6 +14,22 @@ import {
   recommendForDay,
 } from '@/lib/nutrition/service'
 import { isIsoDate } from '@/lib/plan/dates'
+import { isLocale } from '@/lib/i18n/locales'
+import { scheduleMissingTranslations } from '@/lib/nutrition/translations-server'
+
+/** Cards whose title is still in the base language: translate those recipes in the background. */
+async function translatePending(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  locale: string | undefined,
+  cards: RecipeCard[]
+): Promise<void> {
+  if (!locale) return
+  const ids = cards.flatMap((c) => (c.translationPending ? [c.id] : []))
+  await scheduleMissingTranslations(supabase, userId, locale, ids).catch((e) =>
+    console.error('[ai/nutrition] translation schedule failed:', e instanceof Error ? e.message : String(e))
+  )
+}
 
 const slotEnum = z.enum(['pre', 'during', 'post', 'main'])
 
@@ -24,8 +40,11 @@ const slotEnum = z.enum(['pre', 'during', 'post', 'main'])
 export function buildNutritionTools(
   supabase: SupabaseClient<Database>,
   userId: string,
-  timeZone?: string | null
+  timeZone?: string | null,
+  /** Language of the recipe cards (the user's `language` setting). Default: English. */
+  locale?: string | null
 ) {
+  const cardLocale = isLocale(locale) ? locale : undefined
   const getDayFuelingTarget = createTool({
     id: 'getDayFuelingTarget',
     description:
@@ -65,9 +84,11 @@ export function buildNutritionTools(
         query: inputData.query,
         availableIngredients: inputData.availableIngredients,
         count: inputData.count,
+        locale: cardLocale,
       })
       const cards: RecipeCard[] = recs.flatMap((r) => r.cards)
       await logSuggestions(supabase, userId, f, cards).catch(() => {})
+      await translatePending(supabase, userId, cardLocale, cards)
       return { dayType: f.dayType, cards }
     },
   })
@@ -95,8 +116,11 @@ export function buildAskNutritionistTool(
   supabase: SupabaseClient<Database>,
   userId: string,
   timeZone?: string | null,
-  runAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>
+  runAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>,
+  /** Language of the recipe cards (the user's `language` setting). Default: English. */
+  locale?: string | null
 ) {
+  const cardLocale = isLocale(locale) ? locale : undefined
   return createTool({
     id: 'askNutritionist',
     description:
@@ -115,9 +139,11 @@ export function buildAskNutritionistTool(
         slots: inputData.slot ? [inputData.slot] : undefined,
         availableIngredients: inputData.availableIngredients,
         count: inputData.slot ? 3 : 1,
+        locale: cardLocale,
       })
       const cards = recs.flatMap((r) => r.cards)
       await logSuggestions(supabase, userId, f, cards).catch(() => {})
+      await translatePending(supabase, userId, cardLocale, cards)
       let note: string | null = null
       if (runAgent) {
         try {
