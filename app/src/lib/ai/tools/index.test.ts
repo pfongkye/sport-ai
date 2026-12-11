@@ -276,3 +276,52 @@ describe('buildCoachTools', () => {
     expect(r.message).toBeTruthy()
   })
 })
+
+describe('addActivity startedAt (athlete-local time)', () => {
+  type Out = {
+    saved: boolean
+    needsConfirmation?: boolean
+    error?: string
+    activityId?: string
+    draft?: { startedAt: string }
+    startedAtLocal?: string
+  }
+  const base = { sportType: 'football', durationS: 3600, distanceM: null, avgHrBpm: null, maxHrBpm: null, avgPaceSPerKm: null, rpe: null, notes: null, strength: [] }
+  const run = async (
+    input: Record<string, unknown>,
+    tz: string | null,
+    fake = makeFakeSupabase()
+  ) => {
+    const tools = buildCoachTools(fake.client as unknown as SupabaseClient<Database>, 'user-1', undefined, tz) as unknown as Record<
+      string,
+      { execute: (i: unknown) => Promise<Out> }
+    >
+    return tools.addActivity.execute({ ...base, ...input })
+  }
+
+  it('returns a draft (not an error) for "today at noon" local time in Europe/Paris', async () => {
+    for (const startedAt of ['2026-12-07T12:00', '2026-12-07 12:00', '2026-12-07T12:00:00']) {
+      const r = await run({ confirmed: false, startedAt }, 'Europe/Paris')
+      expect(r.error).toBeUndefined()
+      expect(r.needsConfirmation).toBe(true)
+      expect(r.draft?.startedAt).toBe('2026-12-07T11:00:00.000Z')
+      expect(r.startedAtLocal).toBe('2026-12-07 12:00')
+    }
+  })
+
+  it('confirmed=true saves the correct UTC instant', async () => {
+    const fake = makeFakeSupabase()
+    const r = await run({ confirmed: true, startedAt: '2026-12-07T12:00' }, 'Europe/Paris', fake)
+    expect(r.saved).toBe(true)
+    const insert = fake.calls.find((c) => c.table === 'activities' && c.op === 'insert')
+    expect((insert?.payload as { started_at: string }).started_at).toBe('2026-12-07T11:00:00.000Z')
+  })
+
+  it('keeps an explicit offset and returns an actionable error for unreadable input', async () => {
+    const ok = await run({ confirmed: false, startedAt: '2026-12-07T12:00:00+01:00' }, 'Asia/Tokyo')
+    expect(ok.draft?.startedAt).toBe('2026-12-07T11:00:00.000Z')
+    const bad = await run({ confirmed: false, startedAt: 'today at noon' }, 'Europe/Paris')
+    expect(bad.saved).toBe(false)
+    expect(bad.error).toMatch(/YYYY-MM-DDTHH:mm/)
+  })
+})

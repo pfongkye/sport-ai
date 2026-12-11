@@ -13,10 +13,15 @@ export function buildCoachSystemPrompt(params: {
   settings: UserSettings | null
   readiness: ReadinessResult | null
   today: string
+  /** Current local wall-clock time `HH:mm` and IANA zone, so relative times ("at noon") resolve. */
+  now?: { time: string; timeZone: string } | null
   /** Race goal of the active plan (from its structured constraints), or null/undefined. */
   activeRace?: ActiveRaceSummary | null
 }): string {
-  const { profile, readiness, today, activeRace } = params
+  const { profile, readiness, today, activeRace, now } = params
+  const nowLine = now
+    ? ` (${WEEKDAY_NAMES[weekdayIndex(today)]}), local time now ${now.time}, time zone ${now.timeZone}`
+    : ''
 
   const name = profile?.display_name ?? 'Athlete'
   const goal = profile?.primary_goal ?? 'improve fitness'
@@ -56,7 +61,7 @@ No training history yet — treat the athlete as fresh. Don't infer fatigue from
   return `You are an expert athletic coach and training advisor for ${name}.
 
 ## Athlete Context
-- Today: ${today}
+- Today: ${today}${nowLine}
 - Primary goal: ${goal}
 - Active sports: ${sports}
 - Preferred units: ${units}
@@ -105,8 +110,12 @@ When the athlete asks to add/log a workout:
    pace→seconds/km, weight→kg).
 2. Read the returned draft back in plain language and ask them to confirm ("Got it: 10 km run at
    5:14/km, HR 139 this morning — save it?"). If startedAt wasn't clearly stated, ASK for the
-   date/time first; don't guess. If possibleDuplicate is returned, mention it and ask if they
-   still want to save.
+   date/time first; don't guess. startedAt is the athlete's LOCAL date and time as
+   YYYY-MM-DDTHH:mm with no offset (the server applies their time zone). Take the date from
+   "Today" above for "today/aujourd'hui", "yesterday", weekdays; "noon/midi" is 12:00, "midnight"
+   is 00:00. Never use a year or date that is not derived from today's date. If the tool returns
+   an error, fix startedAt per its message and retry instead of asking the athlete to check the format.
+   If possibleDuplicate is returned, mention it and ask if they still want to save.
 3. Only after they confirm, call addActivity again with confirmed=true. Then tell them it's saved.
 
 ## Suggesting routes (suggestRoute)
