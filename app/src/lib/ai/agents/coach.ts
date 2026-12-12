@@ -5,6 +5,8 @@ import type { ReadinessResult } from '@/types/activity'
 import { buildCoachTools } from '../tools'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import { buildNutritionAgent, askNutritionAgent } from './nutrition'
+import { buildAnalystAgent, askAnalystAgent } from './analyst'
+import { textWithTablesStream, type StreamChunk } from '../analyst/stream'
 import { buildCoachSystemPrompt } from '../prompts/coach'
 import { resolveModel } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
@@ -62,9 +64,12 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
       question,
       shownCards
     )
+  // The run data analyst is built on first use too, so chats that never measure a run pay nothing.
+  const runAnalyst = (question: string) =>
+    askAnalystAgent(buildAnalystAgent({ supabase, userId, settings, userApiKey, timeZone, locale }), question)
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const nowDate = new Date()
-  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale)
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst)
 
   const activeRace = await loadActiveRace(supabase, userId)
 
@@ -97,6 +102,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
  * one correct method now that the stack is v5-only. See AGENTS.md #33/#35.)
  *
  * Options:
+ *  - `options.withTables` (chat route): see the parameter doc.
  *  - `maxSteps: 6` lets the model continue past a tool call to a final text
  *    answer (Mastra's standard `stream()` accepts `maxSteps` directly; we use
  *    it rather than `stopWhen: stepCountIs(n)` because `stepCountIs` from our
@@ -111,9 +117,14 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
 export async function streamAgentText(
   agent: Agent,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  messages: any
+  messages: any,
+  /**
+   * Chat only: also write the tables returned by askRunAnalyst into the text as fenced
+   * `sportai-table` blocks (see lib/ai/analyst/table-block.ts). Other callers get plain text.
+   */
+  options: { withTables?: boolean } = {}
 ): Promise<{ textStream: AsyncIterable<string> }> {
-  return agent.stream(messages, {
+  const result = await agent.stream(messages, {
     maxSteps: 6,
     onError: ({ error }: { error: Error | string }) => {
       console.error(
@@ -122,4 +133,6 @@ export async function streamAgentText(
       )
     },
   })
+  if (!options.withTables) return result
+  return { textStream: textWithTablesStream(result.fullStream as unknown as AsyncIterable<StreamChunk>) }
 }

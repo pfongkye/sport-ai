@@ -11,8 +11,9 @@ import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
 /**
- * The analyst chat with the model mocked: the tables are built by the real table builders from a
- * synthetic 2 x 4 x 100 m session, exactly as the server writes them into the reply stream.
+ * Run analysis in the coach chat with the model mocked. The coach delegates to the analyst
+ * sub-agent; the tables are built by the real table builders from a synthetic 2 x 4 x 100 m
+ * session, exactly as the server writes them into the reply stream.
  */
 
 const RUN = { date: '2026-10-06', distanceM: 645 }
@@ -69,37 +70,27 @@ test.beforeEach(async ({ context, page, baseURL }) => {
   await mockBrowserApis(page)
 })
 
-async function openAnalyst(page: Page) {
-  await page.goto('/coach')
-  await page.getByRole('radio', { name: /^(Analyst|Analyste)$/ }).click()
-}
+const COMPOSER = 'Ask your coach, or tap the mic…'
 
-test('analyst shows its own empty state and sends agent=analyst', async ({ page }, testInfo) => {
+test('the coach chat has no agent switch and offers run analysis suggestions', async ({ page }, testInfo) => {
   const project = testInfo.project.name
-  const bodies: { agent?: string }[] = []
+  const bodies: Record<string, unknown>[] = []
   await page.route('**/api/ai/chat', (r: Route) => {
     bodies.push(r.request().postDataJSON())
     return r.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' })
   })
   await page.route('**/api/ai/chat/history*', (r) => r.fulfill({ json: { messages: [], sessionId: 's1' } }))
-  await openAnalyst(page)
-  await expect(page.getByText('Ask your run analyst')).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Analyst' })).toHaveAttribute('aria-checked', 'true')
+  await page.goto('/coach')
+  await expect(page.getByText('Ask your AI coach')).toBeVisible()
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByText('Chat with')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'What were my 4 fastest 100 m, without overlap?' })).toBeVisible()
   await guards(page, project)
   await shot(page, project, 'empty')
 
-  await page.getByRole('button', { name: 'Show the splits of my last run' }).click()
+  await page.getByRole('button', { name: 'Break down my last interval session, rests included' }).click()
   await expect.poll(() => bodies.length).toBe(1)
-  expect(bodies[0].agent).toBe('analyst')
-
-  // The choice survives a reload; the coach is the default for a fresh browser.
-  await page.reload()
-  await expect(page.getByRole('radio', { name: 'Analyst' })).toHaveAttribute('aria-checked', 'true')
-  await page.getByRole('radio', { name: 'Coach' }).click()
-  await page.getByPlaceholder('Ask your coach, or tap the mic…').fill('hello')
-  await page.getByRole('button', { name: 'Send' }).click()
-  await expect.poll(() => bodies.length).toBe(2)
-  expect(bodies[1].agent).toBe('coach')
+  expect(bodies[0]).not.toHaveProperty('agent')
 })
 
 test('interval session renders as a table with sets, reps and rests', async ({ page }, testInfo) => {
@@ -107,8 +98,8 @@ test('interval session renders as a table with sets, reps and rests', async ({ p
   const text = replies('en')
   await page.route('**/api/ai/chat', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: text.intervals }))
   await page.route('**/api/ai/chat/history*', (r) => r.fulfill({ json: { messages: [], sessionId: 's1' } }))
-  await openAnalyst(page)
-  await page.getByPlaceholder('Ask about a run, e.g. my fastest 4 × 100 m…').fill('Break down my 2x4x100m')
+  await page.goto('/coach')
+  await page.getByPlaceholder(COMPOSER).fill('Break down my 2x4x100m')
   await page.getByRole('button', { name: 'Send' }).click()
 
   const table = page.getByTestId('analyst-table')

@@ -5,7 +5,7 @@ import { detectIntervals } from './intervals'
 import { bestNonOverlapping } from './segments'
 import { bestSegmentsTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
 import { asAnalystTable, encodeTableBlock, parseTableBlock, TABLE_FENCE } from './table-block'
-import { analystTextStream } from '../agents/analyst'
+import { textWithTablesStream } from './stream'
 import { twoByFourByHundred } from './__fixtures__/synthetic-run'
 
 const ctxEn: FormatCtx = { t: makeT('en'), locale: 'en', units: 'metric' }
@@ -107,13 +107,13 @@ describe('table block', () => {
   })
 })
 
-describe('analystTextStream', () => {
+describe('textWithTablesStream', () => {
   async function collect(chunks: unknown[]) {
     async function* gen() {
       for (const c of chunks) yield c as { type: string; payload?: { text?: string; result?: unknown; isError?: boolean } }
     }
     let out = ''
-    for await (const piece of analystTextStream(gen())) out += piece
+    for await (const piece of textWithTablesStream(gen())) out += piece
     return out
   }
   const table = { version: 1, title: 'T', columns: [{ key: 'a', label: 'A' }], rows: [{ kind: 'normal', cells: { a: '1' } }] }
@@ -129,6 +129,15 @@ describe('analystTextStream', () => {
     expect(out).toContain('```' + TABLE_FENCE)
     expect(out.indexOf('Checking.')).toBeLessThan(out.indexOf('```'))
     expect(out.indexOf('```')).toBeLessThan(out.indexOf('Done.'))
+  })
+
+  it('writes every table of a delegated answer (tables array), in order', async () => {
+    const second = { ...table, title: 'T2' }
+    const out = await collect([
+      { type: 'tool-result', payload: { toolName: 'askRunAnalyst', result: { ok: true, answer: 'x', tables: [table, second, { version: 1 }] } } },
+    ])
+    expect(out.match(/```sportai-table/g)).toHaveLength(2)
+    expect(out.indexOf('"title":"T"')).toBeLessThan(out.indexOf('"title":"T2"'))
   })
 
   it('ignores failed tools, results without a table and other chunk types', async () => {

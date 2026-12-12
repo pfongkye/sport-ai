@@ -13,7 +13,6 @@ import { SessionBar } from './session-bar'
 import { RecallToggle } from './recall-toggle'
 import { SessionList, type ChatSession } from './session-list'
 import { KeptNotes, type CoachMemory } from './kept-notes'
-import { AgentSwitch, type ChatAgent } from './agent-switch'
 import { AnalystTableView } from './analyst-table'
 import { parseTableBlock, TABLE_FENCE } from '@/lib/ai/analyst/table-block'
 
@@ -28,13 +27,8 @@ const SUGGESTION_KEYS = [
   'coach.suggestion2',
   'coach.suggestion3',
   'coach.suggestion4',
-] as const
-
-const ANALYST_SUGGESTION_KEYS = [
-  'analyst.suggestion1',
-  'analyst.suggestion2',
-  'analyst.suggestion3',
-  'analyst.suggestion4',
+  'coach.suggestion5',
+  'coach.suggestion6',
 ] as const
 
 /** Matches the table blocks the analyst writes into its replies. */
@@ -48,7 +42,6 @@ export function ChatInterface() {
   const [streaming, setStreaming] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [speakEnabled, setSpeakEnabled] = useState(false)
-  const [agent, setAgent] = useState<ChatAgent>('coach')
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -247,16 +240,6 @@ export function ChatInterface() {
     }
   }
 
-  // Restore the chosen agent (after mount: localStorage is unavailable during SSR).
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (localStorage.getItem('chat:agent') === 'analyst') setAgent('analyst')
-  }, [])
-  function chooseAgent(next: ChatAgent) {
-    setAgent(next)
-    localStorage.setItem('chat:agent', next)
-  }
-
   // Restore read-aloud preference
   useEffect(() => {
     // Must run after mount: localStorage is unavailable during SSR, and reading it in the
@@ -335,7 +318,6 @@ export function ChatInterface() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId,
-          agent,
           messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
         }),
       })
@@ -392,7 +374,6 @@ export function ChatInterface() {
         onToggle={() => setPanelOpen((o) => !o)}
         onNew={() => void newChat()}
       />
-      <AgentSwitch value={agent} disabled={streaming} onChange={chooseAgent} />
       <div role="status" aria-live="polite" className="sr-only">
         {status}
       </div>
@@ -448,15 +429,13 @@ export function ChatInterface() {
                 🤖
               </p>
               <div>
-                <p className="font-medium text-[var(--foreground)]">
-                  {agent === 'analyst' ? t('analyst.askTitle') : t('coach.askTitle')}
-                </p>
+                <p className="font-medium text-[var(--foreground)]">{t('coach.askTitle')}</p>
                 <p className="text-sm text-[var(--muted-foreground)] mt-1">
-                  {agent === 'analyst' ? t('analyst.askSubtitle') : t('coach.askSubtitle')}
+                  {t('coach.askSubtitle')}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 justify-center pt-2">
-                {(agent === 'analyst' ? ANALYST_SUGGESTION_KEYS : SUGGESTION_KEYS).map((key) => (
+                {SUGGESTION_KEYS.map((key) => (
                   <button
                     key={key}
                     onClick={() => send(t(key))}
@@ -530,7 +509,7 @@ export function ChatInterface() {
                 send(input)
               }
             }}
-            placeholder={agent === 'analyst' ? t('analyst.placeholder') : t('coach.placeholder')}
+            placeholder={t('coach.placeholder')}
             rows={1}
             className="flex-1 resize-none rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--ring)] max-h-40 overflow-y-auto"
           />

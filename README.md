@@ -984,11 +984,11 @@ Phase 2 (recipe images) adds `supabase/migrations/022_recipe_images.sql` (storag
 docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/022_recipe_images.sql
 ```
 
-## Run analyst (chat)
+## Run analysis (in the coach chat)
 
-On the Coach page, the **Coach / Analyst** switch picks who answers. The analyst is a separate agent that reports exact numbers from recorded runs and shows them as tables in the chat. It does not coach or plan.
+There is one chat, with the coach. When a question needs a recorded run measured in detail, the coach asks a run data analyst sub-agent and shows its tables in the chat. The analyst reports exact numbers from your data; it does not coach or plan.
 
-- "My 4 fastest 100 m": the set of 4 non-overlapping 100 m windows with the lowest total time, each exactly 100 m.
+- "What were my 4 fastest 100 m?": the set of 4 non-overlapping 100 m windows with the lowest total time, each exactly 100 m.
 - "Break down my 2x4x100m": one row per rep and per rest, grouped by set, with time, pace, heart rate and the rest duration between reps.
 - "Pace and heart rate every 100 m": a segment table (up to 120 rows).
 - "Splits of my last run": the laps recorded by the watch or Strava when they exist (not recomputed), else values derived from the GPS track, labelled as derived.
