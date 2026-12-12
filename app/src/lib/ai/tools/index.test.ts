@@ -28,6 +28,7 @@ const EXPECTED_TOOLS = [
   'generatePlan',
   'adjustUpcomingSessions',
   'askNutritionist',
+  'askRunAnalyst',
 ] as const
 
 describe('buildCoachTools', () => {

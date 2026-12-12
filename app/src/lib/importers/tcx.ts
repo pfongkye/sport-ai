@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser'
-import type { NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
-import { avgOf, computeTrainingLoad, elevationGain, maxOf, normalizeSport } from './helpers'
+import type { LapSplit, NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
+import { avgOf, computeTrainingLoad, elevationGain, lapPace, maxOf, normalizeSport } from './helpers'
 
 /**
  * Parse a .TCX file (Garmin Training Center XML) into a NormalizedActivity.
@@ -33,8 +33,23 @@ export function parseTcx(xml: string): NormalizedActivity {
   let totalCalories = 0
   let prevDist = 0
   let prevT = 0
+  const lapSplits: LapSplit[] = []
 
   for (const lap of laps) {
+    const lapDurationS = Number(lap.TotalTimeSeconds ?? 0)
+    const lapDistanceM = Number(lap.DistanceMeters ?? 0)
+    const lapStartMs = lap['@_StartTime'] ? new Date(lap['@_StartTime']).getTime() : NaN
+    const lapAvgHr = lap.AverageHeartRateBpm?.Value
+    const lapMaxHr = lap.MaximumHeartRateBpm?.Value
+    lapSplits.push({
+      lapIndex: lapSplits.length + 1,
+      startTimeS: Number.isNaN(lapStartMs) ? totalDurationS : Math.round((lapStartMs - startTime.getTime()) / 1000),
+      durationS: lapDurationS,
+      distanceM: lapDistanceM,
+      avgHrBpm: lapAvgHr !== undefined ? Number(lapAvgHr) : undefined,
+      maxHrBpm: lapMaxHr !== undefined ? Number(lapMaxHr) : undefined,
+      avgPaceSPerKm: lapPace(lapDurationS, lapDistanceM),
+    })
     totalDurationS += Number(lap.TotalTimeSeconds ?? 0)
     totalDistanceM += Number(lap.DistanceMeters ?? 0)
     totalCalories += Number(lap.Calories ?? 0)
@@ -110,6 +125,6 @@ export function parseTcx(xml: string): NormalizedActivity {
     caloriesKcal: totalCalories > 0 ? Math.round(totalCalories) : undefined,
     trainingLoad: computeTrainingLoad({ durationS: totalDurationS, avgHrBpm, maxHrBpm }),
     streams,
-    rawData: { format: 'tcx', lapCount: laps.length },
+    rawData: { format: 'tcx', lapCount: laps.length, laps: lapSplits },
   }
 }

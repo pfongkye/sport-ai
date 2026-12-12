@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import {
   getActivity,
+  getActivityLaps,
   getActivityStreams,
   listActivities,
   STRAVA_ATHLETE_LIMIT,
@@ -27,6 +28,7 @@ import {
   stravaExternalId,
   type StravaActivitySummary,
 } from '@/lib/importers/strava'
+import { normalizeSport } from '@/lib/importers/helpers'
 import { insertNormalizedActivity } from '@/lib/activities/insert-normalized'
 
 /**
@@ -186,7 +188,10 @@ export async function importStravaActivities(
       const streams = withStreams
         ? await getActivityStreams(accessToken, activity.id)
         : undefined
-      const normalized = stravaToNormalized(activity, streams)
+      // Laps only matter for run analysis; skipping other sports saves one API call each (rate limit).
+      const isRun = normalizeSport(activity.sport_type ?? activity.type) === 'run'
+      const laps = withStreams && isRun ? await getActivityLaps(accessToken, activity.id) : undefined
+      const normalized = stravaToNormalized(activity, streams, laps)
       const insertRes = await insertNormalizedActivity(admin, userId, normalized)
 
       if (insertRes.status === 'created') result.imported++

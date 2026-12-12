@@ -40,6 +40,7 @@ const MAX_MESSAGE_CHARS = 8000
 /**
  * POST /api/ai/chat
  * Body: { messages: {role, content}[] } — full turn history from the client.
+ * The reply can contain ```sportai-table blocks: tables returned by the coach's askRunAnalyst tool (see lib/ai/analyst/table-block.ts).
  * Streams the assistant reply as plain text chunks (text/plain stream).
  * Persists the latest user message and the full assistant reply.
  */
@@ -180,7 +181,7 @@ export async function POST(request: Request) {
   // Stream the agent reply via Mastra 1.x standard agent.stream() (v5 models).
   let result
   try {
-    result = await streamAgentText(agent, llmMessages)
+    result = await streamAgentText(agent, llmMessages, { withTables: true })
   } catch (err) {
     console.error('[ai/chat] stream failed', err)
     return new Response(

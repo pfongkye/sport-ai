@@ -9,3 +9,14 @@ describe('buildCoachSystemPrompt current time', () => {
     expect(p).toContain('YYYY-MM-DDTHH:mm')
   })
 })
+
+describe('buildCoachSystemPrompt run analysis', () => {
+  const base = { activeRace: null, profile: null, settings: null, readiness: null, today: '2026-12-07', now: { time: '09:30', timeZone: 'UTC' } }
+  it('tells the coach to delegate run measurements and not retype the analyst tables', () => {
+    const p = buildCoachSystemPrompt(base)
+    expect(p).toContain('askRunAnalyst')
+    expect(p).toContain('Write the question so it stands alone')
+    expect(p).toContain('Never retype or reformat them')
+    expect(p).toContain('The analyst does not see this conversation')
+  })
+})

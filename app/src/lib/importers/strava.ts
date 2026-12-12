@@ -8,9 +8,9 @@
  * Strava activity is a no-op skip.
  */
 
-import type { NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
-import type { StravaActivity, StravaStreamSet } from '@/lib/integrations/strava/client'
-import { computeTrainingLoad, elevationGain, normalizeSport } from './helpers'
+import type { LapSplit, NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
+import type { StravaActivity, StravaLap, StravaStreamSet } from '@/lib/integrations/strava/client'
+import { computeTrainingLoad, elevationGain, lapPace, normalizeSport } from './helpers'
 
 /** Deterministic dedup id for a Strava activity. */
 export function stravaExternalId(activityId: number | string): string {
@@ -81,13 +81,34 @@ function buildStreams(streams: StravaStreamSet): NormalizedStream[] {
   return out
 }
 
+/** Convert Strava laps to LapSplit[]; start offsets are relative to the activity start. */
+export function stravaLapsToSplits(laps: StravaLap[], activityStart: Date): LapSplit[] {
+  return laps
+    .filter((l) => l.elapsed_time > 0)
+    .map((l, i) => {
+      const durationS = l.moving_time ?? l.elapsed_time
+      return {
+        lapIndex: l.lap_index ?? i + 1,
+        startTimeS: Math.round((new Date(l.start_date).getTime() - activityStart.getTime()) / 1000),
+        durationS,
+        distanceM: +l.distance.toFixed(1),
+        avgHrBpm: l.average_heartrate ? Math.round(l.average_heartrate) : undefined,
+        maxHrBpm: l.max_heartrate ? Math.round(l.max_heartrate) : undefined,
+        avgPaceSPerKm: lapPace(durationS, l.distance),
+        avgCadenceRpm: l.average_cadence ? Math.round(l.average_cadence) : undefined,
+        elevationGainM: l.total_elevation_gain != null ? +l.total_elevation_gain.toFixed(1) : undefined,
+      }
+    })
+}
+
 /**
  * Map a Strava activity (+ optional detailed streams) to a NormalizedActivity.
  * Summary metrics come from the activity; streams add time-series when present.
  */
 export function stravaToNormalized(
   activity: StravaActivity,
-  streams?: StravaStreamSet
+  streams?: StravaStreamSet,
+  laps?: StravaLap[]
 ): NormalizedActivity {
   const sportType = normalizeSport(activity.sport_type ?? activity.type)
   const startedAt = new Date(activity.start_date)
@@ -135,6 +156,7 @@ export function stravaToNormalized(
       stravaType: activity.sport_type ?? activity.type,
       manual: activity.manual ?? false,
       trainer: activity.trainer ?? false,
+      ...(laps?.length ? { laps: stravaLapsToSplits(laps, startedAt) } : {}),
     },
   }
 }

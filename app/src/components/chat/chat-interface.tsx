@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { http } from '@/lib/http'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,8 @@ import { SessionBar } from './session-bar'
 import { RecallToggle } from './recall-toggle'
 import { SessionList, type ChatSession } from './session-list'
 import { KeptNotes, type CoachMemory } from './kept-notes'
+import { AnalystTableView } from './analyst-table'
+import { parseTableBlock, TABLE_FENCE } from '@/lib/ai/analyst/table-block'
 
 interface Msg {
   id: string
@@ -25,7 +27,12 @@ const SUGGESTION_KEYS = [
   'coach.suggestion2',
   'coach.suggestion3',
   'coach.suggestion4',
+  'coach.suggestion5',
+  'coach.suggestion6',
 ] as const
+
+/** Matches the table blocks the analyst writes into its replies. */
+const TABLE_BLOCK_RE = new RegExp('```' + TABLE_FENCE + '[\\s\\S]*?```', 'g')
 
 export function ChatInterface() {
   const t = useT()
@@ -250,7 +257,7 @@ export function ChatInterface() {
     (text: string) => {
       if (!speakEnabled || typeof window === 'undefined' || !window.speechSynthesis) return
       // Strip markdown-ish characters so it reads cleanly.
-      const clean = text.replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim()
+      const clean = text.replace(TABLE_BLOCK_RE, ' ').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim()
       if (!clean) return
       window.speechSynthesis.cancel()
       const u = new SpeechSynthesisUtterance(clean)
@@ -448,7 +455,8 @@ export function ChatInterface() {
             >
               <div
                 className={cn(
-                  'rounded-2xl px-4 py-2.5 max-w-[85%] text-sm',
+                  'rounded-2xl px-4 py-2.5 text-sm',
+                  m.content.includes('```' + TABLE_FENCE) ? 'w-full max-w-full min-w-0' : 'max-w-[85%]',
                   m.role === 'user'
                     ? 'bg-[var(--primary)] text-white'
                     : 'bg-[var(--muted)] text-[var(--foreground)]'
@@ -457,7 +465,9 @@ export function ChatInterface() {
                 {m.role === 'assistant' ? (
                   m.content ? (
                     <div className="markdown [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:my-1.5 [&_ul]:pl-4 [&_ul]:list-disc [&_ol]:my-1.5 [&_ol]:pl-4 [&_ol]:list-decimal [&_li]:my-0.5 [&_strong]:font-semibold [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:font-semibold [&_code]:rounded [&_code]:bg-black/10 [&_code]:px-1 [&_code]:py-0.5 [&_a]:underline">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                        {m.content}
+                      </ReactMarkdown>
                     </div>
                   ) : (
                     <TypingDots />
@@ -544,6 +554,26 @@ export function ChatInterface() {
       </div>
     </div>
   )
+}
+
+/**
+ * Fenced `sportai-table` blocks become real tables; every other code block renders as before.
+ * A block that is not a valid table is shown as plain code, never dropped.
+ */
+const MARKDOWN_COMPONENTS: Components = {
+  pre({ node, children }) {
+    const code = node?.children?.[0]
+    if (code && code.type === 'element' && code.tagName === 'code') {
+      const classes = code.properties?.className
+      const isTable = Array.isArray(classes) && classes.includes(`language-${TABLE_FENCE}`)
+      if (isTable) {
+        const text = code.children.map((c) => (c.type === 'text' ? c.value : '')).join('')
+        const table = parseTableBlock(text)
+        if (table) return <AnalystTableView table={table} />
+      }
+    }
+    return <pre className="overflow-x-auto">{children}</pre>
+  },
 }
 
 function TypingDots() {

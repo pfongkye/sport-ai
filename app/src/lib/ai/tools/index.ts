@@ -21,6 +21,8 @@ import { addDays, isIsoDate, weekdayIndex, WEEKDAY_NAMES } from '@/lib/plan/date
 import { parseConstraints, hasConstraints } from '@/lib/plan/constraints'
 import { baselineReducedNote, formatRaceKm, formatTargetTime, RACE_DISTANCES, resolveLimits } from '@/lib/plan/race-goal'
 import { buildAskNutritionistTool } from './nutrition'
+import { buildAskRunAnalystTool } from './analyst-delegate'
+import type { AnalystAnswer } from '../agents/analyst'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import { suggestRoute as suggestRouteSvc, NO_LOCATION, type Terrain } from '@/lib/integrations/ors/suggest'
 
@@ -42,8 +44,13 @@ export function buildCoachTools(
   /** Runs the NutritionAgent on a question (built by buildCoachAgent). Omit to return cards only. */
   runNutritionAgent?: (question: string, shownCards: RecipeCard[]) => Promise<string | null>,
   /** The user's language setting: askNutritionist cards come back in it. */
-  locale?: string | null
+  locale?: string | null,
+  /** Runs the run data analyst sub-agent on a question (built by buildCoachAgent). Omit and the tool reports it is unavailable. */
+  runAnalyst?: (question: string) => Promise<AnalystAnswer>
 ) {
+  // ─── askRunAnalyst (delegates to the run data analyst) ────────────────────
+  const askRunAnalyst = buildAskRunAnalystTool(runAnalyst)
+
   // ─── askNutritionist (delegates to the NutritionAgent) ────────────────────
   const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent, locale)
 
@@ -789,6 +796,7 @@ export function buildCoachTools(
     generatePlan,
     adjustUpcomingSessions,
     askNutritionist,
+    askRunAnalyst,
   }
 }
 
