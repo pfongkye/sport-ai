@@ -34,13 +34,18 @@ export interface StreamPoint {
   v: number | [number, number] // value or [lat, lng]
 }
 
-/** Lap split */
+/**
+ * A lap or split recorded by the device or by Strava. Stored in
+ * `activities.raw_data.laps` at import time so the analyst agent can read the
+ * recorded values instead of recomputing them from the streams.
+ */
 export interface LapSplit {
   lapIndex: number
   startTimeS: number
   durationS: number
   distanceM: number
   avgHrBpm?: number
+  maxHrBpm?: number
   avgPaceSPerKm?: number
   avgCadenceRpm?: number
   elevationGainM?: number

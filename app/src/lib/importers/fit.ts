@@ -1,6 +1,6 @@
 import FitParser from 'fit-file-parser'
-import type { NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
-import { avgOf, computeTrainingLoad, elevationGain, maxOf, normalizeSport } from './helpers'
+import type { LapSplit, NormalizedActivity, NormalizedStream, StreamPoint } from '@/types/activity'
+import { avgOf, computeTrainingLoad, elevationGain, lapPace, maxOf, normalizeSport } from './helpers'
 
 /**
  * A single record row from the FIT file (list mode).
@@ -27,6 +27,18 @@ interface FitSession {
   total_timer_time?: number
   total_distance?: number
   total_calories?: number
+  avg_heart_rate?: number
+  max_heart_rate?: number
+  avg_cadence?: number
+  total_ascent?: number
+}
+
+/** A lap message from the FIT file (list mode). */
+interface FitLap {
+  start_time?: Date | string
+  total_elapsed_time?: number
+  total_timer_time?: number
+  total_distance?: number
   avg_heart_rate?: number
   max_heart_rate?: number
   avg_cadence?: number
@@ -107,6 +119,25 @@ export async function parseFit(buffer: Buffer): Promise<NormalizedActivity> {
     }
   }
 
+  const fitLaps: FitLap[] = (d.laps ?? []) as FitLap[]
+  const lapSplits: LapSplit[] = []
+  for (const lap of fitLaps) {
+    const durationS = lap.total_timer_time ?? lap.total_elapsed_time ?? 0
+    const distanceM = lap.total_distance ?? 0
+    if (!lap.start_time || durationS <= 0) continue
+    lapSplits.push({
+      lapIndex: lapSplits.length + 1,
+      startTimeS: Math.round((new Date(lap.start_time).getTime() - startTime.getTime()) / 1000),
+      durationS: +durationS.toFixed(1),
+      distanceM: +distanceM.toFixed(1),
+      avgHrBpm: lap.avg_heart_rate,
+      maxHrBpm: lap.max_heart_rate,
+      avgPaceSPerKm: lapPace(durationS, distanceM),
+      avgCadenceRpm: lap.avg_cadence,
+      elevationGainM: lap.total_ascent,
+    })
+  }
+
   const streams: NormalizedStream[] = []
   if (latlng.length) streams.push({ type: 'latlng', data: latlng })
   if (altitude.length) streams.push({ type: 'altitude', data: altitude })
@@ -145,6 +176,11 @@ export async function parseFit(buffer: Buffer): Promise<NormalizedActivity> {
     caloriesKcal: session.total_calories ? Math.round(session.total_calories) : undefined,
     trainingLoad: computeTrainingLoad({ durationS, avgHrBpm, maxHrBpm }),
     streams,
-    rawData: { format: 'fit', recordCount: timedRecords.length, sessionCount: sessions.length },
+    rawData: {
+      format: 'fit',
+      recordCount: timedRecords.length,
+      sessionCount: sessions.length,
+      laps: lapSplits,
+    },
   }
 }

@@ -1,0 +1,248 @@
+import type { LapSplit } from '@/types/activity'
+import type { Units } from '@/types/database'
+import type { Locale } from '@/lib/i18n/locales'
+import type { TFunction } from '@/lib/i18n/translate'
+import { formatNumber } from '@/lib/utils'
+import type { AnalystTable, TableColumn, TableRow } from './table-block'
+import type { SegmentStats } from './segments'
+import type { IntervalDetection } from './intervals'
+
+const DASH = '–'
+const MILE_M = 1609.344
+
+export interface FormatCtx {
+  t: TFunction
+  locale: Locale
+  units: Units
+}
+
+/** Seconds as "17.4" under a minute, "1:05.3" above. One decimal, locale decimal separator. */
+export function fmtSeconds(s: number, locale: Locale): string {
+  if (s < 60) return `${formatNumber(s, 1, locale)} s`
+  const m = Math.floor(s / 60)
+  const rest = s - m * 60
+  const restStr = formatNumber(rest, 1, locale)
+  return `${m}:${rest < 10 ? '0' : ''}${restStr}`
+}
+
+/** Elapsed time as m:ss (or h:mm:ss) for "start" positions. */
+export function fmtClock(s: number): string {
+  const total = Math.round(s)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const sec = total % 60
+  const mm = h > 0 ? String(m).padStart(2, '0') : String(m)
+  return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`
+}
+
+/** Pace in the athlete's unit, rounded to the second ("3:05 /km", "4:58 /mi"). */
+export function fmtPace(sPerKm: number | null | undefined, units: Units): string {
+  if (sPerKm == null || !Number.isFinite(sPerKm) || sPerKm <= 0) return DASH
+  const perUnit = units === 'imperial' ? sPerKm * (MILE_M / 1000) : sPerKm
+  const total = Math.round(perUnit)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} /${units === 'imperial' ? 'mi' : 'km'}`
+}
+
+/** Metres below 1 km ("103 m"), kilometres from 1 km ("5.02 km"). Miles when units are imperial and the distance is 1 km or more. */
+export function fmtDistance(m: number, ctx: FormatCtx): string {
+  if (m < 1000) return `${formatNumber(m, Math.abs(m - Math.round(m)) < 0.05 ? 0 : 1, ctx.locale)} m`
+  if (ctx.units === 'imperial') return `${formatNumber(m / MILE_M, 2, ctx.locale)} mi`
+  return `${formatNumber(m / 1000, 2, ctx.locale)} km`
+}
+
+function fmtKm(m: number, ctx: FormatCtx): string {
+  return ctx.units === 'imperial' ? `${formatNumber(m / MILE_M, 2, ctx.locale)} mi` : `${formatNumber(m / 1000, 2, ctx.locale)} km`
+}
+
+function fmtHr(avg: number | null, max: number | null): string {
+  if (avg == null && max == null) return DASH
+  return `${avg != null ? Math.round(avg) : DASH} / ${max != null ? Math.round(max) : DASH}`
+}
+
+function fmtDelta(v: number | null, locale: Locale): string {
+  if (v == null) return DASH
+  const r = Math.round(v)
+  if (r === 0) return '0 m'
+  return `${r > 0 ? '+' : '−'}${formatNumber(Math.abs(r), 0, locale)} m`
+}
+
+function col(key: string, label: string, align: TableColumn['align'] = 'right'): TableColumn {
+  return { key, label, align }
+}
+
+/** Time, pace and heart rate come first so they stay visible on a phone; position columns scroll. */
+function segmentColumns(t: TFunction): TableColumn[] {
+  return [
+    col('index', t('analyst.col.index'), 'left'),
+    col('time', t('analyst.col.time')),
+    col('pace', t('analyst.col.pace')),
+    col('hr', t('analyst.col.hr')),
+    col('distance', t('analyst.col.distance')),
+    col('start', t('analyst.col.start'), 'left'),
+    col('elev', t('analyst.col.elev')),
+  ]
+}
+
+function segmentCells(index: string, s: SegmentStats, ctx: FormatCtx): Record<string, string> {
+  return {
+    index,
+    start: `${fmtClock(s.startS)} · ${fmtKm(s.startM, ctx)}`,
+    distance: fmtDistance(s.distanceM, ctx),
+    time: fmtSeconds(s.durationS, ctx.locale),
+    pace: fmtPace(s.paceSPerKm, ctx.units),
+    hr: fmtHr(s.avgHrBpm, s.maxHrBpm),
+    elev: fmtDelta(s.elevationDeltaM, ctx.locale),
+  }
+}
+
+export interface RunLabel {
+  /** YYYY-MM-DD in the athlete's time zone. */
+  date: string
+  distanceM: number | null
+}
+
+function subtitle(run: RunLabel, ctx: FormatCtx): string {
+  return run.distanceM ? `${run.date} · ${fmtDistance(run.distanceM, ctx)}` : run.date
+}
+
+/** Plain list of measured segments (also used for the per-N-metre breakdown). */
+export function segmentsTable(
+  title: string,
+  segments: SegmentStats[],
+  run: RunLabel,
+  ctx: FormatCtx,
+  footnotes: string[]
+): AnalystTable {
+  return {
+    version: 1,
+    title,
+    subtitle: subtitle(run, ctx),
+    columns: segmentColumns(ctx.t),
+    rows: segments.map((s, i) => ({ kind: 'normal', cells: segmentCells(String(i + 1), s, ctx) })),
+    footnotes,
+  }
+}
+
+/** The fastest N non-overlapping windows, with an average row when there are several. */
+export function bestSegmentsTable(
+  lengthM: number,
+  requested: number,
+  segments: SegmentStats[],
+  run: RunLabel,
+  ctx: FormatCtx,
+  sourceNote: string
+): AnalystTable {
+  const { t } = ctx
+  const rows: TableRow[] = segments.map((s, i) => ({ kind: 'normal', cells: segmentCells(String(i + 1), s, ctx) }))
+  if (segments.length > 1) {
+    const total = segments.reduce((a, s) => a + s.durationS, 0)
+    const avgTime = total / segments.length
+    rows.push({
+      kind: 'summary',
+      cells: {
+        index: t('analyst.row.average'),
+        distance: fmtDistance(lengthM, ctx),
+        time: fmtSeconds(avgTime, ctx.locale),
+        pace: fmtPace((avgTime / lengthM) * 1000, ctx.units),
+      },
+    })
+  }
+  const footnotes = [sourceNote, t('analyst.note.shortSegments')]
+  if (segments.length < requested) {
+    footnotes.unshift(t('analyst.note.fewer', { found: segments.length, requested }))
+  }
+  return {
+    version: 1,
+    title: t('analyst.title.best', { count: requested, length: lengthM }),
+    subtitle: subtitle(run, ctx),
+    columns: segmentColumns(t),
+    rows,
+    footnotes,
+  }
+}
+
+/** Laps as recorded by the device or Strava. */
+export function lapsTable(laps: LapSplit[], run: RunLabel, ctx: FormatCtx): AnalystTable {
+  const { t } = ctx
+  return {
+    version: 1,
+    title: t('analyst.title.laps'),
+    subtitle: subtitle(run, ctx),
+    columns: [
+      col('index', t('analyst.col.index'), 'left'),
+      col('time', t('analyst.col.time')),
+      col('pace', t('analyst.col.pace')),
+      col('hr', t('analyst.col.hr')),
+      col('distance', t('analyst.col.distance')),
+      col('start', t('analyst.col.start'), 'left'),
+      col('cadence', t('analyst.col.cadence')),
+      col('elev', t('analyst.col.elevGain')),
+    ],
+    rows: laps.map((l) => ({
+      kind: 'normal',
+      cells: {
+        index: String(l.lapIndex),
+        start: fmtClock(l.startTimeS),
+        distance: fmtDistance(l.distanceM, ctx),
+        time: fmtSeconds(l.durationS, ctx.locale),
+        pace: fmtPace(l.avgPaceSPerKm, ctx.units),
+        hr: fmtHr(l.avgHrBpm ?? null, l.maxHrBpm ?? null),
+        cadence: l.avgCadenceRpm != null ? String(Math.round(l.avgCadenceRpm)) : DASH,
+        elev: l.elevationGainM != null ? `${formatNumber(l.elevationGainM, 0, ctx.locale)} m` : DASH,
+      },
+    })),
+    footnotes: [t('analyst.note.laps')],
+  }
+}
+
+/** Interval session: one row per rep and per rest, grouped by set. */
+export function intervalsTable(
+  detection: Extract<IntervalDetection, { detected: true }>,
+  targetRepM: number | null,
+  run: RunLabel,
+  ctx: FormatCtx,
+  sourceNote: string
+): AnalystTable {
+  const { t } = ctx
+  const rows: TableRow[] = []
+  let currentSet = 0
+  for (const r of detection.reps) {
+    if (r.set !== currentSet) {
+      currentSet = r.set
+      rows.push({ kind: 'set', cells: { index: t('analyst.row.set', { n: r.set }) } })
+    }
+    rows.push({ kind: 'work', cells: segmentCells(`${r.set}.${r.rep}`, r.stats, ctx) })
+    if (r.restAfter) {
+      const rest = r.restAfter
+      rows.push({
+        kind: 'rest',
+        cells: {
+          index: t('analyst.row.rest'),
+          start: fmtClock(rest.startS),
+          distance: fmtDistance(rest.distanceM, ctx),
+          time: fmtSeconds(rest.durationS, ctx.locale),
+          pace: fmtPace(rest.paceSPerKm, ctx.units),
+          hr:
+            rest.hrStartBpm != null && rest.hrEndBpm != null
+              ? t('analyst.hrFromTo', { from: Math.round(rest.hrStartBpm), to: Math.round(rest.hrEndBpm) })
+              : DASH,
+          elev: fmtDelta(rest.elevationDeltaM, ctx.locale),
+        },
+      })
+    }
+  }
+  const footnotes = [sourceNote, t('analyst.note.boundaries'), t('analyst.note.restHr')]
+  if (targetRepM) {
+    footnotes.push(t('analyst.note.exact', { length: targetRepM }))
+    const short = detection.reps.filter((r) => !r.exactLength).length
+    if (short > 0) footnotes.push(t('analyst.note.unmatched', { count: short, length: targetRepM }))
+  }
+  return {
+    version: 1,
+    title: t('analyst.title.intervals'),
+    subtitle: subtitle(run, ctx),
+    columns: segmentColumns(t),
+    rows,
+    footnotes,
+  }
+}

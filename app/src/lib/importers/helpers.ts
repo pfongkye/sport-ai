@@ -102,3 +102,8 @@ export function normalizeSport(raw?: string): NormalizedActivity['sportType'] {
     return 'gym'
   return 'other'
 }
+
+/** Build a LapSplit pace (s/km) from a duration and distance; undefined when either is not positive. */
+export function lapPace(durationS: number, distanceM: number): number | undefined {
+  return durationS > 0 && distanceM > 0 ? Math.round((durationS / distanceM) * 1000) : undefined
+}

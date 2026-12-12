@@ -83,6 +83,21 @@ export interface StravaActivity {
   trainer?: boolean
 }
 
+/** Subset of a Strava lap (GET /activities/{id}/laps). */
+export interface StravaLap {
+  lap_index: number
+  start_index?: number
+  /** Seconds from activity start are not given; use start_date against the activity start. */
+  start_date: string
+  elapsed_time: number
+  moving_time?: number
+  distance: number
+  total_elevation_gain?: number
+  average_heartrate?: number
+  max_heartrate?: number
+  average_cadence?: number
+}
+
 export interface StravaStreamSet {
   // Each key present only if requested & available.
   time?: { data: number[] }
@@ -257,4 +272,26 @@ export async function getActivityStreams(
     if (classified) throw classified
   }
   return {} // any other non-OK → just skip streams for this activity
+}
+
+/**
+ * Fetch the laps of an activity (device laps, or Strava's automatic per-km laps).
+ * Best-effort like the streams: any failure returns [] so the import still succeeds.
+ * 429 and 401 are re-thrown so the import loop stops instead of burning quota.
+ */
+export async function getActivityLaps(accessToken: string, activityId: number): Promise<StravaLap[]> {
+  let res: Response
+  try {
+    res = await fetch(`${STRAVA_API_BASE}/activities/${activityId}/laps`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  } catch {
+    return []
+  }
+  if (res.ok) return (await res.json()) as StravaLap[]
+  if (res.status === 429 || res.status === 401) {
+    const classified = classifyStravaError(res.status, await res.text().catch(() => ''))
+    if (classified) throw classified
+  }
+  return []
 }

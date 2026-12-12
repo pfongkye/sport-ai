@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { buildCoachAgent, streamAgentText } from '@/lib/ai/agents/coach'
+import { buildAnalystAgent, streamAnalystText } from '@/lib/ai/agents/analyst'
 import { isLocale, LANG_COOKIE, localeFromAcceptLanguage } from '@/lib/i18n/locales'
 import { tzFromCookieHeader } from '@/lib/plan/timezone'
 import { resolveUserAISettings } from '@/lib/ai/provider'
@@ -18,6 +19,9 @@ import { formatCoachMemories, listCoachMemories } from '@/lib/ai/chat-sessions/m
 
 export const runtime = 'nodejs' // Mastra + MCP need Node APIs
 export const maxDuration = 60
+
+/** Which agent answers. The analyst is a separate agent with its own instructions and tools. */
+type ChatAgent = 'coach' | 'analyst'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -39,7 +43,8 @@ const MAX_MESSAGE_CHARS = 8000
 
 /**
  * POST /api/ai/chat
- * Body: { messages: {role, content}[] } — full turn history from the client.
+ * Body: { messages: {role, content}[], sessionId?, agent?: 'coach' | 'analyst' } — full turn history from the client.
+ * `agent` defaults to 'coach'. The analyst reply can contain ```sportai-table blocks (see lib/ai/analyst/table-block.ts).
  * Streams the assistant reply as plain text chunks (text/plain stream).
  * Persists the latest user message and the full assistant reply.
  */
@@ -50,12 +55,14 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser()
   if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 })
 
-  let body: { messages?: ChatMessage[]; sessionId?: string }
+  let body: { messages?: ChatMessage[]; sessionId?: string; agent?: string }
   try {
     body = await request.json()
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400 })
   }
+
+  const agentKind: ChatAgent = body.agent === 'analyst' ? 'analyst' : 'coach'
 
   const allMessages = (body.messages ?? [])
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
@@ -105,17 +112,27 @@ export async function POST(request: Request) {
 
   let agent
   try {
-    agent = await buildCoachAgent({
-      supabase,
-      userId: user.id,
-      profile: profile ?? null,
-      settings: aiSettings.settings,
-      readiness,
-      userApiKey: aiSettings.userApiKey,
-      admin,
-      timeZone: tzFromCookieHeader(request.headers.get('cookie')),
-      locale: requestLocale(request),
-    })
+    agent =
+      agentKind === 'analyst'
+        ? buildAnalystAgent({
+            supabase,
+            userId: user.id,
+            settings: aiSettings.settings,
+            userApiKey: aiSettings.userApiKey,
+            timeZone: tzFromCookieHeader(request.headers.get('cookie')),
+            locale: requestLocale(request),
+          })
+        : await buildCoachAgent({
+            supabase,
+            userId: user.id,
+            profile: profile ?? null,
+            settings: aiSettings.settings,
+            readiness,
+            userApiKey: aiSettings.userApiKey,
+            admin,
+            timeZone: tzFromCookieHeader(request.headers.get('cookie')),
+            locale: requestLocale(request),
+          })
   } catch (err) {
     console.error('[ai/chat] failed to build agent', err)
     return new Response(
@@ -128,17 +145,21 @@ export async function POST(request: Request) {
   // embedding), then reuse it for retrieval and for the stored row.
   const queryEmbedding = await embedText(lastUser.content, aiSettings.userApiKey)
   const userEmbedding = queryEmbedding ? toPgVector(queryEmbedding) : null
-  const retrievedContext = await retrieveRelevantContext(admin, user.id, queryEmbedding, {
-    sessionId,
-    recallOtherChats: session.recall_other_chats,
-  })
+  // The analyst answers from recorded data only, so it gets no recalled memories or notes.
+  const retrievedContext =
+    agentKind === 'analyst'
+      ? ''
+      : await retrieveRelevantContext(admin, user.id, queryEmbedding, {
+          sessionId,
+          recallOtherChats: session.recall_other_chats,
+        })
 
   // Persist the user's message immediately (tagged as chat, with embedding).
   await supabase.from('coaching_messages').insert({
     user_id: user.id,
     role: 'user',
     content: lastUser.content,
-    metadata: { kind: 'chat' },
+    metadata: { kind: 'chat', agent: agentKind },
     session_id: sessionId,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     embedding: userEmbedding as any,
@@ -157,7 +178,7 @@ export async function POST(request: Request) {
   // Kept summaries from deleted chats (best-effort, never fails the chat).
   let memoriesText = ''
   try {
-    memoriesText = formatCoachMemories(await listCoachMemories(supabase, user.id, 5))
+    if (agentKind === 'coach') memoriesText = formatCoachMemories(await listCoachMemories(supabase, user.id, 5))
   } catch (err) {
     console.error('[ai/chat] could not load coach memories', err)
   }
@@ -180,7 +201,7 @@ export async function POST(request: Request) {
   // Stream the agent reply via Mastra 1.x standard agent.stream() (v5 models).
   let result
   try {
-    result = await streamAgentText(agent, llmMessages)
+    result = agentKind === 'analyst' ? await streamAnalystText(agent, llmMessages) : await streamAgentText(agent, llmMessages)
   } catch (err) {
     console.error('[ai/chat] stream failed', err)
     return new Response(
@@ -212,7 +233,7 @@ export async function POST(request: Request) {
             user_id: user.id,
             role: 'assistant',
             content: full,
-            metadata: { kind: 'chat' },
+            metadata: { kind: 'chat', agent: agentKind },
             session_id: sessionId,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             embedding: assistantEmbedding as any,
