@@ -8,6 +8,7 @@ import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
 import { bestSegmentsTable, candidatesTable, intervalsTable, lapsTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
+import { rankLaps } from '../src/lib/ai/analyst/laps'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
 /**
@@ -213,6 +214,93 @@ for (const locale of ['en', 'fr'] as const) {
     await shot(page, project, `which-run-${locale}`)
   })
 }
+
+function rankedLapsReply(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  const lap = (i: number, durationS: number, distanceM = 1000) => ({
+    lapIndex: i,
+    startTimeS: (i - 1) * 330,
+    durationS,
+    distanceM,
+    avgPaceSPerKm: Math.round((durationS / distanceM) * 1000),
+    avgHrBpm: 150 + i,
+    maxHrBpm: 158 + i,
+  })
+  const laps = [lap(1, 330), lap(2, 322), lap(3, 318), lap(4, 325), lap(5, 321), lap(6, 340), lap(7, 335), lap(8, 329), lap(9, 50, 200)]
+  const ranking = rankLaps(laps, 'fastest', 3)
+  const table = lapsTable(ranking.ranked, RUN, ctx, { order: 'fastest', excludedPartial: ranking.excludedPartial })
+  return (locale === 'fr' ? 'Le tour 3 est le plus rapide.' : 'Lap 3 is the fastest.') + encodeTableBlock(table)
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`fastest recorded laps: rank and watch lap number are separate columns (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Mes 3 tours les plus rapides' : 'My 3 fastest laps', created_at: '2026-12-10T10:00:00Z' },
+            { id: 'h2', role: 'assistant', content: rankedLapsReply(locale), created_at: '2026-12-10T10:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const table = page.getByTestId('analyst-table')
+    await expect(table.getByText(locale === 'fr' ? 'Les 3 tours enregistrés les plus rapides' : 'Fastest 3 recorded laps')).toBeVisible()
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(3)
+    // rank 1 is watch lap 3, rank 2 is lap 5 (321 s), rank 3 is lap 2 (322 s); the partial lap 9 is not ranked
+    await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+    await expect(rows.nth(0).locator('td').nth(1)).toHaveText('3')
+    await expect(rows.nth(1).locator('td').nth(1)).toHaveText('5')
+    await expect(rows.nth(2).locator('td').nth(1)).toHaveText('2')
+    await expect(table).toContainText(locale === 'fr' ? 'exclus du classement' : 'left out of the ranking')
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(table)
+    await shot(page, project, `laps-fastest-${locale}`)
+  })
+}
+
+test('a markdown table the model writes renders as a styled HTML table that scrolls sideways', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const md = [
+    'Here are your fastest laps:',
+    '',
+    '| N° | Distance | Temps | Allure | FC moy. | FC max | Cadence | Dénivelé |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|',
+    '| 1 | 1,00 km | 5:18 | 5:18 /km | 155 | 163 | 170 | 4 m |',
+    '| 2 | 1,00 km | 5:21 | 5:21 /km | 156 | 164 | 171 | 6 m |',
+    '| 3 | 1,00 km | 5:22 | 5:22 /km | 157 | 165 | 171 | 3 m |',
+    '',
+    'Lap 1 was the fastest.',
+  ].join('\n')
+  await page.route('**/api/ai/chat/history*', (r) =>
+    r.fulfill({
+      json: {
+        sessionId: 's1',
+        messages: [
+          { id: 'h1', role: 'user', content: 'Show it as a table', created_at: '2026-12-10T10:00:00Z' },
+          { id: 'h2', role: 'assistant', content: md, created_at: '2026-12-10T10:00:05Z' },
+        ],
+      },
+    })
+  )
+  await page.goto('/coach')
+  const table = page.locator('.markdown table')
+  await expect(table).toBeVisible()
+  await expect(table.getByRole('columnheader')).toHaveCount(8)
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.getByRole('cell', { name: '5:18 /km' })).toBeVisible()
+  // numeric columns keep the markdown alignment
+  await expect(table.locator('tbody tr').first().locator('td').nth(2)).toHaveCSS('text-align', 'right')
+  // no pipe characters shown as text
+  await expect(page.getByText('|---')).toHaveCount(0)
+  await guards(page, project)
+  await shot(page, project, 'markdown-table')
+})
 
 test('a malformed table block shows as code instead of breaking the message', async ({ page }) => {
   await page.route('**/api/ai/chat/history*', (r) =>

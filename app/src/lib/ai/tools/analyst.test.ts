@@ -172,6 +172,56 @@ function searchTools(rows: Record<string, unknown>[]) {
   return buildAnalystTools(db.client as unknown as SupabaseClient<Database>, 'u1', { locale: 'en', units: 'metric', timeZone: 'Europe/Paris' }) as unknown as ReturnType<typeof setup>
 }
 
+describe('getRecordedLaps ranking', () => {
+  const lap = (i: number, durationS: number, distanceM = 1000) => ({ lapIndex: i, startTimeS: (i - 1) * 330, durationS, distanceM, avgPaceSPerKm: Math.round((durationS / distanceM) * 1000) })
+  const many = [lap(1, 330), lap(2, 322), lap(3, 318), lap(4, 325), lap(5, 318), lap(6, 340), lap(7, 335), lap(8, 329), lap(9, 50, 200)]
+  const args = { activityId: null, date: null }
+
+  it('without rankBy returns every lap in order, and still states the fastest and slowest lap', async () => {
+    const r = await setup({ laps: many }).getRecordedLaps.execute({ ...args, rankBy: null, top: null })
+    expect(r.table.rows.map((x: { cells: { index: string } }) => x.cells.index)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+    expect(r.fastestLap).toMatchObject({ lapIndex: 3 })
+    expect(r.slowestLap).toMatchObject({ lapIndex: 6 })
+    expect(r.partialLapsLeftOut).toBe(1)
+    expect(r.ranking).toBeUndefined()
+  })
+
+  it('ranks the fastest laps in the tool: rank in the first column, watch lap number in the second', async () => {
+    const r = await setup({ laps: many }).getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 3 })
+    expect(r.rankedBy).toBe('fastest')
+    expect(r.ranking.map((x: { rank: number; lapIndex: number }) => [x.rank, x.lapIndex])).toEqual([[1, 3], [2, 5], [3, 2]])
+    expect(r.table.title).toBe('Fastest 3 recorded laps')
+    expect(r.table.rows.map((x: { cells: { index: string; lap: string } }) => [x.cells.index, x.cells.lap])).toEqual([['1', '3'], ['2', '5'], ['3', '2']])
+    expect(r.table.rows[0].kind).toBe('work')
+    expect(r.table.footnotes.some((n: string) => n.includes('1 short lap'))).toBe(true)
+  })
+
+  it('defaults to 3 ranked laps, supports slowest, a single lap title, and ignores an unknown rankBy', async () => {
+    const t = setup({ laps: many })
+    expect((await t.getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: null })).table.rows).toHaveLength(3)
+    const slow = await t.getRecordedLaps.execute({ ...args, rankBy: 'slowest', top: 1 })
+    expect(slow.table.title).toBe('Slowest recorded lap')
+    expect(slow.ranking[0]).toMatchObject({ rank: 1, lapIndex: 6 })
+    const best = await t.getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 1 })
+    expect(best.table.title).toBe('Fastest recorded lap')
+    expect((await t.getRecordedLaps.execute({ ...args, rankBy: 'quickest', top: 2 })).table.rows).toHaveLength(9)
+  })
+
+  it('lists the candidates instead of failing when the date has several runs', async () => {
+    const tools = searchTools([runRow('550e8400-e29b-41d4-a716-4466554400b1', '2026-12-08T06:00:00.000Z', 5), runRow('550e8400-e29b-41d4-a716-4466554400b2', '2026-12-08T17:00:00.000Z', 10)])
+    const r = await tools.getRecordedLaps.execute({ date: '2026-12-08', rankBy: 'fastest', top: 1 })
+    expect(r).toMatchObject({ ok: false, error: 'ambiguous' })
+    expect(r.table.rows).toHaveLength(2)
+  })
+
+  it('accepts the payloads a model sends (all new fields optional-by-null)', () => {
+    const schema = setup().getRecordedLaps.inputSchema
+    expect(schema.safeParse({}).success).toBe(true)
+    expect(schema.safeParse({ rankBy: 'fastest', top: 3 }).success).toBe(true)
+    expect(schema.safeParse({ activityId: null, date: null, rankBy: null, top: null }).success).toBe(true)
+  })
+})
+
 describe('searchRuns', () => {
   const a = '550e8400-e29b-41d4-a716-4466554400a1'
   const b = '550e8400-e29b-41d4-a716-4466554400a2'
@@ -283,6 +333,9 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('getRecordedLaps')
     expect(p).toContain('Do not recompute what was recorded')
     expect(p).toContain('call searchRuns first')
+    expect(p).toContain('never rank, sort or compare numbers in your head')
+    expect(p).toContain('do not try several lengths')
+    expect(p).toContain('Never call getBestSegments or getSplitsEvery more than twice')
     expect(p).toContain('approximate=true')
     expect(p).not.toMatch(/training plan for/i)
   })

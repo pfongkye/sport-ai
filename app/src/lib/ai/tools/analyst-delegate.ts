@@ -1,6 +1,6 @@
 import { createTool } from '@mastra/core/tools'
 import { z } from 'zod'
-import type { AnalystAnswer } from '../agents/analyst'
+import { MAX_TABLES_PER_ANSWER, type AnalystAnswer } from '../agents/analyst'
 
 /**
  * The coach's way to the run data analyst sub-agent. The analyst measures recorded runs
@@ -23,7 +23,7 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
       if (!question) return { ok: false, message: 'No question given.' }
       if (!runAnalyst) return { ok: false, message: 'The run analyst is not available.' }
       try {
-        const { answer, tables } = await runAnalyst(question)
+        const { answer, tables, tablesDropped } = await runAnalyst(question)
         if (!answer && tables.length === 0) {
           return { ok: false, message: 'The analyst returned nothing. Say the analysis could not be done and offer to retry.' }
         }
@@ -31,9 +31,17 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
           ok: true,
           answer,
           tables,
-          note: tables.length
-            ? 'The tables are shown to the athlete by the app. Do not repeat or retype them. Summarize with numbers copied from the analyst answer only.'
-            : undefined,
+          ...(tablesDropped > 0 ? { tablesDropped } : {}),
+          note: [
+            tables.length
+              ? 'The tables are shown to the athlete by the app. Do not repeat or retype them, and never write a table yourself. Summarize with numbers copied from the analyst answer only.'
+              : '',
+            tablesDropped > 0
+              ? `${tablesDropped} more table(s) were not shown (the limit is ${MAX_TABLES_PER_ANSWER} per question). Tell the athlete and ask which one to detail.`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
         }
       } catch (e) {
         console.error('[ai/analyst] delegate failed:', e instanceof Error ? e.message : String(e))

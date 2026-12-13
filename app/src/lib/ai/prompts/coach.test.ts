@@ -18,5 +18,8 @@ describe('buildCoachSystemPrompt run analysis', () => {
     expect(p).toContain('Write the question so it stands alone')
     expect(p).toContain('Never retype or reformat them')
     expect(p).toContain('The analyst does not see this conversation')
+    expect(p).toContain('never write a table yourself')
+    expect(p).toContain('call askRunAnalyst again and the app shows the table')
+    expect(p).toContain('Never rank or compare laps or segments yourself')
   })
 })

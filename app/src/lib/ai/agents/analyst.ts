@@ -53,7 +53,12 @@ export function buildAnalystAgent(params: BuildAnalystAgentParams): Agent {
 export interface AnalystAnswer {
   answer: string
   tables: AnalystTable[]
+  /** Tables beyond MAX_TABLES_PER_ANSWER that were not kept. */
+  tablesDropped: number
 }
+
+/** One question rarely needs more. A run of tool calls that guesses lengths would otherwise flood the chat. */
+export const MAX_TABLES_PER_ANSWER = 4
 
 /**
  * Run the analyst on one self-contained question (called by the coach through askRunAnalyst).
@@ -72,5 +77,6 @@ export async function askAnalystAgent(agent: Agent, question: string): Promise<A
     if (chunk.type === 'text-delta' && typeof chunk.payload?.text === 'string') answer += chunk.payload.text
     else if (chunk.type === 'tool-result' && !chunk.payload?.isError) tables.push(...tablesFromResult(chunk.payload?.result))
   }
-  return { answer: answer.trim(), tables }
+  const kept = tables.slice(0, MAX_TABLES_PER_ANSWER)
+  return { answer: answer.trim(), tables: kept, tablesDropped: tables.length - kept.length }
 }

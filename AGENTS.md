@@ -24,6 +24,14 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 101. Laps: ranking is done by the tool, markdown tables are styled, one answer shows at most 4 tables
+
+- Symptom: "my fastest recorded segments" listed every lap, the fastest one was missed, and a sizes flood of "fastest N x L m" tables appeared. Cause: `getRecordedLaps` could only list all laps, so the model ranked them in its head; with no length given the analyst called `getBestSegments` for many invented lengths. All lap numbers are 1-based (`fit.ts`, `tcx.ts`, Strava `lap_index`); no zero-index bug was found, the misses came from model ranking.
+- `getRecordedLaps({ rankBy: 'fastest' | 'slowest', top })` ranks with `rankLaps` (`analyst/laps.ts`): pace from stored duration / distance, ties keep the earlier lap, laps under 90% of the median lap distance (a last 0.2 km leftover) are left out when there are at least 3 laps. The result always carries `fastestLap` / `slowestLap`. In a ranked table the first column is the rank and `Lap` is the watch's lap number.
+- `askAnalystAgent` keeps at most `MAX_TABLES_PER_ANSWER` (4) tables and reports `tablesDropped`; `askRunAnalyst` tells the coach. Prompts: the analyst never ranks or compares in its head and never guesses lengths; the coach never writes a table (re-ask the analyst to show it again).
+- Chat markdown tables (`chat-interface.tsx` `MARKDOWN_COMPONENTS`: table, thead, th, td) are styled like the analyst tables and scroll sideways; GFM alignment is kept. They are a fallback for when a model writes one anyway.
+- Lap times are shown in whole seconds (`fmtClock`), candidate list too.
+
 ### 100. Run search: describe a run, get one run or a numbered list, never a silent "latest"
 
 - Symptom: "my last marathon" returned the latest run (7 km). Cause: the coach's `getBestSplits(limit=1)` or an analyst tool with no `activityId`/`date` means "latest run", and nothing could find a run by distance, name or time.

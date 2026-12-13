@@ -7,6 +7,7 @@ import { makeT } from '@/lib/i18n/translate'
 import { isIsoDate } from '@/lib/plan/dates'
 import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
 import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
+import { MAX_RANKED_LAPS, lapPaceSPerKm, rankLaps, type LapOrder } from '../analyst/laps'
 import { DISTANCE_EVENT_IDS, distanceMarginsM, durationMarginsS, eventDistanceKm } from '../analyst/search-margins'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
@@ -289,11 +290,17 @@ export function buildAnalystTools(
   const getRecordedLaps = createTool({
     id: 'getRecordedLaps',
     description:
-      'The laps/splits the watch or Strava recorded for a run, as stored at import. Use it first for any lap, split or per-km question. The values are NOT recomputed. Returns a table the app shows to the athlete.',
-    inputSchema: z.object({ ...runSelector }),
+      'The laps/splits the watch or Strava recorded for a run, as stored at import. Use it first for any lap, split or per-km question. The values are NOT recomputed. ' +
+      'Without rankBy it returns every lap. For "the fastest / slowest lap(s)" or "my best splits" set rankBy ("fastest" or "slowest") and top: the ranking is computed here, never rank laps yourself. ' +
+      'The result always says which lap was fastest and slowest (fastestLap, slowestLap). Lap numbers are the watch\'s own, counted from 1; in a ranked table the first column is the rank and the Lap column is the lap number. Returns a table the app shows to the athlete.',
+    inputSchema: z.object({
+      ...runSelector,
+      rankBy: z.string().nullable().default(null).describe('"fastest" or "slowest" to rank the laps by pace; null to list all laps in order.'),
+      top: z.number().nullable().default(null).describe(`How many ranked laps to show, 1 to ${MAX_RANKED_LAPS}. null = 3. Ignored without rankBy.`),
+    }),
     execute: async (input) => {
       const found = await resolveRun(supabase, userId, input, tz)
-      if (!found.ok) return found
+      if (!found.ok) return found.error === 'ambiguous' ? ambiguous(found.candidates, found.message) : found
       const { run } = found
       if (run.laps.length < 2) {
         return {
@@ -305,12 +312,27 @@ export function buildAnalystTools(
               : 'No laps were stored for this run. Laps are saved when a file is uploaded or Strava is synced; runs imported before this feature have none, and re-importing the run stores them. Derived measurements are available through the other tools.',
         }
       }
-      const table: AnalystTable = lapsTable(run.laps, label(run), ctx)
+      const order: LapOrder | null = input.rankBy === 'fastest' || input.rankBy === 'slowest' ? input.rankBy : null
+      const ranking = rankLaps(run.laps, order ?? 'fastest', order ? clampInt(input.top, 1, MAX_RANKED_LAPS, 3) : run.laps.length)
+      const fact = (l: (typeof run.laps)[number] | null) =>
+        l && {
+          lapIndex: l.lapIndex,
+          distanceM: round(l.distanceM, 1),
+          durationS: round(l.durationS, 1),
+          paceSPerKm: round(lapPaceSPerKm(l), 1),
+        }
+      const table: AnalystTable = order
+        ? lapsTable(ranking.ranked, label(run), ctx, { order, excludedPartial: ranking.excludedPartial })
+        : lapsTable(run.laps, label(run), ctx)
       return {
         ok: true,
         activityId: run.id,
         source: 'recorded_laps',
         lapCount: run.laps.length,
+        fastestLap: fact(ranking.fastest),
+        slowestLap: fact(ranking.slowest),
+        partialLapsLeftOut: ranking.excludedPartial,
+        ...(order ? { rankedBy: order, ranking: ranking.ranked.map((l, i) => ({ rank: i + 1, ...fact(l) })) } : {}),
         table,
       }
     },
