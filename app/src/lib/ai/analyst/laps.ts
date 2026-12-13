@@ -46,3 +46,24 @@ export function rankLaps(laps: LapSplit[], order: LapOrder, top: number): LapRan
     slowest: slowFirst[0] ?? null,
   }
 }
+
+/** How the selected laps are listed: in lap order (the default) or sorted by pace (best first for 'fastest', worst first for 'slowest'). */
+export type LapSortBy = 'lap' | 'pace'
+
+export interface LapSelection extends LapRanking {
+  /** The selected laps in the order to show them. */
+  shown: LapSplit[]
+  /** Position by pace in the whole run (1 = fastest for 'fastest', slowest for 'slowest'), by lap number. */
+  ranks: Map<number, number>
+}
+
+/**
+ * Pick the fastest or slowest `top` laps and order them for display. Selection is always by
+ * pace; display is in lap order unless `sortBy` is 'pace' (the athlete asked for an order).
+ */
+export function selectLaps(laps: LapSplit[], order: LapOrder, top: number, sortBy: LapSortBy = 'lap'): LapSelection {
+  const ranking = rankLaps(laps, order, top)
+  const ranks = new Map(ranking.ranked.map((l, i) => [l.lapIndex, i + 1] as const))
+  const shown = sortBy === 'pace' ? ranking.ranked : [...ranking.ranked].sort((a, b) => a.lapIndex - b.lapIndex)
+  return { ...ranking, shown, ranks }
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { LapSplit } from '@/types/activity'
-import { lapPaceSPerKm, rankLaps } from './laps'
+import { lapPaceSPerKm, rankLaps, selectLaps } from './laps'
 
 const lap = (lapIndex: number, durationS: number, distanceM = 1000): LapSplit => ({
   lapIndex,
@@ -58,5 +58,27 @@ describe('rankLaps', () => {
     const r = rankLaps(miles, 'fastest', 5)
     expect(r.ranked.map((l) => l.lapIndex)).toEqual([2, 1, 3])
     expect(r.excludedPartial).toBe(1)
+  })
+})
+
+describe('selectLaps', () => {
+  it('selects by pace and shows in lap order by default, with the rank of each lap', () => {
+    const s = selectLaps(LAPS, 'fastest', 3)
+    expect(s.shown.map((l) => l.lapIndex)).toEqual([2, 3, 5])
+    expect([...s.ranks.entries()].sort((a, b) => a[0] - b[0])).toEqual([[2, 3], [3, 1], [5, 2]])
+    expect(s.ranked.map((l) => l.lapIndex)).toEqual([3, 5, 2])
+  })
+
+  it('shows in pace order when asked, fastest first or slowest first', () => {
+    expect(selectLaps(LAPS, 'fastest', 3, 'pace').shown.map((l) => l.lapIndex)).toEqual([3, 5, 2])
+    expect(selectLaps(LAPS, 'slowest', 3, 'pace').shown.map((l) => l.lapIndex)).toEqual([6, 7, 1])
+    expect(selectLaps(LAPS, 'slowest', 3, 'lap').shown.map((l) => l.lapIndex)).toEqual([1, 6, 7])
+  })
+
+  it('keeps the original lap numbers (from 1) and the partial-lap exclusion', () => {
+    const s = selectLaps(LAPS, 'fastest', 50)
+    expect(s.shown.map((l) => l.lapIndex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(s.excludedPartial).toBe(1)
+    expect(selectLaps([], 'fastest', 3).shown).toEqual([])
   })
 })

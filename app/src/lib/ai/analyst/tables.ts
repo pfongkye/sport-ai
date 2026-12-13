@@ -7,7 +7,7 @@ import type { AnalystTable, TableColumn, TableRow } from './table-block'
 import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
-import type { LapOrder } from './laps'
+import type { LapOrder, LapSortBy } from './laps'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -165,18 +165,19 @@ export function bestSegmentsTable(
 }
 
 /**
- * Laps as recorded by the device or Strava. With `ranking`, the laps are already ranked: the
- * first column is the rank and `Lap` keeps the number the watch gave the lap (numbered from 1).
+ * Laps as recorded by the device or Strava. With `ranking`, `laps` are the selected laps in the
+ * order to show them: the first column is the rank by pace in the whole run, `Lap` keeps the
+ * number the watch gave the lap (numbered from 1), and the best lap of the selection is highlighted.
  */
 export function lapsTable(
   laps: LapSplit[],
   run: RunLabel,
   ctx: FormatCtx,
-  ranking?: { order: LapOrder; excludedPartial: number }
+  ranking?: { order: LapOrder; excludedPartial: number; sortBy: LapSortBy; ranks: Map<number, number> }
 ): AnalystTable {
   const { t } = ctx
   const columns = [
-    col('index', t('analyst.col.index'), 'left'),
+    col('index', t(ranking ? 'analyst.col.rank' : 'analyst.col.index'), 'left'),
     ...(ranking ? [col('lap', t('analyst.col.lap'), 'left')] : []),
     col('time', t('analyst.col.time')),
     col('pace', t('analyst.col.pace')),
@@ -194,7 +195,7 @@ export function lapsTable(
         ? laps.length === 1 ? 'analyst.title.lapsFastestOne' : 'analyst.title.lapsFastest'
         : laps.length === 1 ? 'analyst.title.lapsSlowestOne' : 'analyst.title.lapsSlowest'
     title = t(key, { count: laps.length })
-    footnotes.push(t('analyst.note.ranked'))
+    footnotes.push(t(ranking.sortBy === 'pace' ? 'analyst.note.ranked' : 'analyst.note.rankedByLap'))
     if (ranking.excludedPartial > 0) footnotes.push(t('analyst.note.partialLaps', { count: ranking.excludedPartial }))
   }
   return {
@@ -202,10 +203,10 @@ export function lapsTable(
     title,
     subtitle: subtitle(run, ctx),
     columns,
-    rows: laps.map((l, i) => ({
-      kind: ranking && i === 0 ? 'work' : 'normal',
+    rows: laps.map((l) => ({
+      kind: ranking && ranking.ranks.get(l.lapIndex) === 1 ? 'work' : 'normal',
       cells: {
-        index: ranking ? String(i + 1) : String(l.lapIndex),
+        index: ranking ? String(ranking.ranks.get(l.lapIndex) ?? '') : String(l.lapIndex),
         lap: String(l.lapIndex),
         start: fmtClock(l.startTimeS),
         distance: fmtDistance(l.distanceM, ctx),

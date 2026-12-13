@@ -8,7 +8,7 @@ import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
 import { bestSegmentsTable, candidatesTable, intervalsTable, lapsTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
-import { rankLaps } from '../src/lib/ai/analyst/laps'
+import { selectLaps } from '../src/lib/ai/analyst/laps'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
 /**
@@ -215,7 +215,7 @@ for (const locale of ['en', 'fr'] as const) {
   })
 }
 
-function rankedLapsReply(locale: 'en' | 'fr') {
+function rankedLapsReply(locale: 'en' | 'fr', sortBy: 'lap' | 'pace' = 'lap') {
   const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
   const lap = (i: number, durationS: number, distanceM = 1000) => ({
     lapIndex: i,
@@ -227,8 +227,8 @@ function rankedLapsReply(locale: 'en' | 'fr') {
     maxHrBpm: 158 + i,
   })
   const laps = [lap(1, 330), lap(2, 322), lap(3, 318), lap(4, 325), lap(5, 321), lap(6, 340), lap(7, 335), lap(8, 329), lap(9, 50, 200)]
-  const ranking = rankLaps(laps, 'fastest', 3)
-  const table = lapsTable(ranking.ranked, RUN, ctx, { order: 'fastest', excludedPartial: ranking.excludedPartial })
+  const sel = selectLaps(laps, 'fastest', 3, sortBy)
+  const table = lapsTable(sel.shown, RUN, ctx, { order: 'fastest', excludedPartial: sel.excludedPartial, sortBy, ranks: sel.ranks })
   return (locale === 'fr' ? 'Le tour 3 est le plus rapide.' : 'Lap 3 is the fastest.') + encodeTableBlock(table)
 }
 
@@ -252,17 +252,45 @@ for (const locale of ['en', 'fr'] as const) {
     await expect(table.getByText(locale === 'fr' ? 'Les 3 tours enregistrés les plus rapides' : 'Fastest 3 recorded laps')).toBeVisible()
     const rows = table.locator('tbody tr')
     await expect(rows).toHaveCount(3)
-    // rank 1 is watch lap 3, rank 2 is lap 5 (321 s), rank 3 is lap 2 (322 s); the partial lap 9 is not ranked
-    await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
-    await expect(rows.nth(0).locator('td').nth(1)).toHaveText('3')
-    await expect(rows.nth(1).locator('td').nth(1)).toHaveText('5')
-    await expect(rows.nth(2).locator('td').nth(1)).toHaveText('2')
+    // shown in lap order: lap 2 (rank 3), lap 3 (rank 1), lap 5 (rank 2); the partial lap 9 is not ranked
+    const cell = (row: number, col: number) => rows.nth(row).locator('td').nth(col)
+    await expect(table.getByRole('columnheader').nth(0)).toHaveText(locale === 'fr' ? 'Rang' : 'Rank')
+    await expect(table.getByRole('columnheader').nth(1)).toHaveText(locale === 'fr' ? 'Tour' : 'Lap')
+    await expect([await cell(0, 1).textContent(), await cell(1, 1).textContent(), await cell(2, 1).textContent()]).toEqual(['2', '3', '5'])
+    await expect([await cell(0, 0).textContent(), await cell(1, 0).textContent(), await cell(2, 0).textContent()]).toEqual(['3', '1', '2'])
+    // the best lap (rank 1) is the highlighted one, wherever it is
+    await expect(rows.nth(1)).toHaveClass(/font-medium/)
+    await expect(rows.nth(0)).not.toHaveClass(/font-medium/)
     await expect(table).toContainText(locale === 'fr' ? 'exclus du classement' : 'left out of the ranking')
     await guards(page, project, { checkNav: locale === 'en' })
     await showTable(table)
     await shot(page, project, `laps-fastest-${locale}`)
   })
 }
+
+test('fastest laps sorted by pace when the athlete asks for that order', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await page.route('**/api/ai/chat/history*', (r) =>
+    r.fulfill({
+      json: {
+        sessionId: 's1',
+        messages: [
+          { id: 'h1', role: 'user', content: 'My 3 fastest laps, sorted from fastest to slowest', created_at: '2026-12-10T10:00:00Z' },
+          { id: 'h2', role: 'assistant', content: rankedLapsReply('en', 'pace'), created_at: '2026-12-10T10:00:05Z' },
+        ],
+      },
+    })
+  )
+  await page.goto('/coach')
+  const rows = page.getByTestId('analyst-table').locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  await expect([await rows.nth(0).locator('td').nth(1).textContent(), await rows.nth(1).locator('td').nth(1).textContent(), await rows.nth(2).locator('td').nth(1).textContent()]).toEqual(['3', '5', '2'])
+  await expect(rows.nth(0)).toHaveClass(/font-medium/)
+  await expect(page.getByTestId('analyst-table')).toContainText('Sorted by pace')
+  await guards(page, project)
+  await showTable(page.getByTestId('analyst-table'))
+  await shot(page, project, 'laps-fastest-by-pace')
+})
 
 test('a markdown table the model writes renders as a styled HTML table that scrolls sideways', async ({ page }, testInfo) => {
   const project = testInfo.project.name
