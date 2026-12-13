@@ -174,7 +174,14 @@ export function lapsTable(
   laps: LapSplit[],
   run: RunLabel,
   ctx: FormatCtx,
-  ranking?: { order: LapOrder; excludedPartial: number; sortBy: LapSortBy; ranks: Map<number, number> }
+  ranking?: {
+    order: LapOrder
+    excludedPartial: number
+    sortBy: LapSortBy
+    ranks: Map<number, number>
+    /** Pace condition applied (s/km), how many full laps it left out, and how many laps were asked for. */
+    filter?: { maxPaceSPerKm: number | null; minPaceSPerKm: number | null; outside: number; requested: number | null }
+  }
 ): AnalystTable {
   const { t } = ctx
   const columns = [
@@ -196,6 +203,16 @@ export function lapsTable(
         ? laps.length === 1 ? 'analyst.title.lapsFastestOne' : 'analyst.title.lapsFastest'
         : laps.length === 1 ? 'analyst.title.lapsSlowestOne' : 'analyst.title.lapsSlowest'
     title = t(key, { count: laps.length })
+    const f = ranking.filter
+    if (f) {
+      const cond = [
+        f.maxPaceSPerKm != null ? t('analyst.filter.fasterThan', { pace: fmtPace(f.maxPaceSPerKm, ctx.units) }) : null,
+        f.minPaceSPerKm != null ? t('analyst.filter.slowerThan', { pace: fmtPace(f.minPaceSPerKm, ctx.units) }) : null,
+      ].filter(Boolean).join(', ')
+      title = t(laps.length === 1 ? 'analyst.title.lapsFilteredOne' : 'analyst.title.lapsFiltered', { count: laps.length, cond })
+      footnotes.push(t('analyst.note.filtered', { cond, outside: f.outside }))
+      if (f.requested != null && laps.length < f.requested) footnotes.push(t('analyst.note.fewerMatch', { found: laps.length, requested: f.requested }))
+    }
     footnotes.push(t(ranking.sortBy === 'pace' ? 'analyst.note.ranked' : 'analyst.note.rankedByLap'))
     if (ranking.excludedPartial > 0) footnotes.push(t('analyst.note.partialLaps', { count: ranking.excludedPartial }))
   }
@@ -212,7 +229,8 @@ export function lapsTable(
         start: fmtClock(l.startTimeS),
         distance: fmtDistance(l.distanceM, ctx),
         time: fmtClock(l.durationS),
-        pace: fmtPace(l.avgPaceSPerKm, ctx.units),
+        // From the recorded time and distance: the same number the ranking and the pace filter use.
+        pace: fmtPace(l.distanceM > 0 && l.durationS > 0 ? (l.durationS / l.distanceM) * 1000 : null, ctx.units),
         hr: fmtHr(l.avgHrBpm ?? null, l.maxHrBpm ?? null),
         cadence: l.avgCadenceRpm != null ? String(Math.round(l.avgCadenceRpm)) : DASH,
         elev: l.elevationGainM != null ? `${formatNumber(l.elevationGainM, 0, ctx.locale)} m` : DASH,

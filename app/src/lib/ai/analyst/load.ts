@@ -53,7 +53,7 @@ export type ResolveRun =
 export function readStoredLaps(rawData: unknown): LapSplit[] {
   const laps = (rawData as { laps?: unknown } | null)?.laps
   if (!Array.isArray(laps)) return []
-  return laps.filter(
+  const valid = laps.filter(
     (l): l is LapSplit =>
       !!l &&
       typeof l.lapIndex === 'number' &&
@@ -61,6 +61,12 @@ export function readStoredLaps(rawData: unknown): LapSplit[] {
       typeof l.durationS === 'number' &&
       typeof l.distanceM === 'number'
   )
+  // Lap numbers are always 1..N in recorded order, whatever was stored: Strava's lap_index can
+  // start at 0 (a table showed "Lap 0"), and other sources may skip numbers. The order the laps
+  // were run is the start time; the stored number only breaks a tie.
+  return [...valid]
+    .sort((a, b) => a.startTimeS - b.startTimeS || a.lapIndex - b.lapIndex)
+    .map((l, i) => ({ ...l, lapIndex: i + 1 }))
 }
 
 /**

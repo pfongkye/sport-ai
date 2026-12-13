@@ -9,6 +9,7 @@ import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
 import { bestSegmentsTable, candidatesTable, intervalsTable, lapCompareTable, lapsTable, referenceCompareTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { selectLaps } from '../src/lib/ai/analyst/laps'
+import { readStoredLaps } from '../src/lib/ai/analyst/load'
 import { compareLaps, compareSegments, compareToReferenceLaps } from '../src/lib/ai/analyst/compare'
 import { syntheticRun } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 import type { SegmentStats } from '../src/lib/ai/analyst/segments'
@@ -264,7 +265,7 @@ for (const locale of ['en', 'fr'] as const) {
     // the best lap (rank 1) is the highlighted one, wherever it is
     await expect(rows.nth(1)).toHaveClass(/font-medium/)
     await expect(rows.nth(0)).not.toHaveClass(/font-medium/)
-    await expect(table).toContainText(locale === 'fr' ? 'exclus du classement' : 'left out of the ranking')
+    await expect(table).toContainText(locale === 'fr' ? 'exclu du classement' : 'left out of the ranking')
     await guards(page, project, { checkNav: locale === 'en' })
     await showTable(table)
     await shot(page, project, `laps-fastest-${locale}`)
@@ -415,6 +416,56 @@ for (const locale of ['en', 'fr'] as const) {
     await guards(page, project, { checkNav: locale === 'en' })
     await showTable(table)
     await shot(page, project, `compare-reference-laps-${locale}`)
+  })
+}
+
+function filteredLapsReply(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  // stored like the Strava import in the athlete's screenshot: numbered from 0, laps of different lengths
+  const laps = readStoredLaps({ laps: [
+    { lapIndex: 0, startTimeS: 0, durationS: 622, distanceM: 2160, avgHrBpm: 185, maxHrBpm: 192 },
+    { lapIndex: 1, startTimeS: 622, durationS: 578, distanceM: 1720, avgHrBpm: 177, maxHrBpm: 190 },
+    { lapIndex: 2, startTimeS: 1200, durationS: 668, distanceM: 2440, avgHrBpm: 173, maxHrBpm: 187 },
+    { lapIndex: 3, startTimeS: 1868, durationS: 1567, distanceM: 4580, avgHrBpm: 157, maxHrBpm: 177 },
+    { lapIndex: 4, startTimeS: 3435, durationS: 590, distanceM: 2060, avgHrBpm: 175, maxHrBpm: 186 },
+    { lapIndex: 5, startTimeS: 4025, durationS: 633, distanceM: 1360, avgHrBpm: 150, maxHrBpm: 160 },
+  ] })
+  const sel = selectLaps(laps, 'fastest', 4, 'lap', { maxPaceSPerKm: 300 })
+  const table = lapsTable(sel.shown, { date: '2026-12-13', distanceM: 14320 }, ctx, {
+    order: 'fastest', excludedPartial: sel.excludedPartial, sortBy: 'lap', ranks: sel.ranks,
+    filter: { maxPaceSPerKm: 300, minPaceSPerKm: null, outside: sel.outsideFilter, requested: 4 },
+  })
+  return (locale === 'fr' ? 'Trois tours sont à 5:00 /km ou plus vite.' : 'Three laps are at 5:00 /km or faster.') + encodeTableBlock(table)
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`fastest recorded laps under 5 min/km: only matching laps, numbered from 1 (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Utilise plutôt les tours enregistrés les plus rapides moins de 5 minutes/km de la sortie d’aujourd’hui' : 'Use the fastest recorded laps under 5 min/km of today’s run', created_at: '2026-12-13T17:00:00Z' },
+            { id: 'h2', role: 'assistant', content: filteredLapsReply(locale), created_at: '2026-12-13T17:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const table = page.getByTestId('analyst-table')
+    await expect(table.getByText(locale === 'fr' ? '3 tours enregistrés à 5:00 /km ou plus vite' : '3 recorded laps at 5:00 /km or faster')).toBeVisible()
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(3)
+    const lapCol = async (i: number) => (await rows.nth(i).locator('td').nth(1).textContent())?.trim()
+    expect([await lapCol(0), await lapCol(1), await lapCol(2)]).toEqual(['1', '3', '5'])
+    await expect(table).not.toContainText('5:36 /km')
+    await expect(table).not.toContainText('5:42 /km')
+    await expect(table).toContainText(locale === 'fr' ? 'moins que les 4 demandés' : 'fewer than the 4 asked')
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(table)
+    await shot(page, project, `laps-under-5-${locale}`)
   })
 }
 

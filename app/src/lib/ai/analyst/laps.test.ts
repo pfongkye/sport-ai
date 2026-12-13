@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { LapSplit } from '@/types/activity'
-import { lapPaceSPerKm, rankLaps, selectLaps } from './laps'
+import { inPaceFilter, lapPaceSPerKm, parsePaceLimit, rankLaps, selectLaps, splitFullLaps } from './laps'
 
 const lap = (lapIndex: number, durationS: number, distanceM = 1000): LapSplit => ({
   lapIndex,
@@ -50,7 +50,7 @@ describe('rankLaps', () => {
   })
 
   it('returns nothing to rank for an empty list', () => {
-    expect(rankLaps([], 'fastest', 3)).toEqual({ ranked: [], excludedPartial: 0, fastest: null, slowest: null })
+    expect(rankLaps([], 'fastest', 3)).toEqual({ ranked: [], excludedPartial: 0, outsideFilter: 0, fastest: null, slowest: null })
   })
 
   it('works for miles-sized or odd laps by comparing against the usual lap, not 1 km', () => {
@@ -80,5 +80,65 @@ describe('selectLaps', () => {
     expect(s.shown.map((l) => l.lapIndex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(s.excludedPartial).toBe(1)
     expect(selectLaps([], 'fastest', 3).shown).toEqual([])
+  })
+})
+
+/** Shaped like the run in the athlete's screenshot (14.32 km, manual laps of different lengths). */
+const SESSION = [
+  { lapIndex: 1, startTimeS: 0, durationS: 622, distanceM: 2160 }, // 4:48 /km
+  { lapIndex: 2, startTimeS: 622, durationS: 578, distanceM: 1720 }, // 5:36 /km
+  { lapIndex: 3, startTimeS: 1200, durationS: 668, distanceM: 2440 }, // 4:34 /km
+  { lapIndex: 4, startTimeS: 1868, durationS: 1567, distanceM: 4580 }, // 5:42 /km
+  { lapIndex: 5, startTimeS: 3435, durationS: 590, distanceM: 2060 }, // 4:46 /km
+  { lapIndex: 6, startTimeS: 4025, durationS: 633, distanceM: 1360 }, // 7:45 /km
+]
+
+describe('partial last lap', () => {
+  it('never drops real laps of different lengths', () => {
+    const { full, partial } = splitFullLaps(SESSION)
+    expect(full.map((l) => l.lapIndex)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(partial).toEqual([])
+  })
+
+  it('drops only a short LAST lap (under half the usual lap), never one in the middle', () => {
+    const km = [lap(1, 300), lap(2, 300), lap(3, 300), lap(4, 90, 300)]
+    expect(splitFullLaps(km).partial.map((l) => l.lapIndex)).toEqual([4])
+    const middle = [lap(1, 300), lap(2, 90, 300), lap(3, 300), lap(4, 300)]
+    expect(splitFullLaps(middle).partial).toEqual([])
+    // 0.6 km is more than half of 1 km: kept
+    expect(splitFullLaps([lap(1, 300), lap(2, 300), lap(3, 300), lap(4, 180, 600)]).partial).toEqual([])
+  })
+})
+
+describe('pace filter', () => {
+  it('"fastest laps under 5 min/km" keeps exactly the laps at 5:00 /km or faster', () => {
+    const s = selectLaps(SESSION, 'fastest', 50, 'lap', { maxPaceSPerKm: 300 })
+    expect(s.shown.map((l) => l.lapIndex)).toEqual([1, 3, 5])
+    expect(s.outsideFilter).toBe(3)
+    expect(s.shown.every((l) => lapPaceSPerKm(l) <= 300)).toBe(true)
+    // ranks are among the matching laps: lap 3 (4:34) is 1st
+    expect(s.ranks.get(3)).toBe(1)
+  })
+
+  it('never fills up with laps that do not match when more are asked', () => {
+    expect(selectLaps(SESSION, 'fastest', 4, 'lap', { maxPaceSPerKm: 300 }).shown).toHaveLength(3)
+    expect(selectLaps(SESSION, 'fastest', 4, 'lap', { maxPaceSPerKm: 200 }).shown).toEqual([])
+  })
+
+  it('is inclusive at the limit and supports a slower-than bound', () => {
+    expect(inPaceFilter({ lapIndex: 1, startTimeS: 0, durationS: 300, distanceM: 1000 }, { maxPaceSPerKm: 300 })).toBe(true)
+    expect(inPaceFilter({ lapIndex: 1, startTimeS: 0, durationS: 301, distanceM: 1000 }, { maxPaceSPerKm: 300 })).toBe(false)
+    expect(selectLaps(SESSION, 'slowest', 50, 'lap', { minPaceSPerKm: 330 }).shown.map((l) => l.lapIndex)).toEqual([2, 4, 6])
+    expect(selectLaps(SESSION, 'fastest', 50, 'lap', { maxPaceSPerKm: 300, minPaceSPerKm: 280 }).shown.map((l) => l.lapIndex)).toEqual([1, 5])
+  })
+
+  it('reads paces the way the athlete writes them, and refuses anything else', () => {
+    expect(parsePaceLimit('5:00')).toBe(300)
+    expect(parsePaceLimit('4:30')).toBe(270)
+    expect(parsePaceLimit('5')).toBe(300)
+    expect(parsePaceLimit('5,5')).toBe(330)
+    expect(parsePaceLimit(' 5:00 ')).toBe(300)
+    expect(parsePaceLimit('8:00', true)).toBeCloseTo(298.3, 1)
+    for (const bad of ['', 'fast', '5:75', '0:30', '45:00', '5 min', null, undefined]) expect(parsePaceLimit(bad)).toBeNull()
   })
 })

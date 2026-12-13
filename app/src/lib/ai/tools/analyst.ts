@@ -7,7 +7,7 @@ import { makeT } from '@/lib/i18n/translate'
 import { isIsoDate } from '@/lib/plan/dates'
 import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
 import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
-import { MAX_RANKED_LAPS, lapPaceSPerKm, selectLaps, type LapOrder, type LapSortBy } from '../analyst/laps'
+import { MAX_RANKED_LAPS, lapPaceSPerKm, parsePaceLimit, selectLaps, type LapOrder, type LapSortBy } from '../analyst/laps'
 import { DISTANCE_EVENT_IDS, distanceMarginsM, durationMarginsS, eventDistanceKm } from '../analyst/search-margins'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
@@ -15,6 +15,7 @@ import { detectIntervals } from '../analyst/intervals'
 import {
   bestSegmentsTable,
   candidatesTable,
+  fmtPace,
   lapCompareTable,
   referenceCompareTable,
   runName,
@@ -307,12 +308,15 @@ export function buildAnalystTools(
       'The laps/splits the watch or Strava recorded for a run, as stored at import. Use it first for any lap, split or per-km question. The values are NOT recomputed. ' +
       'Without rankBy it returns every lap in lap order. For "the fastest / slowest lap(s)" or "my best splits" set rankBy ("fastest" or "slowest") and top: the selection is computed here, never rank laps yourself. ' +
       'The selected laps are shown in lap (chronological) order by default; set sortBy "pace" ONLY when the athlete asks for an order by speed ("from fastest to slowest", "slowest first", "sorted by pace"). ' +
-      'The result always says which lap was fastest and slowest (fastestLap, slowestLap). Lap numbers are the watch\'s own, counted from 1; in a ranked table the first column is the rank by pace in the whole run and the Lap column is the lap number. Returns a table the app shows to the athlete.',
+      'For a pace condition ("laps under 5 min/km", "faster than 4:30", "slower than 6:00") set fasterThan / slowerThan: the filter is applied here, and only laps that pass are shown, even if fewer than top. Never pass top to approximate a pace condition. ' +
+      'The result always says which lap was fastest and slowest (fastestLap, slowestLap) and how many laps passed the filter (matchingLaps). Lap numbers are 1..N in the order the laps were run; in a ranked table the first column is the rank by pace and the Lap column is the lap number. Returns a table the app shows to the athlete.',
     inputSchema: z.object({
       ...runSelector,
       rankBy: z.string().nullable().default(null).describe('"fastest" or "slowest" to rank the laps by pace; null to list all laps in order.'),
       top: z.number().nullable().default(null).describe(`How many ranked laps to show, 1 to ${MAX_RANKED_LAPS}. null = 3. Ignored without rankBy.`),
       sortBy: z.string().nullable().default(null).describe('"pace" only when the athlete asked for an order by speed (fastest first for rankBy fastest, slowest first for rankBy slowest). null or "lap" = lap order. Ignored without rankBy.'),
+      fasterThan: z.string().nullable().default(null).describe('Keep only laps at this pace or faster, as the athlete said it: "5:00" or "5" (minutes per km, per mile if the athlete uses miles). "under 5 min/km" = "5:00". null if no pace condition.'),
+      slowerThan: z.string().nullable().default(null).describe('Keep only laps at this pace or slower, same format. null if no pace condition.'),
     }),
     execute: async (input) => {
       const found = await resolveRun(supabase, userId, input, tz)
@@ -328,9 +332,33 @@ export function buildAnalystTools(
               : 'No laps were stored for this run. Laps are saved when a file is uploaded or Strava is synced; runs imported before this feature have none, and re-importing the run stores them. Derived measurements are available through the other tools.',
         }
       }
-      const order: LapOrder | null = input.rankBy === 'fastest' || input.rankBy === 'slowest' ? input.rankBy : null
+      const perMile = context.units === 'imperial'
+      const maxPace = parsePaceLimit(input.fasterThan, perMile)
+      const minPace = parsePaceLimit(input.slowerThan, perMile)
+      const badFilter = [
+        input.fasterThan != null && maxPace == null ? `fasterThan "${input.fasterThan}"` : null,
+        input.slowerThan != null && minPace == null ? `slowerThan "${input.slowerThan}"` : null,
+      ].filter(Boolean)
+      if (badFilter.length) {
+        return { ok: false, error: 'invalid_pace', message: `Not a pace: ${badFilter.join(', ')}. Use minutes:seconds per ${perMile ? 'mile' : 'km'}, for example "5:00". Nothing was filtered.` }
+      }
+      if (maxPace != null && minPace != null && minPace > maxPace) {
+        return { ok: false, error: 'invalid_pace', message: 'slowerThan is faster than fasterThan, so no lap can match. Nothing was filtered.' }
+      }
+      const filtered = maxPace != null || minPace != null
+      // A pace condition makes the laps a selection: by default the fastest first, all that match.
+      const order: LapOrder | null = input.rankBy === 'fastest' || input.rankBy === 'slowest' ? input.rankBy : filtered ? 'fastest' : null
       const sortBy: LapSortBy = input.sortBy === 'pace' ? 'pace' : 'lap'
-      const ranking = selectLaps(run.laps, order ?? 'fastest', order ? clampInt(input.top, 1, MAX_RANKED_LAPS, 3) : run.laps.length, sortBy)
+      const top = order ? (filtered && input.top == null ? MAX_RANKED_LAPS : clampInt(input.top, 1, MAX_RANKED_LAPS, 3)) : run.laps.length
+      const ranking = selectLaps(run.laps, order ?? 'fastest', top, sortBy, { maxPaceSPerKm: maxPace, minPaceSPerKm: minPace })
+      if (filtered && ranking.ranked.length === 0) {
+        return {
+          ok: false,
+          error: 'no_lap_matches',
+          message: `No recorded lap of this run is ${maxPace != null ? `at ${fmtPace(maxPace, context.units)} or faster` : ''}${maxPace != null && minPace != null ? ' and ' : ''}${minPace != null ? `at ${fmtPace(minPace, context.units)} or slower` : ''}. Say so; do not show other laps instead.`,
+          lapCount: run.laps.length,
+        }
+      }
       const fact = (l: (typeof run.laps)[number] | null) =>
         l && {
           lapIndex: l.lapIndex,
@@ -339,7 +367,13 @@ export function buildAnalystTools(
           paceSPerKm: round(lapPaceSPerKm(l), 1),
         }
       const table: AnalystTable = order
-        ? lapsTable(ranking.shown, label(run), ctx, { order, excludedPartial: ranking.excludedPartial, sortBy, ranks: ranking.ranks })
+        ? lapsTable(ranking.shown, label(run), ctx, {
+            order,
+            excludedPartial: ranking.excludedPartial,
+            sortBy,
+            ranks: ranking.ranks,
+            filter: filtered ? { maxPaceSPerKm: maxPace, minPaceSPerKm: minPace, outside: ranking.outsideFilter, requested: input.top == null ? null : clampInt(input.top, 1, MAX_RANKED_LAPS, 3) } : undefined,
+          })
         : lapsTable(run.laps, label(run), ctx)
       return {
         ok: true,
@@ -349,6 +383,13 @@ export function buildAnalystTools(
         fastestLap: fact(ranking.fastest),
         slowestLap: fact(ranking.slowest),
         partialLapsLeftOut: ranking.excludedPartial,
+        ...(filtered
+          ? {
+              paceFilter: { fasterThanSPerKm: maxPace && round(maxPace, 1), slowerThanSPerKm: minPace && round(minPace, 1) },
+              matchingLaps: ranking.ranked.length,
+              lapsOutsideFilter: ranking.outsideFilter,
+            }
+          : {}),
         ...(order
           ? {
               rankedBy: order,
