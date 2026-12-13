@@ -1,17 +1,19 @@
 /**
  * Find the run an athlete means from a description (distance, duration, name, date, time of
- * day). Pure: no database. The rules for returning one run or asking:
+ * day). Pure: no database. Margins come from the fixed tables in search-margins.ts. Rules:
  *
- * - A run whose value is within the TIGHT tolerance of what was asked is a match. If the latest
- *   run that fits at all (LOOSE) is a tight match, it is returned.
- * - If the latest fitting run is only a loose match (for example 9.5 km for "my 10 km run"),
- *   and the next one is about the same size, the latest is returned. Otherwise the athlete gets
- *   a list, latest first, and chooses.
+ * - A run within the `match` margin of what was asked is a match. If the latest run that fits
+ *   at all (`fit` margin) is a match, it is returned.
+ * - If the latest fitting run only fits loosely (for example 9.5 km for "my 10 km run"), and
+ *   the next fitting run is within the `match` margin of its size, the latest is returned.
+ *   Otherwise the athlete gets a list, latest first, and chooses.
  * - Hard filters (date, time of day, start time, name) narrow the list first. Two runs on one
  *   date or at one time of day are always listed, never guessed.
- * - Nothing within the loose tolerance gives the closest runs, so the athlete can correct the
+ * - Nothing within the `fit` margin gives the closest runs, so the athlete can correct the
  *   request. A run is never returned when it is far from what was asked.
  */
+
+import { distanceMarginsM, durationMarginsS } from './search-margins'
 
 export interface SearchableRun {
   id: string
@@ -42,27 +44,20 @@ export interface RunQuery {
   startTime: string | null
 }
 
-/** Relative differences: |actual - asked| / asked. */
-export const TOLERANCE = {
-  distance: { tight: 0.02, loose: 0.07, similar: 0.03 },
-  duration: { tight: 0.03, loose: 0.1, similar: 0.05 },
-} as const
-
 export const MAX_CANDIDATES = 5
+
 const START_TIME_WINDOW_MIN = 60
 
 export type PickResult<T extends SearchableRun> =
   | {
       kind: 'single'
       run: T
-      /** 'exact': within the tight tolerance (or nothing numeric was asked). 'approximate': closest fit, say so. */
+      /** 'exact': within the `match` margin (or nothing numeric was asked). 'approximate': closest fit, say so. */
       match: 'exact' | 'approximate'
-      why: 'latest' | 'tight' | 'similar_to_next' | 'only_fit'
+      why: 'latest' | 'within_margin' | 'similar_to_next' | 'only_fit'
     }
   | { kind: 'ambiguous'; candidates: T[] }
   | { kind: 'none'; nearest: T[] }
-
-const relDiff = (actual: number, asked: number) => Math.abs(actual - asked) / asked
 
 function norm(s: string): string {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -108,27 +103,36 @@ function passesHardFilters(r: SearchableRun, q: RunQuery): boolean {
   return true
 }
 
-/** Sum of the relative differences for the numeric criteria asked; Infinity when a value is missing. */
+/** How far a run is from what was asked, in units of the `fit` margin (0 = exact, 1 = at the edge of fitting); Infinity when a value is missing. */
 function distanceScore(r: SearchableRun, q: RunQuery): number {
   let score = 0
-  if (q.distanceM) score += r.distanceM ? relDiff(r.distanceM, q.distanceM) : Infinity
-  if (q.durationS) score += r.durationS ? relDiff(r.durationS, q.durationS) : Infinity
+  if (q.distanceM) {
+    score += r.distanceM ? Math.abs(r.distanceM - q.distanceM) / distanceMarginsM(q.distanceM).fit : Infinity
+  }
+  if (q.durationS) {
+    score += r.durationS ? Math.abs(r.durationS - q.durationS) / durationMarginsS(q.durationS).fit : Infinity
+  }
   return score
 }
 
-function withinAll(r: SearchableRun, q: RunQuery, level: 'tight' | 'loose'): boolean {
-  if (q.distanceM && !(r.distanceM && relDiff(r.distanceM, q.distanceM) <= TOLERANCE.distance[level])) return false
-  if (q.durationS && !(r.durationS && relDiff(r.durationS, q.durationS) <= TOLERANCE.duration[level])) return false
+function withinAll(r: SearchableRun, q: RunQuery, level: 'match' | 'fit'): boolean {
+  if (q.distanceM) {
+    if (!r.distanceM || Math.abs(r.distanceM - q.distanceM) > distanceMarginsM(q.distanceM)[level]) return false
+  }
+  if (q.durationS) {
+    if (!r.durationS || Math.abs(r.durationS - q.durationS) > durationMarginsS(q.durationS)[level]) return false
+  }
   return true
 }
 
-/** True when two runs are about the same size on the criterion that was asked (distance first, then duration). */
+/** True when two runs are about the same size: within the `match` margin of the first one (distance first, then duration). */
 function similar(a: SearchableRun, b: SearchableRun, q: RunQuery): boolean {
-  if (q.distanceM && a.distanceM && b.distanceM) return relDiff(b.distanceM, a.distanceM) <= TOLERANCE.distance.similar
-  if (q.durationS && a.durationS && b.durationS) return relDiff(b.durationS, a.durationS) <= TOLERANCE.duration.similar
+  const byDistance = () => !!(a.distanceM && b.distanceM) && Math.abs(b.distanceM! - a.distanceM!) <= distanceMarginsM(a.distanceM!).match
+  const byDuration = () => !!(a.durationS && b.durationS) && Math.abs(b.durationS! - a.durationS!) <= durationMarginsS(a.durationS!).match
+  if (q.distanceM && a.distanceM && b.distanceM) return byDistance()
+  if (q.durationS && a.durationS && b.durationS) return byDuration()
   // No numeric criterion: compare distances when both exist, else treat as different.
-  if (a.distanceM && b.distanceM) return relDiff(b.distanceM, a.distanceM) <= TOLERANCE.distance.similar
-  return false
+  return byDistance()
 }
 
 export function pickRun<T extends SearchableRun>(runs: T[], q: RunQuery): PickResult<T> {
@@ -150,7 +154,7 @@ export function pickRun<T extends SearchableRun>(runs: T[], q: RunQuery): PickRe
     return { kind: 'ambiguous', candidates: filtered.slice(0, MAX_CANDIDATES) }
   }
 
-  const fitting = filtered.filter((r) => withinAll(r, q, 'loose'))
+  const fitting = filtered.filter((r) => withinAll(r, q, 'fit'))
   if (!fitting.length) {
     const nearest = [...filtered]
       .map((r) => ({ r, s: distanceScore(r, q) }))
@@ -162,7 +166,7 @@ export function pickRun<T extends SearchableRun>(runs: T[], q: RunQuery): PickRe
   }
 
   const latest = fitting[0]
-  if (withinAll(latest, q, 'tight')) return { kind: 'single', run: latest, match: 'exact', why: 'tight' }
+  if (withinAll(latest, q, 'match')) return { kind: 'single', run: latest, match: 'exact', why: 'within_margin' }
   if (fitting.length === 1) return { kind: 'single', run: latest, match: 'approximate', why: 'only_fit' }
   if (!sessionFilter && similar(latest, fitting[1], q)) {
     return { kind: 'single', run: latest, match: 'approximate', why: 'similar_to_next' }

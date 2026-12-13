@@ -7,6 +7,7 @@ import { makeT } from '@/lib/i18n/translate'
 import { isIsoDate } from '@/lib/plan/dates'
 import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
 import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
+import { DISTANCE_EVENT_IDS, distanceMarginsM, durationMarginsS, eventDistanceKm } from '../analyst/search-margins'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
 import { detectIntervals } from '../analyst/intervals'
@@ -136,11 +137,16 @@ export function buildAnalystTools(
       'Find the run the athlete describes and get its activityId for the other tools. ALWAYS use it when the athlete describes a run by distance ("my marathon", "my 10 km"), duration ("my 45 minute run"), name, date range, time of day or start time. Only skip it for "my last run" with no other description. Give every criterion the athlete mentioned. ' +
       'Result: ok=true with one run (check `approximate`: if true say the run is the closest fit, with its real distance), or error "ambiguous" with a list of runs (a table is shown to the athlete): STOP, tell the athlete to choose, and do not call any other tool for a run. Error "no_match" lists the closest runs: say nothing fits.',
     inputSchema: z.object({
+      event: z
+        .string()
+        .nullable()
+        .default(null)
+        .describe(`A race distance the athlete named: ${DISTANCE_EVENT_IDS.join(', ')}. Use it instead of distanceKm for these. null otherwise.`),
       distanceKm: z
         .number()
         .nullable()
         .default(null)
-        .describe('Distance the athlete named, in km (marathon 42.195, half marathon 21.0975, 10 km 10, 5 miles 8.05). null if none.'),
+        .describe('Any other distance the athlete named, in km (8 km, 12.5 km, 5 miles = 8.05). null if none or if event is set.'),
       durationMin: z.number().nullable().default(null).describe('Duration the athlete named, in minutes. null if none.'),
       text: z
         .string()
@@ -154,7 +160,7 @@ export function buildAnalystTools(
       startTime: z.string().nullable().default(null).describe('Local start time HH:mm, matched within 60 minutes. null if none.'),
     }),
     execute: async (input) => {
-      const distanceKm = num(input.distanceKm, 0.1, 500)
+      const distanceKm = eventDistanceKm(input.event) ?? num(input.distanceKm, 0.1, 500)
       const durationMin = num(input.durationMin, 1, 2000)
       const query: RunQuery = {
         distanceM: distanceKm ? distanceKm * 1000 : null,
@@ -167,12 +173,30 @@ export function buildAnalystTools(
         startTime: typeof input.startTime === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(input.startTime) ? input.startTime : null,
       }
       const picked = await searchRunsSvc(supabase, userId, query, tz)
+      // The margins applied, so the answer and the athlete can see exactly what "fits" meant.
+      const searched = {
+        ...(query.distanceM
+          ? {
+              distanceKm: +(query.distanceM / 1000).toFixed(3),
+              matchWithinKm: +(distanceMarginsM(query.distanceM).match / 1000).toFixed(2),
+              fitWithinKm: +(distanceMarginsM(query.distanceM).fit / 1000).toFixed(2),
+            }
+          : {}),
+        ...(query.durationS
+          ? {
+              durationMin: +(query.durationS / 60).toFixed(1),
+              matchWithinMin: +(durationMarginsS(query.durationS).match / 60).toFixed(1),
+              fitWithinMin: +(durationMarginsS(query.durationS).fit / 60).toFixed(1),
+            }
+          : {}),
+      }
 
       if (picked.kind === 'single') {
         const approximate = picked.match === 'approximate'
         return {
           ok: true,
           ...candidateFacts(picked.run),
+          searched,
           approximate,
           ...(approximate
             ? {
@@ -182,14 +206,18 @@ export function buildAnalystTools(
         }
       }
       if (picked.kind === 'ambiguous') {
-        return ambiguous(
-          picked.candidates,
-          `Several runs fit (latest first, at most ${MAX_CANDIDATES}). The list is shown to the athlete. Stop and ask which one; do not pick and do not call other tools.`
-        )
+        return {
+          ...ambiguous(
+            picked.candidates,
+            `Several runs fit (latest first, at most ${MAX_CANDIDATES}). The list is shown to the athlete. Stop and ask which one; do not pick and do not call other tools.`
+          ),
+          searched,
+        }
       }
       const none = {
         ok: false as const,
         error: 'no_match',
+        searched,
         message: picked.nearest.length
           ? 'No run is within the usual margin of that description. The closest runs are listed to the athlete. Say that nothing fits and ask whether one of them is meant, or for another description.'
           : 'No run matches that description.',

@@ -22,10 +22,10 @@ function run(distanceKm: number | null, daysAgo: number, o: Partial<SearchableRu
 }
 
 describe('pickRun: distance', () => {
-  it('returns the latest run within 2% of the distance asked', () => {
+  it('returns the latest run within the match margin of the distance asked', () => {
     const latest = run(10.1, 2)
     const r = pickRun([run(10.0, 9), latest, run(5, 1)], q({ distanceM: 10000 }))
-    expect(r).toMatchObject({ kind: 'single', match: 'exact', why: 'tight' })
+    expect(r).toMatchObject({ kind: 'single', match: 'exact', why: 'within_margin' })
     expect(r.kind === 'single' && r.run.id).toBe(latest.id)
   })
 

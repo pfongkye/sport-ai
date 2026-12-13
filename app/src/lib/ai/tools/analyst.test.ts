@@ -188,6 +188,24 @@ describe('searchRuns', () => {
     expect(byName).toMatchObject({ ok: true, activityId: b })
   })
 
+  it('takes a race name: the marathon is 42.195 km whatever number the model had in mind', async () => {
+    const tools = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7), runRow(b, '2026-11-12T08:00:00.000Z', 42.9)])
+    const r = await tools.searchRuns.execute({ event: 'marathon', distanceKm: 10 })
+    expect(r).toMatchObject({ ok: true, activityId: b, approximate: false })
+    expect(r.searched).toEqual({ distanceKm: 42.195, matchWithinKm: 1, fitWithinKm: 3 })
+    const half = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 21.3)])
+    expect(await half.searchRuns.execute({ event: 'half_marathon' })).toMatchObject({ ok: true, activityId: a })
+    // an unknown event is ignored, the distance given is used
+    expect(await tools.searchRuns.execute({ event: 'parkrun', distanceKm: 7 })).toMatchObject({ ok: true, activityId: a })
+  })
+
+  it('reports the margins it applied, also when it asks or finds nothing', async () => {
+    const two = searchTools([runRow(a, '2026-12-01T08:00:00.000Z', 10.5), runRow(b, '2026-12-08T08:00:00.000Z', 9.5)])
+    expect((await two.searchRuns.execute({ event: '10k' })).searched).toEqual({ distanceKm: 10, matchWithinKm: 0.25, fitWithinKm: 0.7 })
+    const none = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7)])
+    expect((await none.searchRuns.execute({ durationMin: 45 })).searched).toEqual({ durationMin: 45, matchWithinMin: 2, fitWithinMin: 5 })
+  })
+
   it('lists 9.5 km and 10.5 km for a 10 km run, latest first, as a table', async () => {
     const tools = searchTools([runRow(a, '2026-12-01T08:00:00.000Z', 10.5), runRow(b, '2026-12-08T08:00:00.000Z', 9.5)])
     const r = await tools.searchRuns.execute({ distanceKm: 10 })
