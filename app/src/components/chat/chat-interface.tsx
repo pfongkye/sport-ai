@@ -14,7 +14,7 @@ import { RecallToggle } from './recall-toggle'
 import { SessionList, type ChatSession } from './session-list'
 import { KeptNotes, type CoachMemory } from './kept-notes'
 import { AnalystTableView } from './analyst-table'
-import { parseTableBlock, TABLE_FENCE } from '@/lib/ai/analyst/table-block'
+import { CONTEXT_FENCE, parseTableBlock, TABLE_FENCE } from '@/lib/ai/analyst/table-block'
 
 interface Msg {
   id: string
@@ -37,7 +37,7 @@ function hasWideTable(content: string): boolean {
 }
 
 /** Matches the table blocks the analyst writes into its replies. */
-const TABLE_BLOCK_RE = new RegExp('```' + TABLE_FENCE + '[\\s\\S]*?```', 'g')
+const TABLE_BLOCK_RE = new RegExp('```(' + TABLE_FENCE + '|' + CONTEXT_FENCE + ')[\\s\\S]*?```', 'g')
 
 export function ChatInterface() {
   const t = useT()
@@ -570,6 +570,8 @@ const MARKDOWN_COMPONENTS: Components = {
     const code = node?.children?.[0]
     if (code && code.type === 'element' && code.tagName === 'code') {
       const classes = code.properties?.className
+      // The analysis context block is for the coach's memory of the chat, never shown.
+      if (Array.isArray(classes) && classes.includes(`language-${CONTEXT_FENCE}`)) return null
       const isTable = Array.isArray(classes) && classes.includes(`language-${TABLE_FENCE}`)
       if (isTable) {
         const text = code.children.map((c) => (c.type === 'text' ? c.value : '')).join('')

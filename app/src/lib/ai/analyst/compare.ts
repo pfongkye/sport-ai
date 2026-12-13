@@ -145,15 +145,19 @@ export interface ReferenceComparison<T extends SearchableRun> {
   others: ReferenceColumn<T>[]
   /** Runs with no GPS and no pace stream: not compared. */
   notCompared: { run: T; reason: 'no_distance_data' }[]
+  /** True when only some of the reference laps are compared (the total row covers only those). */
+  subset?: boolean
 }
 
 /** Measure each other run over the distance ranges of the reference run's recorded laps. */
 export function compareToReferenceLaps<T extends SearchableRun>(
   reference: T,
   laps: LapSplit[],
-  others: { run: T; series: RunSeries | null }[]
+  others: { run: T; series: RunSeries | null }[],
+  /** Only these lap numbers (the others still position the laps by distance). null = all. */
+  only: number[] | null = null
 ): ReferenceComparison<T> {
-  const segments = referenceSegments(laps)
+  const segments = referenceSegments(laps).filter((s) => only == null || only.includes(s.lapIndex))
   const columns: ReferenceColumn<T>[] = []
   const notCompared: ReferenceComparison<T>['notCompared'] = []
   for (const o of others) {
@@ -169,5 +173,5 @@ export function compareToReferenceLaps<T extends SearchableRun>(
       driftPct: o.run.distanceM && o.run.distanceM > 0 ? ((series.totalM - o.run.distanceM) / o.run.distanceM) * 100 : null,
     })
   }
-  return { reference, segments, others: columns, notCompared }
+  return { reference, segments, others: columns, notCompared, subset: only != null && only.length < referenceSegments(laps).length }
 }

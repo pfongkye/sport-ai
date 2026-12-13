@@ -20,8 +20,18 @@ export interface DistPoint {
   d: number
 }
 
+/** A GPS position with its time and cumulative distance, in recorded order. */
+export interface TrackPoint {
+  t: number
+  d: number
+  lat: number
+  lng: number
+}
+
 export interface RunSeries {
   dist: DistPoint[]
+  /** GPS positions aligned with `dist`; only when the distance comes from GPS. */
+  track?: TrackPoint[]
   hr: Scalar[]
   altitude: Scalar[]
   cadence: Scalar[]
@@ -54,6 +64,7 @@ function scalars(points: StreamPoint[] | undefined): Scalar[] {
  */
 export function buildRunSeries(streams: RawStreams): RunSeries | null {
   let dist: DistPoint[] = []
+  const track: TrackPoint[] = []
   let distanceSource: 'gps' | 'pace' = 'gps'
 
   const latlng = (streams.latlng ?? [])
@@ -66,8 +77,13 @@ export function buildRunSeries(streams: RawStreams): RunSeries | null {
       const v = p.v as [number, number]
       if (prev) cum += haversineM(prev, v)
       prev = v
-      if (dist.length && dist[dist.length - 1].t === p.t) dist[dist.length - 1].d = cum
-      else dist.push({ t: p.t, d: cum })
+      if (dist.length && dist[dist.length - 1].t === p.t) {
+        dist[dist.length - 1].d = cum
+        track[track.length - 1] = { t: p.t, d: cum, lat: v[0], lng: v[1] }
+      } else {
+        dist.push({ t: p.t, d: cum })
+        track.push({ t: p.t, d: cum, lat: v[0], lng: v[1] })
+      }
     }
   } else {
     const pace = scalars(streams.pace)
@@ -88,6 +104,7 @@ export function buildRunSeries(streams: RawStreams): RunSeries | null {
     hr: scalars(streams.heartrate),
     altitude: scalars(streams.altitude),
     cadence: scalars(streams.cadence),
+    ...(distanceSource === 'gps' ? { track } : {}),
     distanceSource,
     totalM: dist[dist.length - 1].d,
     durationS: dist[dist.length - 1].t - dist[0].t,

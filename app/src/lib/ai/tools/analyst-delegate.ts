@@ -12,7 +12,7 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
   return createTool({
     id: 'askRunAnalyst',
     description:
-      'Ask the run data analyst to measure a recorded run: laps and splits, the fastest N x L metre segments ("my 4 fastest 100 m"), an interval session with its reps and rests ("2x4x100m"), a breakdown every N metres, or pace and heart rate over a stretch. It uses recorded laps when they exist and exact GPS measurements otherwise, and returns an answer plus tables that the app shows to the athlete. It also FINDS the run the athlete describes ("my marathon", "my 10 km run", "the run on Tuesday morning") and, when several runs fit, shows the athlete a list to choose from. Write a self-contained question: include the run as the athlete described it (distance, name, date as YYYY-MM-DD, time of day; "last run" only if that is all they said), the distances and counts they asked for, and the structure if they described one. If the request is unclear it answers with needsClarification and you must ask the athlete. If it could not find or analyse something it says so with the reason. Also compares 2 to 6 runs (fastest segment of one length, or lap by lap when the laps are the same length). Not for plans or advice.',
+      'Ask the run data analyst to measure a recorded run: laps and splits, the fastest N x L metre segments ("my 4 fastest 100 m"), an interval session with its reps and rests ("2x4x100m"), a breakdown every N metres, or pace and heart rate over a stretch. It uses recorded laps when they exist and exact GPS measurements otherwise, and returns an answer plus tables that the app shows to the athlete. It also FINDS the run the athlete describes ("my marathon", "my 10 km run", "the run on Tuesday morning") and, when several runs fit, shows the athlete a list to choose from. Write a self-contained question: include the run as the athlete described it (distance, name, date as YYYY-MM-DD, time of day; "last run" only if that is all they said), the distances and counts they asked for, and the structure if they described one. If the request is unclear it answers with needsClarification and you must ask the athlete. If it could not find or analyse something it says so with the reason. Also compares 2 to 6 runs: the fastest segment of one length, or the recorded laps of one run on the SAME STRETCHES of road in the other runs (found by GPS), optionally only some laps (lap numbers or a pace condition). Include the activityIds and lap numbers from earlier answers when the athlete refers back to them. Not for plans or advice.',
     inputSchema: z.object({
       question: z
         .string()
@@ -23,7 +23,7 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
       if (!question) return { ok: false, message: 'No question given.' }
       if (!runAnalyst) return { ok: false, message: 'The run analyst is not available.' }
       try {
-        const { answer, tables, tablesDropped, clarification } = await runAnalyst(question)
+        const { answer, tables, tablesDropped, clarification, context } = await runAnalyst(question)
         if (clarification) {
           // The analyst could not go on without a decision. Do not pass on partial results: the coach asks.
           return {
@@ -39,6 +39,7 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
           ok: true,
           answer,
           tables,
+          ...(context && context.runs.length ? { context } : {}),
           ...(tablesDropped > 0 ? { tablesDropped } : {}),
           note: [
             tables.length

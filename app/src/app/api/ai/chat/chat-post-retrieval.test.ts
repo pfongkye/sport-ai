@@ -14,9 +14,10 @@ vi.mock('@/lib/ai/provider', () => ({
   resolveUserAISettings: async () => ({ settings: {}, userApiKey: userKey }),
 }))
 vi.mock('@/lib/ai/readiness', () => ({ computeReadiness: async () => null }))
+const agentCalls = vi.hoisted(() => [] as unknown[][])
 vi.mock('@/lib/ai/agents/coach', () => ({
   buildCoachAgent: async () => ({}),
-  streamAgentText: async () => ({
+  streamAgentText: async (_agent: unknown, messages: unknown[]) => (agentCalls.push(messages), {
     textStream: (async function* () {
       yield 'Hello'
     })(),
@@ -117,5 +118,25 @@ describe('POST /api/ai/chat retrieval', () => {
     expect(await drain(res)).toBe('Hello')
     expect(rpc).not.toHaveBeenCalled()
     expect(userRow().embedding).toBeNull()
+  })
+})
+
+describe('history sent to the coach', () => {
+  it('turns tables and analysis notes in earlier replies into short text, so nothing is cut mid-table', async () => {
+    const table = { version: 1, title: 'Fastest 3 recorded laps', columns: [{ key: 'lap', label: 'Lap' }, { key: 'pace', label: 'Pace' }], rows: [{ kind: 'normal', cells: { lap: '3', pace: '4:34 /km' } }] }
+    const ctx = { runs: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', date: '2026-12-13' }], laps: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', laps: [1, 3, 5] }] }
+    const reply = 'Here.\n\n```sportai-table\n' + JSON.stringify(table) + '\n```\n\n```sportai-context\n' + JSON.stringify(ctx) + '\n```\n\nDone.'
+    agentCalls.length = 0
+    await POST(
+      new Request('http://x/api/ai/chat', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: 's1', messages: [{ role: 'user', content: 'laps' }, { role: 'assistant', content: reply + ' '.repeat(9000) }, { role: 'user', content: 'compare those laps with Sunday' }] }),
+      })
+    )
+    const sent = (agentCalls[0] as { role: string; content: string }[]).find((m) => m.role === 'assistant')!
+    expect(sent.content).toContain('[Table shown to the athlete: Fastest 3 recorded laps. Lap | Pace: 3 | 4:34 /km]')
+    expect(sent.content).toContain('[Analysis used: runs 2026-12-13 = activityId 550e8400-e29b-41d4-a716-4466554400d0; laps 1, 3, 5 of activityId 550e8400-e29b-41d4-a716-4466554400d0]')
+    expect(sent.content).not.toContain('sportai-table')
+    expect(sent.content).toContain('Done.')
   })
 })

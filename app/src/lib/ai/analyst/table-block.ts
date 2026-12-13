@@ -70,3 +70,58 @@ export function asAnalystTable(data: unknown): AnalystTable | null {
   if (!rowsOk) return null
   return t as AnalystTable
 }
+
+export const CONTEXT_FENCE = 'sportai-context'
+
+/** The runs (and laps) an analysis used, kept in the reply so a follow-up question can refer to them. */
+export interface AnalysisContext {
+  runs: { activityId: string; date: string; startTime?: string; distanceM?: number | null }[]
+  /** Lap numbers shown or compared, per run. */
+  laps: { activityId: string; laps: number[] }[]
+}
+
+/** Hidden block (the chat does not render it); the coach reads it in the history. */
+export function encodeContextBlock(c: AnalysisContext): string {
+  return `\n\n\`\`\`${CONTEXT_FENCE}\n${JSON.stringify(c)}\n\`\`\`\n\n`
+}
+
+const BLOCK_RE = new RegExp('```(' + TABLE_FENCE + '|' + CONTEXT_FENCE + ')\\n([\\s\\S]*?)\\n```', 'g')
+const MAX_SUMMARY_ROWS = 30
+
+function oneLine(s: string): string {
+  return s.replace(/\s+/g, ' ').trim()
+}
+
+/** Short text for one table: title, columns, then each row as "a | b | c". */
+export function summarizeTable(t: AnalystTable): string {
+  const head = t.columns.map((c) => oneLine(c.label)).join(' | ')
+  const rows = t.rows.slice(0, MAX_SUMMARY_ROWS).map((r) => t.columns.map((c) => oneLine(r.cells[c.key] ?? '')).join(' | '))
+  const more = t.rows.length > MAX_SUMMARY_ROWS ? `; ... ${t.rows.length - MAX_SUMMARY_ROWS} more rows` : ''
+  return `[Table shown to the athlete: ${oneLine(t.title)}${t.subtitle ? ` (${oneLine(t.subtitle)})` : ''}. ${head}: ${rows.join('; ')}${more}]`
+}
+
+function summarizeContext(c: AnalysisContext): string {
+  const runs = c.runs.map((r) => `${r.date}${r.startTime ? ' ' + r.startTime : ''}${r.distanceM ? ` ${(r.distanceM / 1000).toFixed(2)} km` : ''} = activityId ${r.activityId}`)
+  const laps = c.laps.map((l) => `laps ${l.laps.join(', ')} of activityId ${l.activityId}`)
+  return `[Analysis used: runs ${runs.join('; ')}${laps.length ? `; ${laps.join('; ')}` : ''}]`
+}
+
+/**
+ * A stored reply as the model should read it later: every table becomes a one-line summary and
+ * the context block a short note, so long replies are not cut in the middle of a table and the
+ * runs and laps used stay known. Malformed blocks are dropped.
+ */
+export function compactForModel(content: string): string {
+  return content.replace(BLOCK_RE, (_m, kind: string, json: string) => {
+    if (kind === TABLE_FENCE) {
+      const t = parseTableBlock(json)
+      return t ? summarizeTable(t) : ''
+    }
+    try {
+      const c = JSON.parse(json) as AnalysisContext
+      return Array.isArray(c?.runs) && Array.isArray(c?.laps) ? summarizeContext(c) : ''
+    } catch {
+      return ''
+    }
+  })
+}

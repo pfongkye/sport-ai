@@ -6,9 +6,11 @@ import { makeT } from '../src/lib/i18n/translate'
 import { buildRunSeries } from '../src/lib/ai/analyst/series'
 import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
-import { bestSegmentsTable, candidatesTable, intervalsTable, lapCompareTable, lapsTable, referenceCompareTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
-import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
+import { bestSegmentsTable, candidatesTable, intervalsTable, courseCompareTable, lapCompareTable, lapsTable, referenceCompareTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
+import { encodeContextBlock, encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { selectLaps } from '../src/lib/ai/analyst/laps'
+import { compareOnCourse } from '../src/lib/ai/analyst/course'
+import { E, N, routeRun } from '../src/lib/ai/analyst/__fixtures__/route'
 import { readStoredLaps } from '../src/lib/ai/analyst/load'
 import { compareLaps, compareSegments, compareToReferenceLaps } from '../src/lib/ai/analyst/compare'
 import { syntheticRun } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
@@ -466,6 +468,63 @@ for (const locale of ['en', 'fr'] as const) {
     await guards(page, project, { checkNav: locale === 'en' })
     await showTable(table)
     await shot(page, project, `laps-under-5-${locale}`)
+  })
+}
+
+function courseReply(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  const run = (id: string, date: string, distanceM: number) => ({ id, startedAt: `${date}T11:00:00Z`, localDate: date, localTime: '12:00', distanceM, durationS: 3000, name: null })
+  const l = (m: number, s: number) => ({ m, s })
+  // today: laps of different lengths along an L-shaped route, the fast ones under 5:00 /km
+  const plan = [l(2160, 622), l(1720, 578), l(2440, 668), l(1580, 540)]
+  const legs = plan.map((p, i) => ({ ...(i % 2 ? N : E), m: p.m, speed: p.m / p.s }))
+  let t = 0
+  const laps = plan.map((p, i) => {
+    const lap = { lapIndex: i + 1, startTimeS: t, durationS: p.s, distanceM: p.m }
+    t += p.s
+    return lap
+  })
+  const today = buildRunSeries({ latlng: routeRun(legs) })!
+  // Sunday: starts 800 m earlier on another street, then runs the same road at other paces
+  const sundayLegs = [{ ...N, m: 500, speed: 3 }, { ...E, m: 800, speed: 3 }, ...plan.map((p, i) => ({ ...(i % 2 ? N : E), m: p.m, speed: (p.m / p.s) * (i === 2 ? 0.95 : 1.03) }))]
+  const sunday = buildRunSeries({ latlng: routeRun(sundayLegs, { x0: -800, y0: -500 }) })!
+  const sel = [1, 3]
+  const cmp = compareOnCourse({ run: run('today', '2026-12-13', 14320), series: today, laps }, [{ run: run('sun', '2026-12-07', 9200), series: sunday }], sel)
+  const context = encodeContextBlock({ runs: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', date: '2026-12-13' }], laps: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', laps: sel }] })
+  return (locale === 'fr' ? 'Sur les mêmes tronçons, le tour 3 était plus lent dimanche.' : 'On the same stretches, lap 3 was slower on Sunday.') + encodeTableBlock(courseCompareTable(cmp, ctx)) + context
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`selected laps compared on the same GPS stretches; the context note stays hidden (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Compare ces tours avec les mêmes segments de dimanche' : 'Compare those laps with the same segments from Sunday', created_at: '2026-12-13T19:00:00Z' },
+            { id: 'h2', role: 'assistant', content: courseReply(locale), created_at: '2026-12-13T19:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const table = page.getByTestId('analyst-table')
+    await expect(table.getByText(locale === 'fr' ? 'Tours enregistrés du 2026-12-13 sur les mêmes tronçons' : 'Recorded laps of 2026-12-13 on the same stretches')).toBeVisible()
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(3) // laps 1 and 3 + total
+    await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+    await expect(rows.nth(1).locator('td').nth(0)).toHaveText('3')
+    // lap 3 keeps its real position on today's run (after laps 1 and 2)
+    await expect(rows.nth(1).locator('td').nth(1)).toHaveText(locale === 'fr' ? '3,88–6,32' : '3.88–6.32')
+    await expect(table.getByRole('columnheader').nth(3)).toContainText(locale === 'fr' ? 'même route' : 'same road')
+    // the analysis context block is never rendered
+    await expect(page.getByText('sportai-context')).toHaveCount(0)
+    await expect(page.getByText('550e8400-e29b-41d4-a716-4466554400d0')).toHaveCount(0)
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(table)
+    await shot(page, project, `compare-same-stretch-${locale}`)
   })
 }
 
