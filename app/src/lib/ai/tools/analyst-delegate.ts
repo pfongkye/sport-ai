@@ -12,7 +12,7 @@ export function buildAskRunAnalystTool(runAnalyst?: (question: string) => Promis
   return createTool({
     id: 'askRunAnalyst',
     description:
-      'Ask the run data analyst to measure a recorded run: laps and splits, the fastest N x L metre segments ("my 4 fastest 100 m"), an interval session with its reps and rests ("2x4x100m"), a breakdown every N metres, or pace and heart rate over a stretch. It uses recorded laps when they exist and exact GPS measurements otherwise, and returns an answer plus tables that the app shows to the athlete. Write a self-contained question: include the run (date as YYYY-MM-DD, or "last run"), the distances and counts the athlete asked for, and the structure if they described one. Not for plans or advice.',
+      'Ask the run data analyst to measure a recorded run: laps and splits, the fastest N x L metre segments ("my 4 fastest 100 m"), an interval session with its reps and rests ("2x4x100m"), a breakdown every N metres, or pace and heart rate over a stretch. It uses recorded laps when they exist and exact GPS measurements otherwise, and returns an answer plus tables that the app shows to the athlete. It also FINDS the run the athlete describes ("my marathon", "my 10 km run", "the run on Tuesday morning") and, when several runs fit, shows the athlete a list to choose from. Write a self-contained question: include the run as the athlete described it (distance, name, date as YYYY-MM-DD, time of day; "last run" only if that is all they said), the distances and counts they asked for, and the structure if they described one. Not for plans or advice.',
     inputSchema: z.object({
       question: z
         .string()

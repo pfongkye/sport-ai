@@ -3,7 +3,7 @@ import { makeT } from '@/lib/i18n/translate'
 import { buildRunSeries } from './series'
 import { detectIntervals } from './intervals'
 import { bestNonOverlapping } from './segments'
-import { bestSegmentsTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
+import { bestSegmentsTable, candidatesTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
 import { asAnalystTable, encodeTableBlock, parseTableBlock, TABLE_FENCE } from './table-block'
 import { textWithTablesStream } from './stream'
 import { twoByFourByHundred } from './__fixtures__/synthetic-run'
@@ -31,6 +31,8 @@ describe('formatting', () => {
     expect(fmtDistance(100, ctxEn)).toBe('100 m')
     expect(fmtDistance(103.4, ctxEn)).toBe('103.4 m')
     expect(fmtDistance(5020, ctxFr)).toBe('5,02 km')
+    expect(fmtSeconds(11565, 'en')).toBe('3:12:45')
+    expect(fmtSeconds(3599.4, 'en')).toBe('59:59.4')
     expect(fmtClock(754)).toBe('12:34')
     expect(fmtClock(3725)).toBe('1:02:05')
   })
@@ -87,6 +89,27 @@ describe('laps table', () => {
       ctxEn
     )
     expect(table.rows[0].cells).toMatchObject({ index: '1', distance: '1.00 km', time: '5:00.0', pace: '5:00 /km', hr: '150 / 160', cadence: '–' })
+  })
+})
+
+describe('candidates table', () => {
+  const runs = [
+    { id: 'a', startedAt: '2026-12-08T08:00:00Z', localDate: '2026-12-08', localTime: '09:00', distanceM: 9500, durationS: 3135, name: null },
+    { id: 'b', startedAt: '2026-11-12T08:00:00Z', localDate: '2026-11-12', localTime: '08:30', distanceM: 42300, durationS: 12600, name: 'Marathon de Paris' },
+  ]
+  it('numbers the runs, shows date and start time, long durations as h:mm:ss, and a dash for the missing name', () => {
+    const t = candidatesTable('Which?', runs, ctxEn, ['Pick one'])
+    expect(t.rows.map((r) => r.cells)).toEqual([
+      { index: '1', when: '2026-12-08 09:00', distance: '9.50 km', time: '52:15', pace: '5:30 /km', name: '–' },
+      { index: '2', when: '2026-11-12 08:30', distance: '42.30 km', time: '3:30:00', pace: '4:58 /km', name: 'Marathon de Paris' },
+    ])
+    expect(asAnalystTable(t)).not.toBeNull()
+  })
+  it('is translated', () => {
+    const t = candidatesTable(ctxFr.t('analyst.title.candidates'), runs, ctxFr, [ctxFr.t('analyst.note.choose')])
+    expect(t.title).toBe('Quelle sortie voulez-vous dire ?')
+    expect(t.columns.find((c) => c.key === 'name')?.label).toBe('Nom')
+    expect(t.rows[0].cells.distance).toBe('9,50 km')
   })
 })
 

@@ -6,6 +6,7 @@ import { formatNumber } from '@/lib/utils'
 import type { AnalystTable, TableColumn, TableRow } from './table-block'
 import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
+import type { SearchableRun } from './search'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -16,8 +17,9 @@ export interface FormatCtx {
   units: Units
 }
 
-/** Seconds as "17.4" under a minute, "1:05.3" above. One decimal, locale decimal separator. */
+/** Seconds as "17.4 s" under a minute, "1:05.3" under an hour, "3:12:45" from an hour. */
 export function fmtSeconds(s: number, locale: Locale): string {
+  if (s >= 3600) return fmtClock(s)
   if (s < 60) return `${formatNumber(s, 1, locale)} s`
   const m = Math.floor(s / 60)
   const rest = s - m * 60
@@ -243,6 +245,43 @@ export function intervalsTable(
     subtitle: subtitle(run, ctx),
     columns: segmentColumns(t),
     rows,
+    footnotes,
+  }
+}
+
+/**
+ * Runs that fit a description, latest first, numbered so the athlete can answer "the 2nd".
+ * Used when the app must ask which run is meant, and when nothing fits (closest runs).
+ */
+export function candidatesTable(
+  title: string,
+  runs: SearchableRun[],
+  ctx: FormatCtx,
+  footnotes: string[]
+): AnalystTable {
+  const { t } = ctx
+  return {
+    version: 1,
+    title,
+    columns: [
+      col('index', t('analyst.col.index'), 'left'),
+      col('when', t('analyst.col.date'), 'left'),
+      col('distance', t('analyst.col.distance')),
+      col('time', t('analyst.col.time')),
+      col('pace', t('analyst.col.pace')),
+      col('name', t('analyst.col.name'), 'left'),
+    ],
+    rows: runs.map((r, i) => ({
+      kind: 'normal',
+      cells: {
+        index: String(i + 1),
+        when: `${r.localDate} ${r.localTime}`,
+        distance: r.distanceM ? fmtDistance(r.distanceM, ctx) : DASH,
+        time: r.durationS ? fmtClock(r.durationS) : DASH,
+        pace: r.distanceM && r.durationS ? fmtPace((r.durationS / r.distanceM) * 1000, ctx.units) : DASH,
+        name: r.name ?? DASH,
+      },
+    })),
     footnotes,
   }
 }

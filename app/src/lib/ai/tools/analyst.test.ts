@@ -6,7 +6,7 @@ import { twoByFourByHundred } from '../analyst/__fixtures__/synthetic-run'
 import { buildAnalystTools } from './analyst'
 import { buildAnalystSystemPrompt } from '../prompts/analyst'
 
-const EXPECTED = ['detectIntervals', 'findRuns', 'getBestSegments', 'getRecordedLaps', 'getRunOverview', 'getSplitsEvery', 'measureSegments']
+const EXPECTED = ['detectIntervals', 'findRuns', 'getBestSegments', 'getRecordedLaps', 'getRunOverview', 'getSplitsEvery', 'measureSegments', 'searchRuns']
 const RUN_ID = '550e8400-e29b-41d4-a716-446655440000'
 const OTHER_ID = '550e8400-e29b-41d4-a716-446655440001'
 const laps = [
@@ -164,6 +164,115 @@ describe('buildAnalystTools', () => {
   })
 })
 
+function runRow(id: string, startedAt: string, distanceKm: number, name: string | null = null) {
+  return { id, user_id: 'u1', sport_type: 'run', started_at: startedAt, distance_m: distanceKm * 1000, duration_s: distanceKm * 330, avg_hr_bpm: 150, notes: name, raw_data: null }
+}
+function searchTools(rows: Record<string, unknown>[]) {
+  const db = makeFakeSupabase({ tables: { activities: rows } })
+  return buildAnalystTools(db.client as unknown as SupabaseClient<Database>, 'u1', { locale: 'en', units: 'metric', timeZone: 'Europe/Paris' }) as unknown as ReturnType<typeof setup>
+}
+
+describe('searchRuns', () => {
+  const a = '550e8400-e29b-41d4-a716-4466554400a1'
+  const b = '550e8400-e29b-41d4-a716-4466554400a2'
+
+  it('finds the marathon a month ago instead of the latest 7 km run', async () => {
+    const tools = searchTools([
+      runRow(a, '2026-12-08T08:00:00.000Z', 7),
+      runRow(b, '2026-11-12T08:00:00.000Z', 42.3, 'Marathon de Paris'),
+    ])
+    const r = await tools.searchRuns.execute({ distanceKm: 42.195, durationMin: null, text: null, date: null, dateFrom: null, dateTo: null, timeOfDay: null, startTime: null })
+    expect(r).toMatchObject({ ok: true, activityId: b, date: '2026-11-12', approximate: false })
+    // the same by name
+    const byName = await tools.searchRuns.execute({ text: 'marathon' })
+    expect(byName).toMatchObject({ ok: true, activityId: b })
+  })
+
+  it('takes a race name: the marathon is 42.195 km whatever number the model had in mind', async () => {
+    const tools = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7), runRow(b, '2026-11-12T08:00:00.000Z', 42.9)])
+    const r = await tools.searchRuns.execute({ event: 'marathon', distanceKm: 10 })
+    expect(r).toMatchObject({ ok: true, activityId: b, approximate: false })
+    expect(r.searched).toEqual({ distanceKm: 42.195, matchWithinKm: 1, fitWithinKm: 3 })
+    const half = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 21.3)])
+    expect(await half.searchRuns.execute({ event: 'half_marathon' })).toMatchObject({ ok: true, activityId: a })
+    // an unknown event is ignored, the distance given is used
+    expect(await tools.searchRuns.execute({ event: 'parkrun', distanceKm: 7 })).toMatchObject({ ok: true, activityId: a })
+  })
+
+  it('reports the margins it applied, also when it asks or finds nothing', async () => {
+    const two = searchTools([runRow(a, '2026-12-01T08:00:00.000Z', 10.5), runRow(b, '2026-12-08T08:00:00.000Z', 9.5)])
+    expect((await two.searchRuns.execute({ event: '10k' })).searched).toEqual({ distanceKm: 10, matchWithinKm: 0.25, fitWithinKm: 0.7 })
+    const none = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7)])
+    expect((await none.searchRuns.execute({ durationMin: 45 })).searched).toEqual({ durationMin: 45, matchWithinMin: 2, fitWithinMin: 5 })
+  })
+
+  it('lists 9.5 km and 10.5 km for a 10 km run, latest first, as a table', async () => {
+    const tools = searchTools([runRow(a, '2026-12-01T08:00:00.000Z', 10.5), runRow(b, '2026-12-08T08:00:00.000Z', 9.5)])
+    const r = await tools.searchRuns.execute({ distanceKm: 10 })
+    expect(r).toMatchObject({ ok: false, error: 'ambiguous' })
+    expect(r.candidates.map((x: { activityId: string }) => x.activityId)).toEqual([b, a])
+    expect(r.table.rows.map((x: { cells: { index: string; distance: string } }) => [x.cells.index, x.cells.distance])).toEqual([['1', '9.50 km'], ['2', '10.50 km']])
+    expect(r.table.title).toBe('Which run do you mean?')
+    expect(r.message).toContain('do not call other tools')
+  })
+
+  it('returns the latest run when the two latest are about the same distance, flagged approximate', async () => {
+    const tools = searchTools([runRow(a, '2026-12-01T08:00:00.000Z', 9.55), runRow(b, '2026-12-08T08:00:00.000Z', 9.5)])
+    const r = await tools.searchRuns.execute({ distanceKm: 10 })
+    expect(r).toMatchObject({ ok: true, activityId: b, approximate: true })
+    expect(r.note).toContain('closest fit')
+  })
+
+  it('gives the closest runs and no pick when nothing fits', async () => {
+    const tools = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7), runRow(b, '2026-11-01T08:00:00.000Z', 21)])
+    const r = await tools.searchRuns.execute({ distanceKm: 42.195 })
+    expect(r).toMatchObject({ ok: false, error: 'no_match' })
+    expect(r.nearest[0].activityId).toBe(b)
+    expect(r.table.title).toBe('No run fits. Closest runs:')
+    expect((await searchTools([]).searchRuns.execute({ distanceKm: 10 })).table).toBeUndefined()
+  })
+
+  it('searches by duration, time of day (local) and date range', async () => {
+    const tools = searchTools([
+      { ...runRow(a, '2026-12-08T06:30:00.000Z', 9), duration_s: 45 * 60 }, // 07:30 in Paris
+      { ...runRow(b, '2026-12-05T17:00:00.000Z', 12), duration_s: 70 * 60 }, // 18:00 in Paris
+    ])
+    expect(await tools.searchRuns.execute({ durationMin: 45 })).toMatchObject({ ok: true, activityId: a })
+    expect(await tools.searchRuns.execute({ timeOfDay: 'evening' })).toMatchObject({ ok: true, activityId: b, startTime: '18:00' })
+    expect(await tools.searchRuns.execute({ dateFrom: '2026-12-01', dateTo: '2026-12-06' })).toMatchObject({ ok: true, activityId: b })
+    expect(await tools.searchRuns.execute({ startTime: '07:00' })).toMatchObject({ ok: true, activityId: a })
+  })
+
+  it('ignores invalid arguments instead of failing, and without criteria returns the latest run', async () => {
+    const tools = searchTools([runRow(a, '2026-12-08T08:00:00.000Z', 7), runRow(b, '2026-11-01T08:00:00.000Z', 21)])
+    const r = await tools.searchRuns.execute({ distanceKm: -5, durationMin: 99999, timeOfDay: 'lunch', date: 'yesterday', startTime: '25:99' })
+    expect(r).toMatchObject({ ok: true, activityId: a })
+    expect(tools.searchRuns.inputSchema.safeParse({}).success).toBe(true)
+    expect(tools.searchRuns.inputSchema.safeParse({ distanceKm: 42.195, text: 'marathon' }).success).toBe(true)
+  })
+
+  it("never searches another athlete's runs", async () => {
+    const tools = searchTools([{ ...runRow(a, '2026-12-08T08:00:00.000Z', 42.2), user_id: 'someone-else' }])
+    expect(await tools.searchRuns.execute({ distanceKm: 42.195 })).toMatchObject({ ok: false, error: 'no_match' })
+  })
+
+  it('makes every other tool list the candidates when a date has several runs', async () => {
+    const tools = searchTools([runRow(a, '2026-12-08T06:00:00.000Z', 5), runRow(b, '2026-12-08T17:00:00.000Z', 10)])
+    const r = await tools.getRecordedLaps.execute({ date: '2026-12-08' })
+    expect(r).toMatchObject({ ok: false, error: 'ambiguous' })
+    const o = await tools.getRunOverview.execute({ date: '2026-12-08' })
+    expect(o.table.rows).toHaveLength(2)
+    expect(o.table.rows[0].cells.when).toBe('2026-12-08 18:00')
+  })
+
+  it('findRuns lists the latest runs with their start time', async () => {
+    const tools = searchTools([runRow(a, '2026-11-01T08:00:00.000Z', 21), runRow(b, '2026-12-08T08:00:00.000Z', 7)])
+    const r = await tools.findRuns.execute({ limit: 1 })
+    expect(r.runs).toHaveLength(1)
+    expect(r.runs[0]).toMatchObject({ activityId: b, date: '2026-12-08', startTime: '09:00' })
+  })
+})
+
 describe('buildAnalystSystemPrompt', () => {
   it('carries the date, zone, units, reply language and the accuracy rules', () => {
     const p = buildAnalystSystemPrompt({ today: '2026-12-12', timeZone: 'Europe/Paris', units: 'metric', language: 'fr' })
@@ -173,6 +282,8 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('Every number you write comes from a tool result')
     expect(p).toContain('getRecordedLaps')
     expect(p).toContain('Do not recompute what was recorded')
+    expect(p).toContain('call searchRuns first')
+    expect(p).toContain('approximate=true')
     expect(p).not.toMatch(/training plan for/i)
   })
 })

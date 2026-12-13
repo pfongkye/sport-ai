@@ -993,6 +993,30 @@ There is one chat, with the coach. When a question needs a recorded run measured
 - "Pace and heart rate every 100 m": a segment table (up to 120 rows).
 - "Splits of my last run": the laps recorded by the watch or Strava when they exist (not recomputed), else values derived from the GPS track, labelled as derived.
 
+Finding the run: describe it ("my marathon", "my 10 km run", "my 45 minute run", "the run last Tuesday morning", a word from its name). One matching run is used directly. If several runs are about that size (for example 9.5 km and 10.5 km for "my 10 km"), you get a numbered list, latest first, and choose by number or date. If the two latest are about the same size, the latest is used and its real distance is stated. If nothing is close, the closest runs are listed and none is picked. Several runs on one date or at one time of day are always listed.
+
+A run "matches" within the first margin and is offered within the second (values from `app/src/lib/ai/analyst/search-margins.ts`):
+
+| Asked distance | Matches within | Offered within | Example |
+|---|---|---|---|
+| up to 3 km | 0.1 km | 0.3 km | |
+| up to 7 km | 0.15 km | 0.4 km | 5 km: 4.85 to 5.15, offered 4.6 to 5.4 |
+| up to 12 km | 0.25 km | 0.7 km | 10 km: 9.75 to 10.25, offered 9.3 to 10.7 |
+| up to 25 km | 0.4 km | 1.2 km | half marathon: 20.7 to 21.5 |
+| up to 35 km | 0.7 km | 2 km | |
+| up to 60 km | 1 km | 3 km | marathon: 41.2 to 43.2, offered 39.2 to 45.2 |
+| over 60 km | 2 km | 6 km | |
+
+| Asked duration | Matches within | Offered within |
+|---|---|---|
+| up to 20 min | 1 min | 3 min |
+| up to 45 min | 2 min | 5 min |
+| up to 90 min | 3 min | 10 min |
+| up to 180 min | 5 min | 15 min |
+| over 180 min | 8 min | 25 min |
+
+Named races (5k, 10k, 15k, 10 miles, half marathon, marathon, 50k) use their official distance. Time of day: morning 5 to 12 h, afternoon 12 to 17 h, evening 17 to 22 h, night 22 to 5 h (local time); start time matches within 60 minutes.
+
 Laps are stored when a file is uploaded (.fit, .tcx) or Strava is synced (one extra Strava request per run). Runs imported before this have no stored laps; re-import them to get laps. Runs without GPS fall back to the pace stream; runs with neither cannot be measured and the analyst says so.
 
 ## Plan form inputs

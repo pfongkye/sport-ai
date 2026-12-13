@@ -719,6 +719,12 @@ export const en = {
   'analyst.note.exact': 'Each rep is cut to exactly {length} m inside the detected effort. Rest is the time between two reps.',
   'analyst.note.unmatched': '{count} detected effort(s) are shorter than {length} m and are shown as measured.',
   'analyst.note.shortSegments': 'Very short segments carry more GPS error.',
+  'analyst.col.date': 'Date',
+  'analyst.col.name': 'Name',
+  'analyst.title.candidates': 'Which run do you mean?',
+  'analyst.title.nearest': 'No run fits. Closest runs:',
+  'analyst.note.choose': 'Latest first. Tell me the number, or the date, of the run you mean.',
+  'analyst.note.nearest': 'Nothing is within the usual margin of what you asked. Tell me if one of these is the run, or describe it differently.',
 } as const
 
 export type DictKey = keyof typeof en
