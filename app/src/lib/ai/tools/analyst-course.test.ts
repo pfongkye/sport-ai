@@ -106,7 +106,34 @@ describe('compareRuns by laps on the same GPS stretches (default)', () => {
     expect(await cmp(tools(SUNDAY_ELSEWHERE), { fasterThan: '3:00' })).toMatchObject({ ok: false, error: 'no_lap_matches' })
     expect(await cmp(tools(SUNDAY_ELSEWHERE), { fasterThan: 'quick' })).toMatchObject({ ok: false, error: 'invalid_pace' })
     expect(await cmp(tools(SUNDAY_ELSEWHERE), { matchBy: 'shape' })).toMatchObject({ ok: false, error: 'invalid_match' })
-    expect(await cmp(tools(SUNDAY_ELSEWHERE), { matchBy: 'lap_number' })).toMatchObject({ ok: false, error: 'laps_missing' })
+    // lap number against lap number is impossible when Sunday has no laps: the same stretches are used, and the table says so
+    const byNumber = await cmp(tools(SUNDAY_ELSEWHERE), { matchBy: 'lap_number' })
+    expect(byNumber).toMatchObject({ ok: true, mode: 'same_stretch_gps' })
+    expect(byNumber.table.footnotes[0]).toContain('instead of by lap number')
+  })
+})
+
+describe('a run without recorded laps is computed, never a reason to refuse (the "Sunday has no laps" screenshot)', () => {
+  it('"compare with Sunday\'s laps": Sunday named as the reference, today\'s laps used, Sunday computed from its GPS', async () => {
+    const r = await cmp(tools(SUNDAY_ELSEWHERE), { referenceActivityId: SUN, fasterThan: '4:00' })
+    expect(r).toMatchObject({ ok: true, mode: 'same_stretch_gps', referenceActivityId: REF, lapsFrom: REF, computedFromTrack: [SUN], comparedLaps: [2, 3] })
+    const notes = r.table.footnotes.join(' | ')
+    expect(notes).toContain('2026-12-07 · 1.80 km has no recorded laps, so the laps of 2026-12-13 · 1.80 km are used.')
+    expect(notes).toContain('its times are computed from its own GPS track, on the laps of 2026-12-13')
+    expect(r.laps.map((l: { others: { passes: unknown[] }[] }) => l.others[0].passes.length)).toEqual([1, 1])
+  })
+
+  it('the default call (no reference, no matchBy) also computes and says so in the table', async () => {
+    const r = await cmp(tools(SUNDAY_ELSEWHERE))
+    expect(r.computedFromTrack).toEqual([SUN])
+    expect(r.adjustments).toBeUndefined()
+    expect(r.table.footnotes[0]).toContain('has no recorded laps: its times are computed from its own GPS track')
+  })
+
+  it('listing the laps of a run without laps points the model to the comparison instead of a refusal', async () => {
+    const r = await tools(SUNDAY_ELSEWHERE).getRecordedLaps.execute({ activityId: SUN, date: null, rankBy: null, top: null, sortBy: null, fasterThan: null, slowerThan: null })
+    expect(r).toMatchObject({ ok: false, error: 'no_recorded_laps' })
+    expect(r.forComparison).toContain('call compareRuns by "laps"')
   })
 })
 

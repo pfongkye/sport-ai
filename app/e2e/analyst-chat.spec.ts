@@ -491,7 +491,10 @@ function courseReply(locale: 'en' | 'fr') {
   const sel = [1, 3]
   const cmp = compareOnCourse({ run: run('today', '2026-12-13', 14320), series: today, laps }, [{ run: run('sun', '2026-12-07', 9200), series: sunday }], sel)
   const context = encodeContextBlock({ runs: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', date: '2026-12-13' }], laps: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', laps: sel }] })
-  return (locale === 'fr' ? 'Sur les mêmes tronçons, le tour 3 était plus lent dimanche.' : 'On the same stretches, lap 3 was slower on Sunday.') + encodeTableBlock(courseCompareTable(cmp, ctx)) + context
+  const table = courseCompareTable(cmp, ctx)
+  // as the tool writes it when Sunday has no recorded laps (tools/analyst.ts withNotes)
+  table.footnotes = [ctx.t('analyst.note.computedLaps', { run: '2026-12-07 · 9.20 km'.replace('.', locale === 'fr' ? ',' : '.'), ref: '2026-12-13 · 14.32 km'.replace('.', locale === 'fr' ? ',' : '.') }), ...(table.footnotes ?? [])]
+  return (locale === 'fr' ? 'Sur les mêmes tronçons, le tour 3 était plus lent dimanche.' : 'On the same stretches, lap 3 was slower on Sunday.') + encodeTableBlock(table) + context
 }
 
 for (const locale of ['en', 'fr'] as const) {
@@ -519,6 +522,8 @@ for (const locale of ['en', 'fr'] as const) {
     // lap 3 keeps its real position on today's run (after laps 1 and 2)
     await expect(rows.nth(1).locator('td').nth(1)).toHaveText(locale === 'fr' ? '3,88–6,32' : '3.88–6.32')
     await expect(table.getByRole('columnheader').nth(3)).toContainText(locale === 'fr' ? 'même route' : 'same road')
+    // Sunday had no recorded laps: the table says its times were computed from its GPS track
+    await expect(table).toContainText(locale === 'fr' ? 'calculés à partir de sa propre trace GPS' : 'computed from its own GPS track')
     // the analysis context block is never rendered
     await expect(page.getByText('sportai-context')).toHaveCount(0)
     await expect(page.getByText('550e8400-e29b-41d4-a716-4466554400d0')).toHaveCount(0)

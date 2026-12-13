@@ -146,6 +146,25 @@ export function buildAnalystTools(
     }
   }
 
+  /** Runs whose segments were computed from their track (no recorded laps), and what the tool adjusted. */
+  function computedNotes(ref: RunRecord, measured: RunRecord[], adjustments: string[]) {
+    const computed = measured.filter((r) => r.laps.length < 2)
+    return {
+      lapsFrom: ref.id,
+      computedFromTrack: computed.map((r) => r.id),
+      ...(adjustments.length ? { adjustments } : {}),
+    }
+  }
+  function withNotes(table: AnalystTable, ref: RunRecord, measured: RunRecord[], adjustments: string[]): AnalystTable {
+    const notes = measured
+      .filter((r) => r.laps.length < 2)
+      .map((r) => {
+        const same = r.localDate === ref.localDate
+        return t('analyst.note.computedLaps', { run: runName(r, ctx, same), ref: runName(ref, ctx, same) })
+      })
+    return { ...table, footnotes: [...adjustments, ...notes, ...(table.footnotes ?? [])] }
+  }
+
   const sourceNote = (series: RunSeries) => (series.distanceSource === 'gps' ? t('analyst.note.gps') : t('analyst.note.pace'))
 
   // ─── searchRuns ──────────────────────────────────────────────────────────
@@ -332,6 +351,9 @@ export function buildAnalystTools(
             run.laps.length === 1
               ? 'Only one lap (the whole run) was recorded, so there are no splits to show.'
               : 'No laps were stored for this run. Laps are saved when a file is uploaded or Strava is synced; runs imported before this feature have none, and re-importing the run stores them. Derived measurements are available through the other tools.',
+          // This answers "list this run's laps" only. It is never a reason to refuse a comparison.
+          forComparison:
+            'To COMPARE this run with a run that has recorded laps, call compareRuns by "laps" with both activityIds: the laps come from the other run and this run is measured on the same stretches of its GPS track. Do not tell the athlete the comparison is impossible.',
         }
       }
       const perMile = context.units === 'imperial'
@@ -560,21 +582,46 @@ export function buildAnalystTools(
       const factsOf = (r: RunRecord) => ({ activityId: r.id, date: r.localDate, startTime: r.localTime, distanceM: r.distanceM })
 
       if (input.by === 'laps') {
-        const matchBy = input.matchBy === 'gps' || input.matchBy === 'distance' || input.matchBy === 'lap_number' ? input.matchBy : null
+        let matchBy = input.matchBy === 'gps' || input.matchBy === 'distance' || input.matchBy === 'lap_number' ? input.matchBy : null
         if (input.matchBy != null && matchBy == null) {
           return { ok: false, error: 'invalid_match', message: 'matchBy must be "gps", "distance" or "lap_number". Nothing was compared.' }
         }
         const hasSelection = (input.lapNumbers?.length ?? 0) > 0 || input.fasterThan != null || input.slowerThan != null
         const withLaps = runs.filter((r) => r.laps.length >= 2)
-        const askedRef = typeof input.referenceActivityId === 'string' ? input.referenceActivityId.trim() : ''
+        let askedRef = typeof input.referenceActivityId === 'string' ? input.referenceActivityId.trim() : ''
         let reference: RunRecord | null = null
+        // What the tool changed from the call, in the athlete's terms. A run without recorded laps is
+        // never a reason to refuse: its segments are computed from its own track (rules below).
+        const adjustments: string[] = []
 
         if (askedRef) {
-          reference = runs.find((r) => r.id === askedRef) ?? null
-          if (!reference) return { ok: false, error: 'reference_not_in_runs', message: 'referenceActivityId must be one of the compared runs. Nothing was compared.' }
-          if (reference.laps.length < 2) {
-            return { ok: false, error: 'reference_has_no_laps', message: `${runName(reference, ctx, true)} has no recorded laps, so its laps cannot be the segments. Nothing was compared.` }
+          const asked = runs.find((r) => r.id === askedRef) ?? null
+          if (!asked) return { ok: false, error: 'reference_not_in_runs', message: 'referenceActivityId must be one of the compared runs. Nothing was compared.' }
+          if (asked.laps.length < 2 && withLaps.length === 1) {
+            // "Compare with Sunday's laps" when Sunday has none: the laps come from the run that has them.
+            adjustments.push(
+              t('analyst.note.refSwapped', {
+                run: runName(asked, ctx, asked.localDate === withLaps[0].localDate),
+                ref: runName(withLaps[0], ctx, asked.localDate === withLaps[0].localDate),
+              })
+            )
+            askedRef = withLaps[0].id
+          } else if (asked.laps.length < 2) {
+            return {
+              ok: false,
+              error: 'reference_has_no_laps',
+              message: `${runName(asked, ctx, true)} has no recorded laps${withLaps.length === 0 ? ' and neither has any other run' : ''}. ${withLaps.length > 1 ? 'Ask which run with recorded laps provides the laps (needsClarification), then call again with that referenceActivityId.' : 'Ask the athlete which segment length to compare, for example every 1 km (needsClarification), then use getSplitsEvery or fastest_segment.'} Nothing was compared.`,
+            }
           }
+          reference = runs.find((r) => r.id === askedRef)!
+        }
+        if (matchBy === 'lap_number' && withLaps.length < runs.length && withLaps.length >= 1) {
+          // Lap 1 against lap 1 is impossible without recorded laps on every run: find the same stretches instead.
+          matchBy = 'gps'
+          adjustments.push(t('analyst.note.lapNumberToGps'))
+        }
+        if (reference) {
+          // reference chosen above
         } else if (withLaps.length === runs.length && (matchBy === 'lap_number' || (matchBy == null && !hasSelection))) {
           const cmp = compareLaps(runs)
           if (cmp.comparable) {
@@ -607,7 +654,7 @@ export function buildAnalystTools(
           return {
             ok: false,
             error: 'laps_missing',
-            message: 'None of these runs has recorded laps (laps are saved at import; re-importing a run stores them). Nothing was compared. A comparison of the fastest stretch of one length (by "fastest_segment" with a length the athlete gives) is still possible.',
+            message: 'None of these runs has recorded laps, so there are no laps to reuse. Ask the athlete which segment length to compare, for example every 1 km or the fastest 400 m (needsClarification), then compare with by "fastest_segment" or measure each run with getSplitsEvery. Nothing was compared.',
           }
         } else {
           return {
@@ -695,7 +742,8 @@ export function buildAnalystTools(
               }),
             })),
             notCompared: course.notCompared.map((n) => ({ ...factsOf(n.run), reason: n.reason })),
-            table: courseCompareTable(course, ctx),
+            ...computedNotes(refRun, course.others.map((o) => o.run), adjustments),
+            table: withNotes(courseCompareTable(course, ctx), refRun, course.others.map((o) => o.run), adjustments),
           }
         }
 
@@ -728,7 +776,8 @@ export function buildAnalystTools(
             }),
           })),
           notCompared: cmp.notCompared.map((n) => ({ ...factsOf(n.run), reason: n.reason })),
-          table: referenceCompareTable(cmp, ctx),
+          ...computedNotes(refRun, cmp.others.map((o) => o.run), adjustments),
+          table: withNotes(referenceCompareTable(cmp, ctx), refRun, cmp.others.map((o) => o.run), adjustments),
         }
       }
 

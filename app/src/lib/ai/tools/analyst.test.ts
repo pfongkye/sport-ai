@@ -295,12 +295,16 @@ describe('compareRuns', () => {
     expect((await t.compareRuns.execute(byDistance([IDS[1], IDS[0]], { referenceActivityId: IDS[0] }))).mode).toBe('same_distance_from_start')
   })
 
-  it('refuses a reference that is not in the compared runs or has no laps', async () => {
+  it('refuses a reference that is not in the compared runs; uses the other run\'s laps when the named one has none', async () => {
     const t = compareSetup([{ laps: recorded }, { speed: 4, seconds: 800 }])
     expect(await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[5] }))).toMatchObject({ error: 'reference_not_in_runs' })
-    const noLaps = await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[1] }))
-    expect(noLaps).toMatchObject({ ok: false, error: 'reference_has_no_laps' })
-    expect(noLaps.message).toContain('Nothing was compared')
+    const swapped = await t.compareRuns.execute(byDistance([IDS[0], IDS[1]], { referenceActivityId: IDS[1] }))
+    expect(swapped).toMatchObject({ ok: true, referenceActivityId: IDS[0], lapsFrom: IDS[0], computedFromTrack: [IDS[1]] })
+    expect(swapped.adjustments[0]).toContain('has no recorded laps, so the laps of')
+    // nothing to swap to: no run has laps
+    const none = await compareSetup([{}, {}]).compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[1] }))
+    expect(none).toMatchObject({ ok: false, error: 'reference_has_no_laps' })
+    expect(none.message).toContain('which segment length')
   })
 
   it('still compares lap by lap when every run has laps of the same length', async () => {
@@ -633,6 +637,8 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('Do NOT answer with fixed 1 km splits')
     expect(p).toContain('with matchBy "gps" (the default)')
     expect(p).toContain('use those ids directly in every tool')
+    expect(p).toContain('A run without recorded laps can always be compared')
+    expect(p).toContain('do not call getRecordedLaps on that run first')
     expect(p).toContain('call compareRuns')
     expect(p).toContain('never rank, sort or compare numbers in your head')
     expect(p).toContain('do not try several lengths')

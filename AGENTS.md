@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 106. A run without recorded laps is computed from its own track, never a reason to refuse a comparison
+
+- Symptom: "compare with Sunday's laps" answered "the 6 December run has no recorded laps, re-import it". Cause: the wording made the analyst call `getRecordedLaps` on Sunday (or name Sunday as `referenceActivityId`, or use `matchBy: "lap_number"`), each of which refused, and the "never substitute" rule (#102) made it stop there.
+- Fix (`tools/analyst.ts` `compareRuns by "laps"`): a `referenceActivityId` without laps when exactly one run has laps switches to that run (`analyst.note.refSwapped`); `matchBy: "lap_number"` with a run lacking laps becomes `"gps"` (`analyst.note.lapNumberToGps`). Every run measured without recorded laps gets a footnote "its times are computed from its own GPS track" (`analyst.note.computedLaps`). Results carry `lapsFrom`, `computedFromTrack` and `adjustments`. `getRecordedLaps` on a run without laps adds `forComparison`, pointing to `compareRuns`. Prompts (analyst and coach) say a missing lap list never blocks a comparison and not to call `getRecordedLaps` on that run first.
+- Still refused: no run has laps (ask a segment length instead: `fastest_segment` or `getSplitsEvery`), several runs with laps that differ (ask which).
+
 ### 105. "Same segments" = the same stretch of road, found by GPS; earlier answers reach the coach as short text with the runs and laps used
 
 - Symptom: "compare those laps with the same segments from Sunday" compared the wrong places, compared all laps instead of the ones just shown, and follow-ups seemed to forget what was asked. Causes: (1) #103 placed laps by distance from each run's start, which is a different road when the runs start in different places; (2) `compareRuns` could not take a lap subset; (3) the chat route cut every earlier message at 8000 characters, mostly table JSON, and nothing carried the run ids to the next question (the analyst never sees the chat).
