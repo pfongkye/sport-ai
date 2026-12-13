@@ -728,4 +728,10 @@ export const fr: Dictionary = {
   'analyst.note.exact': 'Chaque répétition est coupée à exactement {length} m dans l’effort détecté. La récupération est le temps entre deux répétitions.',
   'analyst.note.unmatched': '{count} effort(s) détecté(s) font moins de {length} m et sont affichés tels que mesurés.',
   'analyst.note.shortSegments': 'Les segments très courts portent plus d’erreur GPS.',
+  'analyst.col.date': 'Date',
+  'analyst.col.name': 'Nom',
+  'analyst.title.candidates': 'Quelle sortie voulez-vous dire ?',
+  'analyst.title.nearest': 'Aucune sortie ne correspond. Les plus proches :',
+  'analyst.note.choose': 'La plus récente d’abord. Indiquez le numéro, ou la date, de la sortie voulue.',
+  'analyst.note.nearest': 'Rien n’est dans la marge habituelle de votre demande. Dites-moi si l’une de ces sorties est la bonne, ou décrivez-la autrement.',
 }

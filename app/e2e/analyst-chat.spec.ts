@@ -6,7 +6,7 @@ import { makeT } from '../src/lib/i18n/translate'
 import { buildRunSeries } from '../src/lib/ai/analyst/series'
 import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
-import { bestSegmentsTable, intervalsTable, lapsTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
+import { bestSegmentsTable, candidatesTable, intervalsTable, lapsTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
@@ -171,6 +171,48 @@ test('French labels and decimal commas', async ({ page, context, baseURL }, test
   await showTable(table)
   await shot(page, project, 'intervals-fr')
 })
+
+function candidatesReply(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  const runs = [
+    { id: 'a', startedAt: '2026-12-08T08:00:00Z', localDate: '2026-12-08', localTime: '09:00', distanceM: 9500, durationS: 3135, name: 'Morning run' },
+    { id: 'b', startedAt: '2026-11-24T08:00:00Z', localDate: '2026-11-24', localTime: '08:30', distanceM: 10500, durationS: 3390, name: null },
+    { id: 'c', startedAt: '2026-11-10T07:00:00Z', localDate: '2026-11-10', localTime: '07:45', distanceM: 10080, durationS: 3250, name: '10K Lyon' },
+  ]
+  const table = candidatesTable(ctx.t('analyst.title.candidates'), runs, ctx, [ctx.t('analyst.note.choose')])
+  return (locale === 'fr' ? 'Plusieurs sorties correspondent à 10 km. Laquelle voulez-vous ?' : 'Several runs are close to 10 km. Which one do you mean?') + encodeTableBlock(table)
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`which-run list when several runs fit (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Les tours de ma sortie de 10 km' : 'Splits of my 10 km run', created_at: '2026-12-10T10:00:00Z' },
+            { id: 'h2', role: 'assistant', content: candidatesReply(locale), created_at: '2026-12-10T10:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const table = page.getByTestId('analyst-table')
+    await expect(table.getByText(locale === 'fr' ? 'Quelle sortie voulez-vous dire ?' : 'Which run do you mean?')).toBeVisible()
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(3)
+    // latest first, numbered, with the start time so two runs on one day can be told apart
+    await expect(rows.nth(0)).toContainText('2026-12-08 09:00')
+    await expect(rows.nth(1)).toContainText('2026-11-24 08:30')
+    await expect(rows.nth(2)).toContainText('10K Lyon')
+    await expect(rows.nth(0)).toContainText(locale === 'fr' ? '9,50 km' : '9.50 km')
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(table)
+    await shot(page, project, `which-run-${locale}`)
+  })
+}
 
 test('a malformed table block shows as code instead of breaking the message', async ({ page }) => {
   await page.route('**/api/ai/chat/history*', (r) =>

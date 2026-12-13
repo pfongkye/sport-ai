@@ -1,26 +1,53 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import type { LapSplit } from '@/types/activity'
-import { dayBoundsEpoch, isIsoDate, localDateInTz } from '@/lib/plan/dates'
+import { dayBoundsEpoch, isIsoDate } from '@/lib/plan/dates'
+import { formatLocalDateTime } from '@/lib/activities/started-at'
+import { pickRun, type PickResult, type RunQuery, type SearchableRun } from './search'
 import { buildRunSeries, type RawStreams, type RunSeries, type StreamPoint } from './series'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export interface RunRecord {
-  id: string
-  startedAt: string
-  /** Local calendar day of the start, in the athlete's time zone. */
-  localDate: string
-  distanceM: number | null
-  durationS: number | null
+/** How many of the newest runs a search looks at. */
+const SEARCH_WINDOW = 400
+
+export interface RunRecord extends SearchableRun {
   avgHrBpm: number | null
   /** Laps stored at import time (device or Strava). Empty when the file or sync did not provide any. */
   laps: LapSplit[]
 }
 
+const RUN_COLUMNS = 'id, started_at, distance_m, duration_s, avg_hr_bpm, notes, raw_data'
+
+type RunRow = {
+  id: string
+  started_at: string
+  distance_m: number | null
+  duration_s: number | null
+  avg_hr_bpm: number | null
+  notes: string | null
+  raw_data: unknown
+}
+
+export function toRunRecord(r: RunRow, tz: string): RunRecord {
+  const local = formatLocalDateTime(r.started_at, tz)
+  return {
+    id: r.id,
+    startedAt: r.started_at,
+    localDate: local.slice(0, 10),
+    localTime: local.slice(11, 16),
+    distanceM: r.distance_m,
+    durationS: r.duration_s,
+    avgHrBpm: r.avg_hr_bpm,
+    name: r.notes,
+    laps: readStoredLaps(r.raw_data),
+  }
+}
+
 export type ResolveRun =
   | { ok: true; run: RunRecord }
-  | { ok: false; error: 'no_run' | 'ambiguous'; message: string; candidates?: { activityId: string; startedAt: string; distanceM: number | null }[] }
+  | { ok: false; error: 'no_run'; message: string }
+  | { ok: false; error: 'ambiguous'; message: string; candidates: RunRecord[] }
 
 /** Keep only well-formed laps from `raw_data.laps` (older activities have none). */
 export function readStoredLaps(rawData: unknown): LapSplit[] {
@@ -37,9 +64,9 @@ export function readStoredLaps(rawData: unknown): LapSplit[] {
 }
 
 /**
- * Find the run the question is about. A real activity id wins, then a calendar day in the
- * athlete's time zone, else the most recent run. Several runs on one day is an error the
- * agent must resolve (it lists them), never a silent pick.
+ * The run a tool call is about: a real activity id, else a local calendar day (several runs
+ * that day is an error the agent must resolve, never a silent pick), else the most recent run.
+ * Descriptions (distance, name, time of day) go through searchRuns first.
  */
 export async function resolveRun(
   supabase: SupabaseClient<Database>,
@@ -47,58 +74,82 @@ export async function resolveRun(
   input: { activityId?: string | null; date?: string | null },
   tz: string
 ): Promise<ResolveRun> {
-  let query = supabase
-    .from('activities')
-    .select('id, started_at, distance_m, duration_s, avg_hr_bpm, raw_data')
-    .eq('user_id', userId)
-    .eq('sport_type', 'run')
-
   const activityId = input.activityId && UUID_RE.test(input.activityId) ? input.activityId : null
   const date = isIsoDate(input.date) ? input.date : null
 
   if (activityId) {
-    query = query.eq('id', activityId)
-  } else if (date) {
-    const [startSec, endSec] = dayBoundsEpoch(date, tz)
-    query = query
-      .gte('started_at', new Date(startSec * 1000).toISOString())
-      .lte('started_at', new Date(endSec * 1000 - 1).toISOString())
+    const { data } = await supabase
+      .from('activities')
+      .select(RUN_COLUMNS)
+      .eq('user_id', userId)
+      .eq('sport_type', 'run')
+      .eq('id', activityId)
+      .limit(1)
+    const row = data?.[0]
+    return row ? { ok: true, run: toRunRecord(row, tz) } : { ok: false, error: 'no_run', message: 'No run with that id.' }
   }
-  const { data } = await query.order('started_at', { ascending: false }).limit(date ? 10 : 1)
-  const rows = data ?? []
 
-  if (!rows.length) {
-    return {
-      ok: false,
-      error: 'no_run',
-      message: activityId
-        ? 'No run with that id.'
-        : date
-          ? `No run found on ${date}.`
-          : 'No runs found.',
-    }
-  }
-  if (date && !activityId && rows.length > 1) {
+  const { runs } = await loadRuns(supabase, userId, tz, { date })
+  const picked = pickRun(runs, { ...EMPTY_QUERY, date })
+  if (picked.kind === 'single') return { ok: true, run: picked.run }
+  if (picked.kind === 'ambiguous') {
     return {
       ok: false,
       error: 'ambiguous',
-      message: `There are ${rows.length} runs on ${date}. Ask the athlete which one, or pass an activityId.`,
-      candidates: rows.map((r) => ({ activityId: r.id, startedAt: r.started_at, distanceM: r.distance_m })),
+      message: `There are ${runs.length} runs on ${date}. Show the list to the athlete and ask which one; do not pick.`,
+      candidates: picked.candidates,
     }
   }
-  const r = rows[0]
-  return {
-    ok: true,
-    run: {
-      id: r.id,
-      startedAt: r.started_at,
-      localDate: localDateInTz(new Date(r.started_at), tz),
-      distanceM: r.distance_m,
-      durationS: r.duration_s,
-      avgHrBpm: r.avg_hr_bpm,
-      laps: readStoredLaps(r.raw_data),
-    },
-  }
+  return { ok: false, error: 'no_run', message: date ? `No run found on ${date}.` : 'No runs found.' }
+}
+
+export const EMPTY_QUERY: RunQuery = {
+  distanceM: null,
+  durationS: null,
+  text: null,
+  date: null,
+  dateFrom: null,
+  dateTo: null,
+  timeOfDay: null,
+  startTime: null,
+}
+
+/** The newest runs (optionally inside a local date range), newest first. */
+async function loadRuns(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  tz: string,
+  range: { date?: string | null; dateFrom?: string | null; dateTo?: string | null }
+): Promise<{ runs: RunRecord[] }> {
+  let query = supabase.from('activities').select(RUN_COLUMNS).eq('user_id', userId).eq('sport_type', 'run')
+  const from = isIsoDate(range.date) ? range.date : isIsoDate(range.dateFrom) ? range.dateFrom : null
+  const to = isIsoDate(range.date) ? range.date : isIsoDate(range.dateTo) ? range.dateTo : null
+  if (from) query = query.gte('started_at', new Date(dayBoundsEpoch(from, tz)[0] * 1000).toISOString())
+  if (to) query = query.lte('started_at', new Date(dayBoundsEpoch(to, tz)[1] * 1000 - 1).toISOString())
+  const { data } = await query.order('started_at', { ascending: false }).limit(SEARCH_WINDOW)
+  return { runs: (data ?? []).map((r) => toRunRecord(r, tz)) }
+}
+
+/** The `limit` most recent runs, newest first. */
+export async function listRecentRuns(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  tz: string,
+  limit: number
+): Promise<RunRecord[]> {
+  const { runs } = await loadRuns(supabase, userId, tz, {})
+  return runs.slice(0, limit)
+}
+
+/** Find a run from a description. See search.ts for when one run is returned and when the athlete is asked. */
+export async function searchRuns(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  query: RunQuery,
+  tz: string
+): Promise<PickResult<RunRecord>> {
+  const { runs } = await loadRuns(supabase, userId, tz, query)
+  return pickRun(runs, query)
 }
 
 /** Read the activity's streams and build the distance series. null when there is no GPS and no pace stream. */

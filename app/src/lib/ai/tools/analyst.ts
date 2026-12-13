@@ -4,13 +4,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Units } from '@/types/database'
 import type { Locale } from '@/lib/i18n/locales'
 import { makeT } from '@/lib/i18n/translate'
-import { localDateInTz } from '@/lib/plan/dates'
-import { loadRunSeries, resolveRun, type RunRecord } from '../analyst/load'
+import { isIsoDate } from '@/lib/plan/dates'
+import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
+import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
 import { detectIntervals } from '../analyst/intervals'
 import {
   bestSegmentsTable,
+  candidatesTable,
   intervalsTable,
   lapsTable,
   segmentsTable,
@@ -45,6 +47,24 @@ const runSelector = {
 }
 
 type Failure = { ok: false; error: string; message: string; candidates?: unknown }
+
+/** What the model needs to refer to a run: its id and the same values the athlete sees in the list. */
+function candidateFacts(r: RunRecord) {
+  return {
+    activityId: r.id,
+    date: r.localDate,
+    startTime: r.localTime,
+    distanceM: r.distanceM,
+    durationS: r.durationS,
+    name: r.name,
+    hasRecordedLaps: r.laps.length > 1,
+  }
+}
+
+const TIMES_OF_DAY: TimeOfDay[] = ['morning', 'afternoon', 'evening', 'night']
+const num = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null
+const day = (v: unknown): string | null => (isIsoDate(v) ? v : null)
 
 function clampInt(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback
@@ -83,7 +103,7 @@ export function buildAnalystTools(
     date?: string | null
   }): Promise<{ ok: true; run: RunRecord; series: RunSeries } | Failure> {
     const found = await resolveRun(supabase, userId, input, tz)
-    if (!found.ok) return found
+    if (!found.ok) return found.error === 'ambiguous' ? ambiguous(found.candidates, found.message) : found
     const series = await loadRunSeries(supabase, userId, found.run.id)
     if (!series) {
       return {
@@ -96,37 +116,108 @@ export function buildAnalystTools(
     return { ok: true, run: found.run, series }
   }
 
+  /** Several runs fit: the athlete must choose. The list is shown as a table; no tool may pick one. */
+  function ambiguous(candidates: RunRecord[], message: string): Failure & { table: AnalystTable } {
+    return {
+      ok: false,
+      error: 'ambiguous',
+      message,
+      candidates: candidates.map(candidateFacts),
+      table: candidatesTable(t('analyst.title.candidates'), candidates, ctx, [t('analyst.note.choose')]),
+    }
+  }
+
   const sourceNote = (series: RunSeries) => (series.distanceSource === 'gps' ? t('analyst.note.gps') : t('analyst.note.pace'))
+
+  // ─── searchRuns ──────────────────────────────────────────────────────────
+  const searchRuns = createTool({
+    id: 'searchRuns',
+    description:
+      'Find the run the athlete describes and get its activityId for the other tools. ALWAYS use it when the athlete describes a run by distance ("my marathon", "my 10 km"), duration ("my 45 minute run"), name, date range, time of day or start time. Only skip it for "my last run" with no other description. Give every criterion the athlete mentioned. ' +
+      'Result: ok=true with one run (check `approximate`: if true say the run is the closest fit, with its real distance), or error "ambiguous" with a list of runs (a table is shown to the athlete): STOP, tell the athlete to choose, and do not call any other tool for a run. Error "no_match" lists the closest runs: say nothing fits.',
+    inputSchema: z.object({
+      distanceKm: z
+        .number()
+        .nullable()
+        .default(null)
+        .describe('Distance the athlete named, in km (marathon 42.195, half marathon 21.0975, 10 km 10, 5 miles 8.05). null if none.'),
+      durationMin: z.number().nullable().default(null).describe('Duration the athlete named, in minutes. null if none.'),
+      text: z
+        .string()
+        .nullable()
+        .default(null)
+        .describe('A word of the activity name the athlete used (for example "marathon", "Paris"). Only when they said it. null otherwise.'),
+      date: z.string().nullable().default(null).describe('One local day, YYYY-MM-DD. null if none.'),
+      dateFrom: z.string().nullable().default(null).describe('Start of a local date range, YYYY-MM-DD ("in October", "last month"). null if none.'),
+      dateTo: z.string().nullable().default(null).describe('End of a local date range, YYYY-MM-DD. null if none.'),
+      timeOfDay: z.string().nullable().default(null).describe('"morning" (5-12h), "afternoon" (12-17h), "evening" (17-22h) or "night" (22-5h) of the local start time. null if none.'),
+      startTime: z.string().nullable().default(null).describe('Local start time HH:mm, matched within 60 minutes. null if none.'),
+    }),
+    execute: async (input) => {
+      const distanceKm = num(input.distanceKm, 0.1, 500)
+      const durationMin = num(input.durationMin, 1, 2000)
+      const query: RunQuery = {
+        distanceM: distanceKm ? distanceKm * 1000 : null,
+        durationS: durationMin ? durationMin * 60 : null,
+        text: typeof input.text === 'string' && input.text.trim() ? input.text.trim().slice(0, 60) : null,
+        date: day(input.date),
+        dateFrom: day(input.dateFrom),
+        dateTo: day(input.dateTo),
+        timeOfDay: TIMES_OF_DAY.find((x) => x === input.timeOfDay) ?? null,
+        startTime: typeof input.startTime === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(input.startTime) ? input.startTime : null,
+      }
+      const picked = await searchRunsSvc(supabase, userId, query, tz)
+
+      if (picked.kind === 'single') {
+        const approximate = picked.match === 'approximate'
+        return {
+          ok: true,
+          ...candidateFacts(picked.run),
+          approximate,
+          ...(approximate
+            ? {
+                note: `Not an exact match: the closest fit to what was asked. Tell the athlete the run's real distance and date (${picked.run.localDate}).`,
+              }
+            : {}),
+        }
+      }
+      if (picked.kind === 'ambiguous') {
+        return ambiguous(
+          picked.candidates,
+          `Several runs fit (latest first, at most ${MAX_CANDIDATES}). The list is shown to the athlete. Stop and ask which one; do not pick and do not call other tools.`
+        )
+      }
+      const none = {
+        ok: false as const,
+        error: 'no_match',
+        message: picked.nearest.length
+          ? 'No run is within the usual margin of that description. The closest runs are listed to the athlete. Say that nothing fits and ask whether one of them is meant, or for another description.'
+          : 'No run matches that description.',
+      }
+      return picked.nearest.length
+        ? {
+            ...none,
+            nearest: picked.nearest.map(candidateFacts),
+            table: candidatesTable(t('analyst.title.nearest'), picked.nearest, ctx, [t('analyst.note.nearest')]),
+          }
+        : none
+    },
+  })
 
   // ─── findRuns ────────────────────────────────────────────────────────────
   const findRuns = createTool({
     id: 'findRuns',
     description:
-      'List the athlete\'s recent runs (newest first) with the activityId to use in the other tools. Use it to resolve "the run with X", to list several runs, or when a date matches more than one run. hasRecordedLaps tells whether the device or Strava laps were stored for that run.',
+      'List the athlete\'s most recent runs (newest first) with their activityId, to compare or list runs. Not for finding one described run: use searchRuns. hasRecordedLaps tells whether the device or Strava laps were stored for that run.',
     inputSchema: z.object({
       limit: z.number().nullable().default(null).describe('How many runs, 1 to 15. null = 5.'),
     }),
     execute: async (input) => {
       const limit = clampInt(input.limit, 1, 15, 5)
-      const { data } = await supabase
-        .from('activities')
-        .select('id, started_at, distance_m, duration_s, avg_hr_bpm, raw_data')
-        .eq('user_id', userId)
-        .eq('sport_type', 'run')
-        .order('started_at', { ascending: false })
-        .limit(limit)
-      const runs = (data ?? []).map((r) => {
-        const laps = (r.raw_data as { laps?: unknown[] } | null)?.laps
-        return {
-          activityId: r.id,
-          date: localDateInTz(new Date(r.started_at), tz),
-          distanceM: r.distance_m,
-          durationS: r.duration_s,
-          avgHrBpm: r.avg_hr_bpm,
-          hasRecordedLaps: Array.isArray(laps) && laps.length > 1,
-        }
-      })
-      return runs.length ? { ok: true, runs } : { ok: false, error: 'no_run', message: 'No runs found.' }
+      const runs = await listRecentRuns(supabase, userId, tz, limit)
+      return runs.length
+        ? { ok: true, runs: runs.map((r) => ({ ...candidateFacts(r), avgHrBpm: r.avgHrBpm })) }
+        : { ok: false, error: 'no_run', message: 'No runs found.' }
     },
   })
 
@@ -355,6 +446,7 @@ export function buildAnalystTools(
   })
 
   return {
+    searchRuns,
     findRuns,
     getRunOverview,
     getRecordedLaps,

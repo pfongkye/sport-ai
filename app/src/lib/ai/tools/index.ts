@@ -113,7 +113,8 @@ export function buildCoachTools(
       'For "my most recent run" or "my last run", call with limit=1 and no other args. ' +
       'For "my run on <date>", pass date as "YYYY-MM-DD" (do NOT guess an activityId). ' +
       'Only set activityId when you have a real activity UUID from a previous tool result. ' +
-      'Returns split times per run; null means the run was shorter than that distance.',
+      'Returns split times per run; null means the run was shorter than that distance. ' +
+      'It can only reach the latest runs or one date. It CANNOT find a run by distance, name, duration or time of day ("my marathon", "my 10 km run"): for those call askRunAnalyst instead.',
     // IMPORTANT: every field is NULLABLE with a default, NOT `.optional()`.
     // Under OpenAI function-calling strict mode (used on the AI SDK → Mastra
     // tool path), an `.optional()` field is still emitted as a REQUIRED JSON-schema

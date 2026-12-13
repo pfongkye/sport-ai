@@ -24,6 +24,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 100. Run search: describe a run, get one run or a numbered list, never a silent "latest"
+
+- Symptom: "my last marathon" returned the latest run (7 km). Cause: the coach's `getBestSplits(limit=1)` or an analyst tool with no `activityId`/`date` means "latest run", and nothing could find a run by distance, name or time.
+- `searchRuns` (analyst tool, `tools/analyst.ts`) takes distance (km), duration (min), a word of the activity name (`activities.notes`, where Strava stores the title), `date` / `dateFrom` / `dateTo`, `timeOfDay` (morning 5-12h, afternoon 12-17h, evening 17-22h, night 22-5h, local) and `startTime` (HH:mm, within 60 min). Rules live in `analyst/search.ts` (`pickRun`, pure, tested in `search.test.ts`), loading in `analyst/load.ts` (newest 400 runs, local dates via `formatLocalDateTime`).
+- Distance tolerances: within 2% is a match, within 7% fits loosely (10 km: 9.8-10.2 match, 9.3-10.7 fit). Duration: 3% and 10%. Name, date, time of day and start time are hard filters.
+- If the latest fitting run is a match, it is returned. If it only fits loosely and the next fitting run is within 3% of its distance (5% for duration), the latest is returned and flagged `approximate`. Otherwise the athlete gets a numbered list (latest first, max 5) as a table (`candidatesTable`) and must choose. Two runs on one date or at one time of day are always listed. Nothing within 7%: the 3 closest runs are listed, and no run is picked.
+- Every tool that takes `date` also lists the candidates when that day has several runs. After the athlete chooses, the coach calls `askRunAnalyst` again with that run's date, start time and distance (the analyst never sees the conversation).
+- Prompts (`prompts/coach.ts` "Run analysis", `prompts/analyst.ts`) forbid swapping a described run for the latest one, and `getBestSplits` only reaches the latest runs or one date. If the coach picks wrong again, fix the prompts and tool descriptions first, not `pickRun`.
+
 ### 99. Run analyst: a sub-agent the coach calls, with tables that come from tool results, never from model text
 
 - There is one chat agent, the coach. For run measurements it calls the `askRunAnalyst` tool (`tools/analyst-delegate.ts`), which runs the analyst sub-agent (`agents/analyst.ts`, prompt `prompts/analyst.ts`, tools `tools/analyst.ts`) on one self-contained question. Same lazy-build pattern as `askNutritionist`: nothing is built unless the tool is called. The analyst does not see the conversation, and its answer goes back to the coach. There is no agent switch in the UI.

@@ -993,6 +993,8 @@ There is one chat, with the coach. When a question needs a recorded run measured
 - "Pace and heart rate every 100 m": a segment table (up to 120 rows).
 - "Splits of my last run": the laps recorded by the watch or Strava when they exist (not recomputed), else values derived from the GPS track, labelled as derived.
 
+Finding the run: describe it ("my marathon", "my 10 km run", "my 45 minute run", "the run last Tuesday morning", a word from its name). One matching run is used directly. If several runs are about that size (for example 9.5 km and 10.5 km for "my 10 km"), you get a numbered list, latest first, and choose by number or date. If the two latest are about the same distance, the latest is used. If nothing is close, the closest runs are listed and none is picked. Matching margins: distance within 7% (2% is an exact match), duration within 10%.
+
 Laps are stored when a file is uploaded (.fit, .tcx) or Strava is synced (one extra Strava request per run). Runs imported before this have no stored laps; re-import them to get laps. Runs without GPS fall back to the pace stream; runs with neither cannot be measured and the analyst says so.
 
 ## Plan form inputs
