@@ -88,7 +88,7 @@ describe('laps table', () => {
       run,
       ctxEn
     )
-    expect(table.rows[0].cells).toMatchObject({ index: '1', distance: '1.00 km', time: '5:00.0', pace: '5:00 /km', hr: '150 / 160', cadence: '–' })
+    expect(table.rows[0].cells).toMatchObject({ index: '1', distance: '1.00 km', time: '5:00', pace: '5:00 /km', hr: '150 / 160', cadence: '–' })
   })
 })
 

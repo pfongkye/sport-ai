@@ -7,6 +7,7 @@ import type { AnalystTable, TableColumn, TableRow } from './table-block'
 import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
+import type { LapOrder } from './laps'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -163,37 +164,59 @@ export function bestSegmentsTable(
   }
 }
 
-/** Laps as recorded by the device or Strava. */
-export function lapsTable(laps: LapSplit[], run: RunLabel, ctx: FormatCtx): AnalystTable {
+/**
+ * Laps as recorded by the device or Strava. With `ranking`, the laps are already ranked: the
+ * first column is the rank and `Lap` keeps the number the watch gave the lap (numbered from 1).
+ */
+export function lapsTable(
+  laps: LapSplit[],
+  run: RunLabel,
+  ctx: FormatCtx,
+  ranking?: { order: LapOrder; excludedPartial: number }
+): AnalystTable {
   const { t } = ctx
+  const columns = [
+    col('index', t('analyst.col.index'), 'left'),
+    ...(ranking ? [col('lap', t('analyst.col.lap'), 'left')] : []),
+    col('time', t('analyst.col.time')),
+    col('pace', t('analyst.col.pace')),
+    col('hr', t('analyst.col.hr')),
+    col('distance', t('analyst.col.distance')),
+    col('start', t('analyst.col.start'), 'left'),
+    col('cadence', t('analyst.col.cadence')),
+    col('elev', t('analyst.col.elevGain')),
+  ]
+  const footnotes = [t('analyst.note.laps')]
+  let title = t('analyst.title.laps')
+  if (ranking) {
+    const key =
+      ranking.order === 'fastest'
+        ? laps.length === 1 ? 'analyst.title.lapsFastestOne' : 'analyst.title.lapsFastest'
+        : laps.length === 1 ? 'analyst.title.lapsSlowestOne' : 'analyst.title.lapsSlowest'
+    title = t(key, { count: laps.length })
+    footnotes.push(t('analyst.note.ranked'))
+    if (ranking.excludedPartial > 0) footnotes.push(t('analyst.note.partialLaps', { count: ranking.excludedPartial }))
+  }
   return {
     version: 1,
-    title: t('analyst.title.laps'),
+    title,
     subtitle: subtitle(run, ctx),
-    columns: [
-      col('index', t('analyst.col.index'), 'left'),
-      col('time', t('analyst.col.time')),
-      col('pace', t('analyst.col.pace')),
-      col('hr', t('analyst.col.hr')),
-      col('distance', t('analyst.col.distance')),
-      col('start', t('analyst.col.start'), 'left'),
-      col('cadence', t('analyst.col.cadence')),
-      col('elev', t('analyst.col.elevGain')),
-    ],
-    rows: laps.map((l) => ({
-      kind: 'normal',
+    columns,
+    rows: laps.map((l, i) => ({
+      kind: ranking && i === 0 ? 'work' : 'normal',
       cells: {
-        index: String(l.lapIndex),
+        index: ranking ? String(i + 1) : String(l.lapIndex),
+        lap: String(l.lapIndex),
         start: fmtClock(l.startTimeS),
         distance: fmtDistance(l.distanceM, ctx),
-        time: fmtSeconds(l.durationS, ctx.locale),
+        time: fmtClock(l.durationS),
         pace: fmtPace(l.avgPaceSPerKm, ctx.units),
         hr: fmtHr(l.avgHrBpm ?? null, l.maxHrBpm ?? null),
         cadence: l.avgCadenceRpm != null ? String(Math.round(l.avgCadenceRpm)) : DASH,
         elev: l.elevationGainM != null ? `${formatNumber(l.elevationGainM, 0, ctx.locale)} m` : DASH,
       },
     })),
-    footnotes: [t('analyst.note.laps')],
+    footnotes,
   }
 }
 

@@ -992,6 +992,7 @@ There is one chat, with the coach. When a question needs a recorded run measured
 - "Break down my 2x4x100m": one row per rep and per rest, grouped by set, with time, pace, heart rate and the rest duration between reps.
 - "Pace and heart rate every 100 m": a segment table (up to 120 rows).
 - "Splits of my last run": the laps recorded by the watch or Strava when they exist (not recomputed), else values derived from the GPS track, labelled as derived.
+- "My 3 fastest laps" / "my slowest lap": the laps are ranked by pace by the app, not by the model. Rank and the watch's lap number are separate columns; a short last lap (under 90% of the usual lap) is left out of the ranking and the table says so.
 
 Finding the run: describe it ("my marathon", "my 10 km run", "my 45 minute run", "the run last Tuesday morning", a word from its name). One matching run is used directly. If several runs are about that size (for example 9.5 km and 10.5 km for "my 10 km"), you get a numbered list, latest first, and choose by number or date. If the two latest are about the same size, the latest is used and its real distance is stated. If nothing is close, the closest runs are listed and none is picked. Several runs on one date or at one time of day are always listed.
 

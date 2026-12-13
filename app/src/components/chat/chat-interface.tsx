@@ -31,6 +31,11 @@ const SUGGESTION_KEYS = [
   'coach.suggestion6',
 ] as const
 
+/** A reply with an analyst table block or a markdown table gets the full width. */
+function hasWideTable(content: string): boolean {
+  return content.includes('```' + TABLE_FENCE) || /^\s*\|.*\|\s*$/m.test(content)
+}
+
 /** Matches the table blocks the analyst writes into its replies. */
 const TABLE_BLOCK_RE = new RegExp('```' + TABLE_FENCE + '[\\s\\S]*?```', 'g')
 
@@ -456,7 +461,7 @@ export function ChatInterface() {
               <div
                 className={cn(
                   'rounded-2xl px-4 py-2.5 text-sm',
-                  m.content.includes('```' + TABLE_FENCE) ? 'w-full max-w-full min-w-0' : 'max-w-[85%]',
+                  hasWideTable(m.content) ? 'w-full max-w-full min-w-0' : 'max-w-[85%]',
                   m.role === 'user'
                     ? 'bg-[var(--primary)] text-white'
                     : 'bg-[var(--muted)] text-[var(--foreground)]'
@@ -574,6 +579,23 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     return <pre className="overflow-x-auto">{children}</pre>
   },
+  // Markdown (GFM) tables, whoever wrote them: the same look as the analyst tables, scrolling sideways on a phone.
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+      <table className="w-full text-xs tabular-nums border-collapse">{children}</table>
+    </div>
+  ),
+  thead: ({ children }) => <thead className="text-[var(--muted-foreground)]">{children}</thead>,
+  th: ({ children, style }) => (
+    <th scope="col" style={style} className="px-2 py-1.5 font-medium whitespace-nowrap text-left border-b border-[var(--border)]">
+      {children}
+    </th>
+  ),
+  td: ({ children, style }) => (
+    <td style={style} className="px-2 py-1.5 whitespace-nowrap border-b border-[var(--border)]/60">
+      {children}
+    </td>
+  ),
 }
 
 function TypingDots() {
