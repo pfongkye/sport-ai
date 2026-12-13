@@ -55,6 +55,8 @@ export interface AnalystAnswer {
   tables: AnalystTable[]
   /** Tables beyond MAX_TABLES_PER_ANSWER that were not kept. */
   tablesDropped: number
+  /** Set when the analyst could not go on without a decision from the athlete (needsClarification). */
+  clarification?: { question: string; options: string[] } | null
 }
 
 /** One question rarely needs more. A run of tool calls that guesses lengths would otherwise flood the chat. */
@@ -72,11 +74,18 @@ export async function askAnalystAgent(agent: Agent, question: string): Promise<A
     },
   })
   let answer = ''
+  let clarification: AnalystAnswer['clarification'] = null
   const tables: AnalystTable[] = []
   for await (const chunk of result.fullStream as unknown as AsyncIterable<StreamChunk>) {
     if (chunk.type === 'text-delta' && typeof chunk.payload?.text === 'string') answer += chunk.payload.text
-    else if (chunk.type === 'tool-result' && !chunk.payload?.isError) tables.push(...tablesFromResult(chunk.payload?.result))
+    else if (chunk.type === 'tool-result' && !chunk.payload?.isError) {
+      const res = chunk.payload?.result as { error?: string; question?: string; options?: string[] } | undefined
+      if (res?.error === 'needs_clarification' && typeof res.question === 'string' && res.question) {
+        clarification = { question: res.question, options: Array.isArray(res.options) ? res.options : [] }
+      }
+      tables.push(...tablesFromResult(chunk.payload?.result))
+    }
   }
   const kept = tables.slice(0, MAX_TABLES_PER_ANSWER)
-  return { answer: answer.trim(), tables: kept, tablesDropped: tables.length - kept.length }
+  return { answer: answer.trim(), tables: kept, tablesDropped: tables.length - kept.length, clarification }
 }

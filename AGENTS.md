@@ -24,6 +24,16 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 102. Comparing runs, and "not certain means ask or say could not": no assumed runs, lengths or readings
+
+- `compareRuns` (analyst tool, `tools/analyst.ts`; pure rules in `analyst/compare.ts`) compares 2 to 6 runs by `fastest_segment` (best window of exactly `lengthM` per run, gap to the fastest, latest run first) or `laps` (recorded laps side by side, lap numbers as the watch gave them, a dash for a lap a run lacks, best lap row). It takes activityIds only (from `searchRuns` / `findRuns`).
+- It refuses, with no table and a "nothing was compared" message, instead of guessing: fewer than 2 or more than 6 distinct runs, a non-UUID id, an unknown id (nothing is compared with the rest), an unknown `by`, a missing or out-of-range length (never clamped), fewer than 2 measurable runs, runs without recorded laps, laps of different lengths (the usual lap lengths must be within the `match` margin of `search-margins.ts`; 1 km laps against mile laps are refused, not converted). In a segment comparison, runs that are too short or have no GPS and no pace are listed in the table footnotes with the reason, never dropped silently.
+- Comparing the same stretch of road across runs (same GPS course) is NOT supported; the analyst prompt says to answer that.
+- `needsClarification` (analyst tool): the analyst cannot ask the athlete, so when a request has several readings that change the numbers it calls this and stops. `askAnalystAgent` returns `clarification`, and `askRunAnalyst` then returns `{ ok: false, needsClarification: { question, options } }` with no answer and no tables; the coach prompt says to ask that question and call again with the answer added.
+- Prompts (`prompts/analyst.ts` "When you are not certain", `prompts/coach.ts`): never assume; say "Could not find" / "Could not analyse" with the reason; never replace a missing run, length or measure with another one or an estimate. Existing flags that stay: `searchRuns` `approximate` (closest fit, real distance stated), `partialLapsLeftOut`, `tablesDropped`.
+- Segment comparison table order is `# / Run (date) / Time / Gap / Pace / HR / Start / Run length`: Time and Gap must stay visible on a 390 px phone, so the run is named by date only and its length is the last column.
+- This PR is stacked on #45 (`laps.ts`). Retarget it to `main` when #45 is merged.
+
 ### 101. Laps: ranking is done by the tool, markdown tables are styled, one answer shows at most 4 tables
 
 - Symptom: "my fastest recorded segments" listed every lap, the fastest one was missed, and a sizes flood of "fastest N x L m" tables appeared. Cause: `getRecordedLaps` could only list all laps, so the model ranked them in its head; with no length given the analyst called `getBestSegments` for many invented lengths. All lap numbers are 1-based (`fit.ts`, `tcx.ts`, Strava `lap_index`); no zero-index bug was found, the misses came from model ranking.

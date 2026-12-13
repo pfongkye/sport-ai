@@ -3,10 +3,12 @@ import { makeT } from '@/lib/i18n/translate'
 import { buildRunSeries } from './series'
 import { detectIntervals } from './intervals'
 import { bestNonOverlapping } from './segments'
-import { bestSegmentsTable, candidatesTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
+import { bestSegmentsTable, candidatesTable, lapCompareTable, segmentCompareTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
 import { asAnalystTable, encodeTableBlock, parseTableBlock, TABLE_FENCE } from './table-block'
 import { textWithTablesStream } from './stream'
 import { twoByFourByHundred } from './__fixtures__/synthetic-run'
+import { compareLaps, compareSegments } from './compare'
+import type { SegmentStats } from './segments'
 
 const ctxEn: FormatCtx = { t: makeT('en'), locale: 'en', units: 'metric' }
 const ctxFr: FormatCtx = { t: makeT('fr'), locale: 'fr', units: 'metric' }
@@ -110,6 +112,58 @@ describe('candidates table', () => {
     expect(t.title).toBe('Quelle sortie voulez-vous dire ?')
     expect(t.columns.find((c) => c.key === 'name')?.label).toBe('Nom')
     expect(t.rows[0].cells.distance).toBe('9,50 km')
+  })
+})
+
+describe('comparison tables', () => {
+  const r = (id: string, date: string, time = '08:00', distanceM = 10000) => ({ id, startedAt: `${date}T${time}:00Z`, localDate: date, localTime: time, distanceM, durationS: 3300, name: null })
+  const seg = (durationS: number): SegmentStats => ({
+    startM: 2400, endM: 2500, distanceM: 100, startS: 754, endS: 754 + durationS, durationS, paceSPerKm: durationS * 10,
+    avgHrBpm: 171, maxHrBpm: 175, hrStartBpm: null, hrEndBpm: null, elevationDeltaM: null, avgCadence: null,
+  })
+
+  it('segment comparison: best row flagged, gaps with the locale decimal, left-out runs named in the footnotes', () => {
+    const cmp = compareSegments([
+      { run: r('a', '2026-12-08'), segment: seg(13.2), reason: null },
+      { run: r('b', '2026-11-20'), segment: seg(14.5), reason: null },
+      { run: r('c', '2026-11-02', '08:00', 80), segment: null, reason: 'too_short' },
+      { run: r('d', '2026-10-01'), segment: null, reason: 'no_distance_data' },
+    ])
+    const en = segmentCompareTable(100, cmp, ctxEn, 'GPS')
+    expect(en.rows.map((x) => [x.kind, x.cells.run, x.cells.time, x.cells.gap, x.cells.runLength])).toEqual([
+      ['work', '2026-12-08', '13.2 s', '–', '10.00 km'],
+      ['normal', '2026-11-20', '14.5 s', '+1.3 s', '10.00 km'],
+    ])
+    expect(en.columns.map((c) => c.key).slice(0, 4)).toEqual(['index', 'run', 'time', 'gap'])
+    expect(en.footnotes).toContain('2026-11-02 · 80 m: run shorter than 100 m, not compared.')
+    expect(en.footnotes).toContain('2026-10-01 · 10.00 km: no GPS or pace data, not compared.')
+    const fr = segmentCompareTable(100, cmp, ctxFr, 'GPS')
+    expect(fr.title).toBe('Les 100 m les plus rapides de chaque sortie')
+    expect(fr.rows[1].cells.gap).toBe('+1,3 s')
+    expect(fr.columns.find((c) => c.key === 'gap')?.label).toBe('Écart au meilleur')
+  })
+
+  it('names runs with their start time only when two runs share a date', () => {
+    const cmp = compareSegments([
+      { run: r('a', '2026-12-08', '07:00'), segment: seg(13), reason: null },
+      { run: r('b', '2026-12-08', '18:30'), segment: seg(14), reason: null },
+    ])
+    expect(segmentCompareTable(100, cmp, ctxEn, '').rows.map((x) => x.cells.run)).toEqual(['2026-12-08 07:00', '2026-12-08 18:30'])
+  })
+
+  it('lap comparison: lap numbers down, runs across, a dash for a lap a run lacks, and a best lap row', () => {
+    const lap = (i: number, s: number) => ({ lapIndex: i, startTimeS: i * 330, durationS: s, distanceM: 1000 })
+    const runs = [
+      { ...r('a', '2026-12-08'), laps: [lap(1, 330), lap(2, 322), lap(3, 318)] },
+      { ...r('b', '2026-11-20'), laps: [lap(1, 335), lap(2, 320), lap(3, 318), lap(4, 330)] },
+    ]
+    const cmp = compareLaps(runs)
+    if (!cmp.comparable) throw new Error('expected comparable')
+    const t = lapCompareTable(cmp as never, runs, { ...ctxEn, units: 'imperial' })
+    expect(t.columns.map((c) => c.label)).toEqual(['Lap', '2026-12-08', '2026-11-20'])
+    expect(t.rows[3].cells).toMatchObject({ index: '4', r0: '–', r1: '8:51 /mi' })
+    expect(t.rows[4]).toMatchObject({ kind: 'summary', cells: { index: 'Best lap', r0: '8:32 /mi · 3' } })
+    expect(asAnalystTable(t)).not.toBeNull()
   })
 })
 
