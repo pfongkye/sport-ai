@@ -34,7 +34,7 @@ export function AnalystTableView({ table }: { table: AnalystTable }) {
                   key={c.key}
                   scope="col"
                   className={cn(
-                    'px-2 py-1.5 font-medium whitespace-nowrap border-b border-[var(--border)]',
+                    'px-1.5 py-1.5 font-medium whitespace-pre border-b border-[var(--border)] align-bottom',
                     c.align === 'right' ? 'text-right' : 'text-left'
                   )}
                 >
@@ -57,7 +57,7 @@ export function AnalystTableView({ table }: { table: AnalystTable }) {
                     <td
                       key={c.key}
                       className={cn(
-                        'px-2 py-1.5 whitespace-nowrap',
+                        'px-1.5 py-1.5 whitespace-nowrap',
                         c.align === 'right' ? 'text-right' : 'text-left'
                       )}
                     >

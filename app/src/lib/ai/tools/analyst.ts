@@ -15,6 +15,10 @@ import { detectIntervals } from '../analyst/intervals'
 import {
   bestSegmentsTable,
   candidatesTable,
+  lapCompareTable,
+  referenceCompareTable,
+  runName,
+  segmentCompareTable,
   intervalsTable,
   lapsTable,
   segmentsTable,
@@ -22,6 +26,16 @@ import {
   type RunLabel,
 } from '../analyst/tables'
 import type { AnalystTable } from '../analyst/table-block'
+import {
+  MAX_COMPARE_RUNS,
+  MAX_REFERENCE_SEGMENTS,
+  MIN_COMPARE_RUNS,
+  compareLaps,
+  compareSegments,
+  compareToReferenceLaps,
+  referenceSegments,
+  type MeasuredRun,
+} from '../analyst/compare'
 
 export interface AnalystToolContext {
   locale: Locale
@@ -461,6 +475,184 @@ export function buildAnalystTools(
     },
   })
 
+  // ─── compareRuns ─────────────────────────────────────────────────────────
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const compareRuns = createTool({
+    id: 'compareRuns',
+    description:
+      `Compare 2 to ${MAX_COMPARE_RUNS} runs on the same thing. by="fastest_segment" (needs lengthM): the best stretch of exactly lengthM metres in each run, with the gap to the fastest run. by="laps": the recorded laps lap by lap when every run has recorded laps of the same length. When only ONE of the runs has recorded laps, those laps are the "segments": the other runs are measured over the same distances (lap 1 = first N m, lap 2 = the next M m, ...) on their GPS track, and the table labels them measured. This is what "compare the recorded laps of today with the same segments of last Sunday" means, never fixed 1 km splits. If several runs have laps that differ, set referenceActivityId to the run whose laps are the segments (ask which with needsClarification). ` +
+      'Get the activityIds first (searchRuns for described runs, findRuns for "my last 3 runs"). If the athlete did not say which runs, or which length, call needsClarification instead of choosing. ' +
+      'It refuses (no table) when the comparison would be a guess: unknown ids, runs without laps, laps of different lengths, fewer than 2 measurable runs. Report the refusal as "could not compare" with its reason. Comparing the same stretch of road across runs is not supported.',
+    inputSchema: z.object({
+      activityIds: z.array(z.string()).nullable().default(null).describe(`The runs to compare, ${MIN_COMPARE_RUNS} to ${MAX_COMPARE_RUNS} activityIds.`),
+      by: z.string().describe('"fastest_segment" or "laps".'),
+      lengthM: z.number().nullable().default(null).describe('Segment length in metres for fastest_segment, 20 to 5000. null for laps.'),
+      referenceActivityId: z.string().nullable().default(null).describe('For by="laps": the run (one of activityIds) whose recorded laps are the segments. null to decide automatically (the only run that has laps).'),
+    }),
+    execute: async (input) => {
+      const ids = [...new Set((input.activityIds ?? []).map((x) => String(x).trim()))]
+      if (ids.length < MIN_COMPARE_RUNS) {
+        return { ok: false, error: 'need_two_runs', message: `A comparison needs ${MIN_COMPARE_RUNS} to ${MAX_COMPARE_RUNS} different runs. If the athlete did not say which, ask them with needsClarification.` }
+      }
+      if (ids.length > MAX_COMPARE_RUNS) {
+        return { ok: false, error: 'too_many_runs', message: `At most ${MAX_COMPARE_RUNS} runs can be compared at once. Ask which ones to keep with needsClarification.` }
+      }
+      const bad = ids.filter((x) => !UUID.test(x))
+      if (bad.length) return { ok: false, error: 'invalid_run_ids', message: 'These are not activityIds: ' + bad.join(', ') + '. Get real ids with searchRuns or findRuns.' }
+      if (input.by !== 'fastest_segment' && input.by !== 'laps') {
+        return { ok: false, error: 'invalid_comparison', message: 'by must be "fastest_segment" or "laps". If the athlete did not say what to compare, ask with needsClarification.' }
+      }
+
+      const loaded = await Promise.all(ids.map((id) => resolveRun(supabase, userId, { activityId: id }, tz)))
+      const missing = ids.filter((_, i) => !loaded[i].ok)
+      if (missing.length) return { ok: false, error: 'run_not_found', message: 'No run found for: ' + missing.join(', ') + '. Nothing was compared.' }
+      const runs = loaded.flatMap((l) => (l.ok ? [l.run] : [])).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+      const factsOf = (r: RunRecord) => ({ activityId: r.id, date: r.localDate, startTime: r.localTime, distanceM: r.distanceM })
+
+      if (input.by === 'laps') {
+        const withLaps = runs.filter((r) => r.laps.length >= 2)
+        const askedRef = typeof input.referenceActivityId === 'string' ? input.referenceActivityId.trim() : ''
+        let reference: RunRecord | null = null
+
+        if (askedRef) {
+          reference = runs.find((r) => r.id === askedRef) ?? null
+          if (!reference) return { ok: false, error: 'reference_not_in_runs', message: 'referenceActivityId must be one of the compared runs. Nothing was compared.' }
+          if (reference.laps.length < 2) {
+            return { ok: false, error: 'reference_has_no_laps', message: `${runName(reference, ctx, true)} has no recorded laps, so its laps cannot be the segments. Nothing was compared.` }
+          }
+        } else if (withLaps.length === runs.length) {
+          const cmp = compareLaps(runs)
+          if (cmp.comparable) {
+            return {
+              ok: true,
+              by: 'laps',
+              mode: 'lap_by_lap',
+              lapLengthM: round(cmp.lapLengthM, 0),
+              runs: runs.map((r, i) => ({ ...factsOf(r), bestLap: cmp.bestLap[i] && { lapIndex: cmp.bestLap[i]!.lapIndex, paceSPerKm: round(cmp.bestLap[i]!.paceSPerKm, 1) } })),
+              table: lapCompareTable(cmp, runs, ctx),
+            }
+          }
+          return {
+            ok: false,
+            error: 'laps_not_comparable',
+            message: `The recorded laps are not the same length, so they cannot be compared lap by lap${cmp.reason === 'lap_length_differs' ? ': ' + cmp.lapLengths.map((l) => `${runName(l.run, ctx, true)} has laps of ${Math.round(l.lapLengthM)} m`).join('; ') : ''}. To use the recorded laps of ONE run as the segments, call again with referenceActivityId set to that run: if the athlete did not say which, ask with needsClarification. Nothing was compared.`,
+          }
+        } else if (withLaps.length === 1) {
+          reference = withLaps[0]
+        } else if (withLaps.length === 0) {
+          return {
+            ok: false,
+            error: 'laps_missing',
+            message: 'None of these runs has recorded laps (laps are saved at import; re-importing a run stores them). Nothing was compared. A comparison of the fastest stretch of one length (by "fastest_segment" with a length the athlete gives) is still possible.',
+          }
+        } else {
+          return {
+            ok: false,
+            error: 'reference_needed',
+            message: `Only some of these runs have recorded laps (${withLaps.map((r) => runName(r, ctx, true)).join('; ')}). Ask the athlete which run's laps are the segments (needsClarification), then call again with referenceActivityId. Nothing was compared.`,
+            runsWithLaps: withLaps.map(factsOf),
+          }
+        }
+
+        const refRun: RunRecord = reference
+        const segments = referenceSegments(refRun.laps)
+        if (segments.length === 0) {
+          return { ok: false, error: 'reference_has_no_laps', message: `The recorded laps of ${runName(refRun, ctx, true)} have no usable time and distance. Nothing was compared.` }
+        }
+        if (segments.length > MAX_REFERENCE_SEGMENTS) {
+          return { ok: false, error: 'too_many_segments', message: `${runName(refRun, ctx, true)} has ${segments.length} recorded laps, more than the ${MAX_REFERENCE_SEGMENTS} that can be compared at once. Ask the athlete which part to compare (needsClarification). Nothing was compared.` }
+        }
+        const measuredRuns = await Promise.all(
+          runs.filter((r) => r.id !== refRun.id).map(async (run) => ({ run, series: await loadRunSeries(supabase, userId, run.id) }))
+        )
+        const cmp = compareToReferenceLaps(refRun, refRun.laps, measuredRuns)
+        if (cmp.others.length === 0) {
+          return { ok: false, error: 'not_enough_comparable_runs', message: `None of the other runs has a GPS track or pace stream, so they cannot be measured over the same distances: ${cmp.notCompared.map((n) => runName(n.run, ctx, true)).join('; ')}. Nothing was compared.` }
+        }
+        if (cmp.others.every((o) => o.measures.every((m) => m == null))) {
+          return { ok: false, error: 'no_segment_covered', message: `The other runs are shorter than the first recorded lap of ${runName(refRun, ctx, true)}. Nothing was compared.` }
+        }
+        return {
+          ok: true,
+          by: 'laps',
+          mode: 'reference_laps',
+          referenceActivityId: refRun.id,
+          reference: factsOf(refRun),
+          segmentCount: cmp.segments.length,
+          segments: cmp.segments.map((seg, i) => ({
+            lapIndex: seg.lapIndex,
+            startM: round(seg.startM, 0),
+            endM: round(seg.endM, 0),
+            referenceTimeS: round(seg.durationS, 1),
+            referencePaceSPerKm: round(seg.paceSPerKm, 1),
+            others: cmp.others.map((o) => {
+              const m = o.measures[i]
+              return m
+                ? { activityId: o.run.id, timeS: round(m.durationS, 1), paceSPerKm: round(m.paceSPerKm, 1), gapS: round(m.durationS - seg.durationS, 1) }
+                : { activityId: o.run.id, timeS: null, paceSPerKm: null, gapS: null }
+            }),
+          })),
+          notCompared: cmp.notCompared.map((n) => ({ ...factsOf(n.run), reason: n.reason })),
+          table: referenceCompareTable(cmp, ctx),
+        }
+      }
+
+      const lengthM = num(input.lengthM, 20, 5000)
+      if (!lengthM) {
+        return { ok: false, error: 'length_required', message: 'Comparing the fastest segment needs a length between 20 and 5000 m. If the athlete did not give one, ask with needsClarification; do not pick one.' }
+      }
+      const measured: MeasuredRun<RunRecord>[] = []
+      const sources = new Set<string>()
+      for (const run of runs) {
+        const series = await loadRunSeries(supabase, userId, run.id)
+        if (series) sources.add(series.distanceSource)
+        if (!series) {
+          measured.push({ run, segment: null, reason: 'no_distance_data' })
+        } else if (series.totalM < lengthM) {
+          measured.push({ run, segment: null, reason: 'too_short' })
+        } else {
+          measured.push({ run, segment: bestNonOverlapping(series, lengthM, 1).segments[0] ?? null, reason: 'no_distance_data' })
+        }
+      }
+      const cmp = compareSegments(measured)
+      if (cmp.rows.length < MIN_COMPARE_RUNS) {
+        return {
+          ok: false,
+          error: 'not_enough_comparable_runs',
+          message: `Only ${cmp.rows.length} run(s) can be measured over ${lengthM} m. Not compared. ${cmp.notCompared.map((n) => `${runName(n.run, ctx, true)}: ${n.reason === 'too_short' ? 'shorter than ' + lengthM + ' m' : 'no GPS or pace data'}`).join('; ')}.`,
+        }
+      }
+      const table = segmentCompareTable(lengthM, cmp, ctx, [...sources].map((x) => (x === 'gps' ? t('analyst.note.gps') : t('analyst.note.pace'))).join(' '))
+      return {
+        ok: true,
+        by: 'fastest_segment',
+        lengthM,
+        fastestRun: cmp.best ? cmp.best.id : null,
+        results: cmp.rows.map((r) => ({ ...factsOf(r.run), durationS: round(r.segment.durationS, 1), paceSPerKm: round(r.segment.paceSPerKm, 1), gapToBestS: round(r.gapS, 1) })),
+        notCompared: cmp.notCompared.map((n) => ({ ...factsOf(n.run), reason: n.reason })),
+        table,
+      }
+    },
+  })
+
+  // ─── needsClarification ──────────────────────────────────────────────────
+  const needsClarification = createTool({
+    id: 'needsClarification',
+    description:
+      'Use when the request can be read in more than one way that would change the numbers (which runs, which length, laps or fixed lengths, which lap), or a needed detail is missing. You cannot ask the athlete yourself: this stops the analysis and the coach asks them. Never pick the likeliest reading instead. Give 2 to 4 short options when you can.',
+    inputSchema: z.object({
+      question: z.string().describe('The one question to ask the athlete, in their language.'),
+      options: z.array(z.string()).nullable().default(null).describe('2 to 4 short answers the athlete can pick from. null if open.'),
+    }),
+    execute: async (input) => ({
+      ok: false,
+      error: 'needs_clarification',
+      question: String(input.question ?? '').trim().slice(0, 300),
+      options: (input.options ?? []).map((o) => String(o).trim().slice(0, 120)).filter(Boolean).slice(0, 4),
+      message: 'Stopped. The athlete is asked this question; do not answer it yourself.',
+    }),
+  })
+
   // ─── detectIntervals ─────────────────────────────────────────────────────
   const detectIntervalSession = createTool({
     id: 'detectIntervals',
@@ -512,6 +704,8 @@ export function buildAnalystTools(
     getBestSegments,
     measureSegments,
     getSplitsEvery,
+    compareRuns,
+    needsClarification,
     detectIntervals: detectIntervalSession,
   }
 }

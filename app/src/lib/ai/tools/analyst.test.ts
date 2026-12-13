@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { makeFakeSupabase } from '@/lib/plan/__fixtures__/fake-supabase'
-import { twoByFourByHundred } from '../analyst/__fixtures__/synthetic-run'
+import { syntheticRun, twoByFourByHundred } from '../analyst/__fixtures__/synthetic-run'
 import { buildAnalystTools } from './analyst'
 import { buildAnalystSystemPrompt } from '../prompts/analyst'
 
-const EXPECTED = ['detectIntervals', 'findRuns', 'getBestSegments', 'getRecordedLaps', 'getRunOverview', 'getSplitsEvery', 'measureSegments', 'searchRuns']
+const EXPECTED = ['compareRuns', 'detectIntervals', 'findRuns', 'getBestSegments', 'getRecordedLaps', 'getRunOverview', 'getSplitsEvery', 'measureSegments', 'needsClarification', 'searchRuns']
 const RUN_ID = '550e8400-e29b-41d4-a716-446655440000'
 const OTHER_ID = '550e8400-e29b-41d4-a716-446655440001'
 const laps = [
@@ -171,6 +171,207 @@ function searchTools(rows: Record<string, unknown>[]) {
   const db = makeFakeSupabase({ tables: { activities: rows } })
   return buildAnalystTools(db.client as unknown as SupabaseClient<Database>, 'u1', { locale: 'en', units: 'metric', timeZone: 'Europe/Paris' }) as unknown as ReturnType<typeof setup>
 }
+
+const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x, i) => `550e8400-e29b-41d4-a716-4466554400c${i}`)
+
+/** Runs at constant speed on a straight line; `laps` goes to raw_data; `noStreams` leaves the run without GPS. */
+function compareSetup(defs: { speed?: number; seconds?: number; laps?: unknown[]; noStreams?: boolean; day?: number }[]) {
+  const activities: Record<string, unknown>[] = []
+  const streams: Record<string, unknown>[] = []
+  defs.forEach((d, i) => {
+    const day = d.day ?? 10 - i
+    activities.push({
+      id: IDS[i], user_id: 'u1', sport_type: 'run', started_at: `2026-12-${String(day).padStart(2, '0')}T08:00:00.000Z`,
+      distance_m: 5000, duration_s: 1500, avg_hr_bpm: 150, notes: null, raw_data: d.laps ? { laps: d.laps } : null,
+    })
+    if (!d.noStreams) {
+      const r = syntheticRun([{ seconds: d.seconds ?? 120, speed: d.speed ?? 5, hr: 150 }])
+      streams.push({ activity_id: IDS[i], user_id: 'u1', stream_type: 'latlng', data: r.latlng })
+      streams.push({ activity_id: IDS[i], user_id: 'u1', stream_type: 'heartrate', data: r.heartrate })
+    }
+  })
+  const db = makeFakeSupabase({ tables: { activities, activity_streams: streams } })
+  return buildAnalystTools(db.client as unknown as SupabaseClient<Database>, 'u1', { locale: 'en', units: 'metric', timeZone: 'UTC' }) as unknown as ReturnType<typeof setup>
+}
+const kmLaps = (...secs: number[]) => secs.map((s, i) => ({ lapIndex: i + 1, startTimeS: i * 330, durationS: s, distanceM: 1000 }))
+
+describe('compareRuns', () => {
+  it('compares the fastest 100 m of two runs with the gap to the best', async () => {
+    const r = await compareSetup([{ speed: 5 }, { speed: 4 }]).compareRuns.execute({ activityIds: [IDS[0], IDS[1]], by: 'fastest_segment', lengthM: 100 })
+    expect(r).toMatchObject({ ok: true, by: 'fastest_segment', lengthM: 100, fastestRun: IDS[0] })
+    expect(r.results.map((x: { durationS: number; gapToBestS: number }) => [x.durationS, x.gapToBestS])).toEqual([[20, 0], [25, 5]])
+    expect(r.table.title).toBe('Fastest 100 m in each run')
+    expect(r.table.rows.map((x: { kind: string; cells: { gap: string; time: string } }) => [x.kind, x.cells.time, x.cells.gap])).toEqual([['work', '20.0 s', '–'], ['normal', '25.0 s', '+5.0 s']])
+    expect(r.notCompared).toEqual([])
+  })
+
+  it('says which runs it left out and why, in the data and in the table footnotes', async () => {
+    const r = await compareSetup([{ speed: 5 }, { speed: 4 }, { seconds: 10, speed: 5 }, { noStreams: true }]).compareRuns.execute({
+      activityIds: IDS.slice(0, 4), by: 'fastest_segment', lengthM: 100,
+    })
+    expect(r.ok).toBe(true)
+    expect(r.results).toHaveLength(2)
+    expect(r.notCompared.map((x: { reason: string }) => x.reason)).toEqual(['too_short', 'no_distance_data'])
+    const notes = r.table.footnotes.join(' | ')
+    expect(notes).toContain('run shorter than 100 m, not compared')
+    expect(notes).toContain('no GPS or pace data, not compared')
+  })
+
+  it('refuses when fewer than 2 runs can be measured, with no table', async () => {
+    const r = await compareSetup([{ seconds: 10 }, { noStreams: true }, { speed: 5 }]).compareRuns.execute({ activityIds: IDS.slice(0, 3), by: 'fastest_segment', lengthM: 100 })
+    expect(r).toMatchObject({ ok: false, error: 'not_enough_comparable_runs' })
+    expect(r.message).toContain('Not compared')
+    expect(r.table).toBeUndefined()
+  })
+
+  it('refuses instead of guessing: runs, ids, comparison and length', async () => {
+    const t = compareSetup([{}, {}])
+    const ex = (a: Record<string, unknown>) => t.compareRuns.execute({ activityIds: null, by: 'fastest_segment', lengthM: 100, ...a })
+    expect(await ex({ activityIds: [IDS[0]] })).toMatchObject({ error: 'need_two_runs' })
+    expect(await ex({ activityIds: [IDS[0], IDS[0]] })).toMatchObject({ error: 'need_two_runs' })
+    expect(await ex({ activityIds: IDS.slice(0, 7) })).toMatchObject({ error: 'too_many_runs' })
+    expect(await ex({ activityIds: [IDS[0], 'latest'] })).toMatchObject({ error: 'invalid_run_ids' })
+    const nf = await ex({ activityIds: [IDS[0], IDS[5]] })
+    expect(nf).toMatchObject({ ok: false, error: 'run_not_found' })
+    expect(nf.message).toContain(IDS[5])
+    expect(nf.message).toContain('Nothing was compared')
+    expect(await ex({ activityIds: [IDS[0], IDS[1]], by: 'vibes' })).toMatchObject({ error: 'invalid_comparison' })
+    expect(await ex({ activityIds: [IDS[0], IDS[1]], lengthM: null })).toMatchObject({ error: 'length_required' })
+    // an out-of-range length is refused, not clamped to something else
+    expect(await ex({ activityIds: [IDS[0], IDS[1]], lengthM: 5 })).toMatchObject({ error: 'length_required' })
+    expect(await ex({ activityIds: [IDS[0], IDS[1]], lengthM: 9000 })).toMatchObject({ error: 'length_required' })
+  })
+
+  it('compares recorded laps lap by lap, latest run first', async () => {
+    const t = compareSetup([{ laps: kmLaps(330, 322, 318) }, { laps: kmLaps(335, 320, 318, 330) }])
+    const r = await t.compareRuns.execute({ activityIds: [IDS[1], IDS[0]], by: 'laps', lengthM: null })
+    expect(r).toMatchObject({ ok: true, by: 'laps', lapLengthM: 1000 })
+    expect(r.runs.map((x: { activityId: string }) => x.activityId)).toEqual([IDS[0], IDS[1]])
+    expect(r.table.columns.map((c: { label: string }) => c.label)).toEqual(['Lap', '2026-12-10', '2026-12-09'])
+    expect(r.table.rows.map((x: { cells: Record<string, string> }) => [x.cells.index, x.cells.r0, x.cells.r1])).toEqual([
+      ['1', '5:30 /km', '5:35 /km'],
+      ['2', '5:22 /km', '5:20 /km'],
+      ['3', '5:18 /km', '5:18 /km'],
+      ['4', '–', '5:30 /km'],
+      ['Best lap', '5:18 /km · 3', '5:18 /km · 3'],
+    ])
+  })
+
+  const recorded = [
+    { lapIndex: 1, startTimeS: 0, durationS: 240, distanceM: 1000 },
+    { lapIndex: 2, startTimeS: 240, durationS: 90, distanceM: 400 },
+    { lapIndex: 3, startTimeS: 330, durationS: 95, distanceM: 400 },
+    { lapIndex: 4, startTimeS: 425, durationS: 380, distanceM: 1500 },
+  ]
+  const lapsOf = (ids: string[], extra: Record<string, unknown> = {}) => ({ activityIds: ids, by: 'laps', lengthM: null, ...extra })
+
+  it("compares today's recorded laps with the same distances of a run that has none (not fixed 1 km splits)", async () => {
+    // run 0: recorded laps of 1000, 400, 400 and 1500 m. run 1: no laps, 4 m/s for 800 s (3200 m) on its GPS track.
+    const t = compareSetup([{ laps: recorded, day: 13 }, { speed: 4, seconds: 800, day: 6 }])
+    const r = await t.compareRuns.execute(lapsOf([IDS[1], IDS[0]]))
+    expect(r).toMatchObject({ ok: true, by: 'laps', mode: 'reference_laps', referenceActivityId: IDS[0], segmentCount: 4 })
+    expect(r.table.title).toBe('Same segments as the recorded laps of 2026-12-13')
+    expect(r.table.columns.map((c: { label: string }) => c.label)).toEqual(['#', 'km', '2026-12-13\n(recorded)', '2026-12-06\n(measured)', 'Gap'])
+    expect(r.table.rows.map((x: { cells: Record<string, string> }) => [x.cells.index, x.cells.segment, x.cells.ref, x.cells.p0, x.cells.g0])).toEqual([
+      ['1', '0.00–1.00', '4:00 /km', '4:10 /km', '+10.0 s'],
+      ['2', '1.00–1.40', '3:45 /km', '4:10 /km', '+10.0 s'],
+      ['3', '1.40–1.80', '3:58 /km', '4:10 /km', '+5.0 s'],
+      ['4', '1.80–3.30', '4:13 /km', '–', '–'],
+      ['Total', '0.00–3.30', '4:04 /km', '–', '–'],
+    ])
+    expect(r.segments[1].others[0]).toMatchObject({ timeS: 100, gapS: 10 })
+    expect(r.segments[3].others[0]).toMatchObject({ timeS: null, gapS: null })
+    const notes = r.table.footnotes.join(' | ')
+    expect(notes).toContain('recorded laps of 2026-12-13')
+    expect(notes).toContain('covers only 3.20 km, so 1 segment(s) could not be measured')
+    expect(notes).toContain('differs from the reported distance')
+  })
+
+  it('uses the run that has laps as the reference whatever the order of the ids, or the one asked for', async () => {
+    const t = compareSetup([{ laps: recorded, day: 13 }, { speed: 4, seconds: 800, day: 6 }])
+    expect((await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]]))).referenceActivityId).toBe(IDS[0])
+    expect((await t.compareRuns.execute(lapsOf([IDS[1], IDS[0]], { referenceActivityId: IDS[0] }))).mode).toBe('reference_laps')
+  })
+
+  it('refuses a reference that is not in the compared runs or has no laps', async () => {
+    const t = compareSetup([{ laps: recorded }, { speed: 4, seconds: 800 }])
+    expect(await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[5] }))).toMatchObject({ error: 'reference_not_in_runs' })
+    const noLaps = await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[1] }))
+    expect(noLaps).toMatchObject({ ok: false, error: 'reference_has_no_laps' })
+    expect(noLaps.message).toContain('Nothing was compared')
+  })
+
+  it('still compares lap by lap when every run has laps of the same length', async () => {
+    const t = compareSetup([{ laps: kmLaps(330, 322, 318) }, { laps: kmLaps(335, 320, 318, 330) }])
+    const r = await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(r).toMatchObject({ ok: true, mode: 'lap_by_lap' })
+  })
+
+  it('asks instead of guessing when laps differ in length, and works once a reference is given', async () => {
+    const miles = [1, 2, 3].map((i) => ({ lapIndex: i, startTimeS: i * 500, durationS: 520, distanceM: 1609 }))
+    const t = compareSetup([{ laps: kmLaps(330, 322, 318), seconds: 1200 }, { laps: miles, seconds: 1200 }])
+    const diff = await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(diff).toMatchObject({ ok: false, error: 'laps_not_comparable' })
+    expect(diff.message).toContain('laps of 1000 m')
+    expect(diff.message).toContain('laps of 1609 m')
+    expect(diff.message).toContain('referenceActivityId')
+    expect(diff.table).toBeUndefined()
+    const ok = await t.compareRuns.execute(lapsOf([IDS[0], IDS[1]], { referenceActivityId: IDS[1] }))
+    expect(ok).toMatchObject({ ok: true, mode: 'reference_laps', referenceActivityId: IDS[1], segmentCount: 3 })
+  })
+
+  it('refuses when no run has laps, when the reference is unclear, or when nothing can be measured', async () => {
+    const none = await compareSetup([{}, {}]).compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(none).toMatchObject({ ok: false, error: 'laps_missing' })
+    expect(none.message).toContain('Nothing was compared')
+    const unclear = await compareSetup([{ laps: kmLaps(330, 322, 318) }, { laps: kmLaps(335, 320, 318) }, {}]).compareRuns.execute(lapsOf(IDS.slice(0, 3)))
+    // two runs with laps of the same length and one without: the laps are not all comparable, so the athlete chooses
+    expect(unclear).toMatchObject({ ok: false, error: 'reference_needed' })
+    expect(unclear.runsWithLaps).toHaveLength(2)
+    const noGps = await compareSetup([{ laps: recorded }, { noStreams: true }]).compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(noGps).toMatchObject({ ok: false, error: 'not_enough_comparable_runs' })
+    expect(noGps.table).toBeUndefined()
+    const tooShort = await compareSetup([{ laps: recorded }, { speed: 4, seconds: 100 }]).compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(tooShort).toMatchObject({ ok: false, error: 'no_segment_covered' })
+  })
+
+  it('refuses a reference with more recorded laps than can be compared', async () => {
+    const many = Array.from({ length: 61 }, (_, i) => ({ lapIndex: i + 1, startTimeS: i * 100, durationS: 60, distanceM: 100 }))
+    const r = await compareSetup([{ laps: many }, { speed: 5, seconds: 2000 }]).compareRuns.execute(lapsOf([IDS[0], IDS[1]]))
+    expect(r).toMatchObject({ ok: false, error: 'too_many_segments' })
+    expect(r.message).toContain('61 recorded laps')
+  })
+
+  it('accepts referenceActivityId in the payloads a model sends', () => {
+    const t = setup()
+    expect(t.compareRuns.inputSchema.safeParse({ by: 'laps', activityIds: IDS.slice(0, 2), referenceActivityId: IDS[0] }).success).toBe(true)
+    expect(t.compareRuns.inputSchema.safeParse({ by: 'laps', referenceActivityId: null }).success).toBe(true)
+  })
+
+  it("never reads another athlete's run", async () => {
+    const t = compareSetup([{}, {}])
+    const db = makeFakeSupabase({ tables: { activities: [{ id: IDS[0], user_id: 'other', sport_type: 'run', started_at: '2026-12-10T08:00:00.000Z' }, { id: IDS[1], user_id: 'u1', sport_type: 'run', started_at: '2026-12-09T08:00:00.000Z' }] } })
+    const tools = buildAnalystTools(db.client as unknown as SupabaseClient<Database>, 'u1', { locale: 'en', units: 'metric', timeZone: 'UTC' }) as unknown as ReturnType<typeof setup>
+    expect(await tools.compareRuns.execute({ activityIds: [IDS[0], IDS[1]], by: 'laps', lengthM: null })).toMatchObject({ error: 'run_not_found' })
+    void t
+  })
+
+  it('accepts the payloads a model sends', () => {
+    const t = setup()
+    expect(t.compareRuns.inputSchema.safeParse({ by: 'laps' }).success).toBe(true)
+    expect(t.compareRuns.inputSchema.safeParse({ activityIds: IDS.slice(0, 2), by: 'fastest_segment', lengthM: 1000 }).success).toBe(true)
+    expect(t.compareRuns.inputSchema.safeParse({}).success).toBe(false) // by is required
+  })
+})
+
+describe('needsClarification', () => {
+  it('returns the question and at most 4 trimmed options as a stop', async () => {
+    const r = await setup().needsClarification.execute({ question: '  Which runs?  ', options: [' Last 3 runs ', 'Last 5 runs', 'A', 'B', 'C', ''] })
+    expect(r).toMatchObject({ ok: false, error: 'needs_clarification', question: 'Which runs?' })
+    expect(r.options).toEqual(['Last 3 runs', 'Last 5 runs', 'A', 'B'])
+    expect((await setup().needsClarification.execute({ question: 'Which lap?', options: null })).options).toEqual([])
+  })
+})
 
 describe('getRecordedLaps ranking', () => {
   const lap = (i: number, durationS: number, distanceM = 1000) => ({ lapIndex: i, startTimeS: (i - 1) * 330, durationS, distanceM, avgPaceSPerKm: Math.round((durationS / distanceM) * 1000) })
@@ -359,6 +560,13 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('call searchRuns first')
     expect(p).toContain('Show the selected laps in lap order')
     expect(p).toContain('is a selection, not an order')
+    expect(p).toContain('## When you are not certain')
+    expect(p).toContain('Never assume')
+    expect(p).toContain('Could not find')
+    expect(p).toContain('Could not compare')
+    expect(p).toContain('Do NOT answer with fixed 1 km splits')
+    expect(p).toContain('The run that has laps provides the segments')
+    expect(p).toContain('call compareRuns')
     expect(p).toContain('never rank, sort or compare numbers in your head')
     expect(p).toContain('do not try several lengths')
     expect(p).toContain('Never call getBestSegments or getSplitsEvery more than twice')

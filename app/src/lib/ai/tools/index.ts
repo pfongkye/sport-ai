@@ -4,7 +4,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { computeReadiness } from '../readiness'
 import { computeBestSplits } from '../splits'
-import { formatPace } from '@/lib/utils'
 import { activityDraftSchema } from '@/lib/activities/draft-schema'
 import { insertManualActivity, findLikelyDuplicate } from '@/lib/activities/insert-manual'
 import {
@@ -12,6 +11,9 @@ import {
   importStravaActivities as importStravaActivitiesSvc,
 } from '@/lib/integrations/strava/sync'
 import { formatDistance, formatDuration } from '@/lib/utils'
+import { fmtPace } from '../analyst/tables'
+import { isLocale, DEFAULT_LOCALE } from '@/lib/i18n/locales'
+import type { Units } from '@/types/database'
 import { ORS_LOOP_TOO_FAR } from '@/lib/integrations/ors/client'
 import { generateTrainingPlan, PlanGenerationError } from '@/lib/ai/workflows/generate-plan'
 import { adjustUpcomingSessions as adjustUpcomingSessionsSvc } from '@/lib/plan/adjust'
@@ -46,8 +48,12 @@ export function buildCoachTools(
   /** The user's language setting: askNutritionist cards come back in it. */
   locale?: string | null,
   /** Runs the run data analyst sub-agent on a question (built by buildCoachAgent). Omit and the tool reports it is unavailable. */
-  runAnalyst?: (question: string) => Promise<AnalystAnswer>
+  runAnalyst?: (question: string) => Promise<AnalystAnswer>,
+  /** The athlete's units setting; paces and distances the tools return follow it. Default metric. */
+  units?: Units
 ) {
+  const unitSystem: Units = units ?? 'metric'
+  const numberLocale = isLocale(locale) ? locale : DEFAULT_LOCALE
   // ─── askRunAnalyst (delegates to the run data analyst) ────────────────────
   const askRunAnalyst = buildAskRunAnalystTool(runAnalyst)
 
@@ -58,7 +64,7 @@ export function buildCoachTools(
   const getRecentActivities = createTool({
     id: 'getRecentActivities',
     description:
-      'Fetch the most recent activities for the athlete. Returns key metrics for each. Use this for quick summaries like "how was my last run" or "show me recent workouts".',
+      'Fetch the most recent activities for the athlete. Returns key metrics for each, ALREADY FORMATTED (local start time, distance, duration like 1:17:38, average pace like 5:25 /km in the athlete\'s units). Quote them exactly: never convert or recompute them. Use this for quick summaries like "how was my last run" or "show me recent workouts". It returns the latest activities only: it cannot find a run by distance, name or time of day (use askRunAnalyst for that).',
     inputSchema: z.object({
       limit: z.number().min(1).max(20).default(5).describe('Number of activities to return'),
       sportType: z
@@ -82,7 +88,21 @@ export function buildCoachTools(
 
       const { data, error } = await query
       if (error) throw new Error(`Failed to fetch activities: ${error.message}`)
-      return { activities: data ?? [] }
+      // Every number the model will quote is formatted here, in the athlete's units and local time.
+      // The raw seconds (a pace of 325 s/km) used to be passed through and read back as 3:25 instead of 5:25.
+      const activities = (data ?? []).map((r) => ({
+        id: r.id,
+        sport: r.sport_type,
+        startedAtLocal: formatLocalDateTime(r.started_at, timeZone),
+        distance: r.distance_m ? formatDistance(r.distance_m, unitSystem, numberLocale) : null,
+        duration: r.duration_s ? formatDuration(r.duration_s) : null,
+        avgPace: r.avg_pace_s_per_km ? fmtPace(r.avg_pace_s_per_km, unitSystem) : null,
+        avgHrBpm: r.avg_hr_bpm,
+        trainingLoad: r.training_load,
+        rpe: r.rpe,
+        notes: r.notes,
+      }))
+      return { activities }
     },
   })
 
@@ -160,7 +180,7 @@ export function buildCoachTools(
             : 'No runs with usable pace/GPS data found.',
         }
       }
-      // Format for the model: include both raw seconds and human pace so it can't misread.
+      // Format for the model: formatted time and pace only, never raw seconds it could misread.
       const runs = splits.map((s) => ({
         activityId: s.activityId,
         date: s.startedAt.slice(0, 10),
@@ -171,9 +191,9 @@ export function buildCoachTools(
             secs == null
               ? null
               : {
-                  seconds: secs,
-                  // pace over that split, as s/km, formatted
-                  pace: formatPace(paceForSplit(dist, secs)),
+                  time: formatDuration(secs),
+                  // pace over that split, formatted in the athlete's units
+                  pace: fmtPace(paceForSplit(dist, secs), unitSystem),
                 },
           ])
         ),
