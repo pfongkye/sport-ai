@@ -43,6 +43,14 @@ describe('Strava laps', () => {
     expect(splits[1]).toMatchObject({ lapIndex: 2, startTimeS: 240, elevationGainM: 3.3 })
   })
 
+  it('numbers laps 1..N in start order even when Strava lap_index starts at 0', () => {
+    const splits = stravaLapsToSplits(
+      [lap(1, '2026-10-06T08:04:00Z'), lap(0, '2026-10-06T08:00:00Z')],
+      new Date('2026-10-06T08:00:00Z')
+    )
+    expect(splits.map((x) => [x.lapIndex, x.startTimeS])).toEqual([[1, 0], [2, 240]])
+  })
+
   it('keeps laps in raw_data only when they were fetched', () => {
     const act = { id: 1, name: 'Run', type: 'Run', start_date: '2026-10-06T08:00:00Z', elapsed_time: 240, moving_time: 238, distance: 1000 } as StravaActivity
     expect((stravaToNormalized(act).rawData as { laps?: unknown }).laps).toBeUndefined()

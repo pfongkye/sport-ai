@@ -83,12 +83,14 @@ function buildStreams(streams: StravaStreamSet): NormalizedStream[] {
 
 /** Convert Strava laps to LapSplit[]; start offsets are relative to the activity start. */
 export function stravaLapsToSplits(laps: StravaLap[], activityStart: Date): LapSplit[] {
-  return laps
+  return [...laps]
     .filter((l) => l.elapsed_time > 0)
+    .sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime())
     .map((l, i) => {
       const durationS = l.moving_time ?? l.elapsed_time
       return {
-        lapIndex: l.lap_index ?? i + 1,
+        // Numbered 1..N in recorded order; Strava's lap_index can start at 0.
+        lapIndex: i + 1,
         startTimeS: Math.round((new Date(l.start_date).getTime() - activityStart.getTime()) / 1000),
         durationS,
         distanceM: +l.distance.toFixed(1),

@@ -373,6 +373,68 @@ describe('needsClarification', () => {
   })
 })
 
+describe('getRecordedLaps pace filter (the "fastest laps under 5 min/km" screenshot)', () => {
+  // Stored like the Strava import of the screenshot's run: lap numbers from 0, manual laps of different lengths.
+  const stored = [
+    { lapIndex: 0, startTimeS: 0, durationS: 622, distanceM: 2160 },
+    { lapIndex: 1, startTimeS: 622, durationS: 578, distanceM: 1720 },
+    { lapIndex: 2, startTimeS: 1200, durationS: 668, distanceM: 2440 },
+    { lapIndex: 3, startTimeS: 1868, durationS: 1567, distanceM: 4580 },
+    { lapIndex: 4, startTimeS: 3435, durationS: 590, distanceM: 2060 },
+    { lapIndex: 5, startTimeS: 4025, durationS: 633, distanceM: 1360 },
+  ]
+  const args = { activityId: null, date: null, rankBy: 'fastest', top: null, sortBy: null, slowerThan: null }
+
+  it('shows only the laps at 5:00 /km or faster, numbered from 1, and says how many did not match', async () => {
+    const r = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, fasterThan: '5:00' })
+    expect(r).toMatchObject({ ok: true, matchingLaps: 3, lapsOutsideFilter: 3, paceFilter: { fasterThanSPerKm: 300 } })
+    expect(r.table.title).toBe('3 recorded laps at 5:00 /km or faster')
+    // lap order, watch numbering from 1: laps 1, 3, 5 (4:48, 4:34, 4:46)
+    expect(r.table.rows.map((x: { cells: { lap: string; pace: string; index: string } }) => [x.cells.lap, x.cells.pace, x.cells.index])).toEqual([
+      ['1', '4:48 /km', '3'],
+      ['3', '4:34 /km', '1'],
+      ['5', '4:46 /km', '2'],
+    ])
+    expect(r.table.rows.every((x: { cells: { lap: string } }) => x.cells.lap !== '0')).toBe(true)
+    expect(r.table.footnotes.join(' ')).toContain('3 other lap(s) do not match')
+    expect(r.fastestLap).toMatchObject({ lapIndex: 3 })
+  })
+
+  it('does not add slower laps when the model also asked for 4', async () => {
+    const r = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, top: 4, fasterThan: '5:00' })
+    expect(r.table.rows).toHaveLength(3)
+    expect(r.table.footnotes.join(' ')).toContain('Only 3 lap(s) match, fewer than the 4 asked')
+  })
+
+  it('a pace condition alone selects the matching laps, even without rankBy', async () => {
+    const r = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, rankBy: null, fasterThan: '5' })
+    expect(r.matchingLaps).toBe(3)
+  })
+
+  it('says "no lap" instead of showing others, and refuses a value that is not a pace', async () => {
+    const none = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, fasterThan: '3:30' })
+    expect(none).toMatchObject({ ok: false, error: 'no_lap_matches' })
+    expect(none.message).toContain('3:30 /km or faster')
+    expect(none.table).toBeUndefined()
+    const bad = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, fasterThan: 'fast' })
+    expect(bad).toMatchObject({ ok: false, error: 'invalid_pace' })
+    const crossed = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, fasterThan: '4:00', slowerThan: '5:00' })
+    expect(crossed).toMatchObject({ ok: false, error: 'invalid_pace' })
+  })
+
+  it('without a filter lists every lap numbered 1 to 6 and leaves none of these real laps out', async () => {
+    const r = await setup({ laps: stored }).getRecordedLaps.execute({ ...args, rankBy: null })
+    expect(r.table.rows.map((x: { cells: { index: string } }) => x.cells.index)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(r.partialLapsLeftOut).toBe(0)
+  })
+
+  it('accepts the filter fields in the payloads a model sends', () => {
+    const schema = setup().getRecordedLaps.inputSchema
+    expect(schema.safeParse({ rankBy: 'fastest', fasterThan: '5:00' }).success).toBe(true)
+    expect(schema.safeParse({ fasterThan: null, slowerThan: null }).success).toBe(true)
+  })
+})
+
 describe('getRecordedLaps ranking', () => {
   const lap = (i: number, durationS: number, distanceM = 1000) => ({ lapIndex: i, startTimeS: (i - 1) * 330, durationS, distanceM, avgPaceSPerKm: Math.round((durationS / distanceM) * 1000) })
   const many = [lap(1, 330), lap(2, 322), lap(3, 318), lap(4, 325), lap(5, 318), lap(6, 340), lap(7, 335), lap(8, 329), lap(9, 50, 200)]
@@ -400,7 +462,7 @@ describe('getRecordedLaps ranking', () => {
     // the best lap is highlighted wherever it is
     expect(r.table.rows.map((x: { kind: string }) => x.kind)).toEqual(['normal', 'work', 'normal'])
     expect(r.table.footnotes.some((n: string) => n.includes('shown in lap order'))).toBe(true)
-    expect(r.table.footnotes.some((n: string) => n.includes('1 short lap'))).toBe(true)
+    expect(r.table.footnotes.some((n: string) => n.includes('last lap is a short leftover'))).toBe(true)
   })
 
   it('sorts by pace only when asked: fastest first for fastest, slowest first for slowest', async () => {
@@ -559,6 +621,8 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('Do not recompute what was recorded')
     expect(p).toContain('call searchRuns first')
     expect(p).toContain('Show the selected laps in lap order')
+    expect(p).toContain('goes in fasterThan / slowerThan')
+    expect(p).toContain('never fill the table with laps that do not match')
     expect(p).toContain('is a selection, not an order')
     expect(p).toContain('## When you are not certain')
     expect(p).toContain('Never assume')
