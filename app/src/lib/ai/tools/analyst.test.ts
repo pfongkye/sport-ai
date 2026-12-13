@@ -186,14 +186,36 @@ describe('getRecordedLaps ranking', () => {
     expect(r.ranking).toBeUndefined()
   })
 
-  it('ranks the fastest laps in the tool: rank in the first column, watch lap number in the second', async () => {
+  it('selects the fastest laps by pace but shows them in lap order by default; Rank is the position by pace in the whole run', async () => {
     const r = await setup({ laps: many }).getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 3 })
     expect(r.rankedBy).toBe('fastest')
+    expect(r.shownIn).toBe('lap_order')
+    // facts stay in rank order whatever the display order
     expect(r.ranking.map((x: { rank: number; lapIndex: number }) => [x.rank, x.lapIndex])).toEqual([[1, 3], [2, 5], [3, 2]])
     expect(r.table.title).toBe('Fastest 3 recorded laps')
-    expect(r.table.rows.map((x: { cells: { index: string; lap: string } }) => [x.cells.index, x.cells.lap])).toEqual([['1', '3'], ['2', '5'], ['3', '2']])
-    expect(r.table.rows[0].kind).toBe('work')
+    expect(r.table.columns.slice(0, 2).map((c: { label: string }) => c.label)).toEqual(['Rank', 'Lap'])
+    // rows by lap number: lap 2 (rank 3), lap 3 (rank 1), lap 5 (rank 2)
+    expect(r.table.rows.map((x: { cells: { index: string; lap: string } }) => [x.cells.lap, x.cells.index])).toEqual([['2', '3'], ['3', '1'], ['5', '2']])
+    // the best lap is highlighted wherever it is
+    expect(r.table.rows.map((x: { kind: string }) => x.kind)).toEqual(['normal', 'work', 'normal'])
+    expect(r.table.footnotes.some((n: string) => n.includes('shown in lap order'))).toBe(true)
     expect(r.table.footnotes.some((n: string) => n.includes('1 short lap'))).toBe(true)
+  })
+
+  it('sorts by pace only when asked: fastest first for fastest, slowest first for slowest', async () => {
+    const t = setup({ laps: many })
+    const byPace = await t.getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 3, sortBy: 'pace' })
+    expect(byPace.shownIn).toBe('pace_order')
+    expect(byPace.table.rows.map((x: { cells: { lap: string; index: string } }) => [x.cells.lap, x.cells.index])).toEqual([['3', '1'], ['5', '2'], ['2', '3']])
+    expect(byPace.table.footnotes.some((n: string) => n.startsWith('Sorted by pace'))).toBe(true)
+    const slow = await t.getRecordedLaps.execute({ ...args, rankBy: 'slowest', top: 3, sortBy: 'pace' })
+    expect(slow.table.rows.map((x: { cells: { lap: string } }) => x.cells.lap)).toEqual(['6', '7', '1'])
+    const slowByLap = await t.getRecordedLaps.execute({ ...args, rankBy: 'slowest', top: 3, sortBy: null })
+    expect(slowByLap.table.rows.map((x: { cells: { lap: string } }) => x.cells.lap)).toEqual(['1', '6', '7'])
+    // an unknown sortBy falls back to lap order, and sortBy does nothing without rankBy
+    expect((await t.getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 3, sortBy: 'speed' })).shownIn).toBe('lap_order')
+    const all = await t.getRecordedLaps.execute({ ...args, rankBy: null, top: null, sortBy: 'pace' })
+    expect(all.table.rows.map((x: { cells: { index: string } }) => x.cells.index)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
   })
 
   it('defaults to 3 ranked laps, supports slowest, a single lap title, and ignores an unknown rankBy', async () => {
@@ -202,6 +224,7 @@ describe('getRecordedLaps ranking', () => {
     const slow = await t.getRecordedLaps.execute({ ...args, rankBy: 'slowest', top: 1 })
     expect(slow.table.title).toBe('Slowest recorded lap')
     expect(slow.ranking[0]).toMatchObject({ rank: 1, lapIndex: 6 })
+    expect(slow.table.rows[0].cells).toMatchObject({ index: '1', lap: '6' })
     const best = await t.getRecordedLaps.execute({ ...args, rankBy: 'fastest', top: 1 })
     expect(best.table.title).toBe('Fastest recorded lap')
     expect((await t.getRecordedLaps.execute({ ...args, rankBy: 'quickest', top: 2 })).table.rows).toHaveLength(9)
@@ -218,6 +241,7 @@ describe('getRecordedLaps ranking', () => {
     const schema = setup().getRecordedLaps.inputSchema
     expect(schema.safeParse({}).success).toBe(true)
     expect(schema.safeParse({ rankBy: 'fastest', top: 3 }).success).toBe(true)
+    expect(schema.safeParse({ rankBy: 'fastest', top: 3, sortBy: 'pace' }).success).toBe(true)
     expect(schema.safeParse({ activityId: null, date: null, rankBy: null, top: null }).success).toBe(true)
   })
 })
@@ -333,6 +357,8 @@ describe('buildAnalystSystemPrompt', () => {
     expect(p).toContain('getRecordedLaps')
     expect(p).toContain('Do not recompute what was recorded')
     expect(p).toContain('call searchRuns first')
+    expect(p).toContain('Show the selected laps in lap order')
+    expect(p).toContain('is a selection, not an order')
     expect(p).toContain('never rank, sort or compare numbers in your head')
     expect(p).toContain('do not try several lengths')
     expect(p).toContain('Never call getBestSegments or getSplitsEvery more than twice')

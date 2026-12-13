@@ -7,7 +7,7 @@ import { makeT } from '@/lib/i18n/translate'
 import { isIsoDate } from '@/lib/plan/dates'
 import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
 import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
-import { MAX_RANKED_LAPS, lapPaceSPerKm, rankLaps, type LapOrder } from '../analyst/laps'
+import { MAX_RANKED_LAPS, lapPaceSPerKm, selectLaps, type LapOrder, type LapSortBy } from '../analyst/laps'
 import { DISTANCE_EVENT_IDS, distanceMarginsM, durationMarginsS, eventDistanceKm } from '../analyst/search-margins'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
@@ -291,12 +291,14 @@ export function buildAnalystTools(
     id: 'getRecordedLaps',
     description:
       'The laps/splits the watch or Strava recorded for a run, as stored at import. Use it first for any lap, split or per-km question. The values are NOT recomputed. ' +
-      'Without rankBy it returns every lap. For "the fastest / slowest lap(s)" or "my best splits" set rankBy ("fastest" or "slowest") and top: the ranking is computed here, never rank laps yourself. ' +
-      'The result always says which lap was fastest and slowest (fastestLap, slowestLap). Lap numbers are the watch\'s own, counted from 1; in a ranked table the first column is the rank and the Lap column is the lap number. Returns a table the app shows to the athlete.',
+      'Without rankBy it returns every lap in lap order. For "the fastest / slowest lap(s)" or "my best splits" set rankBy ("fastest" or "slowest") and top: the selection is computed here, never rank laps yourself. ' +
+      'The selected laps are shown in lap (chronological) order by default; set sortBy "pace" ONLY when the athlete asks for an order by speed ("from fastest to slowest", "slowest first", "sorted by pace"). ' +
+      'The result always says which lap was fastest and slowest (fastestLap, slowestLap). Lap numbers are the watch\'s own, counted from 1; in a ranked table the first column is the rank by pace in the whole run and the Lap column is the lap number. Returns a table the app shows to the athlete.',
     inputSchema: z.object({
       ...runSelector,
       rankBy: z.string().nullable().default(null).describe('"fastest" or "slowest" to rank the laps by pace; null to list all laps in order.'),
       top: z.number().nullable().default(null).describe(`How many ranked laps to show, 1 to ${MAX_RANKED_LAPS}. null = 3. Ignored without rankBy.`),
+      sortBy: z.string().nullable().default(null).describe('"pace" only when the athlete asked for an order by speed (fastest first for rankBy fastest, slowest first for rankBy slowest). null or "lap" = lap order. Ignored without rankBy.'),
     }),
     execute: async (input) => {
       const found = await resolveRun(supabase, userId, input, tz)
@@ -313,7 +315,8 @@ export function buildAnalystTools(
         }
       }
       const order: LapOrder | null = input.rankBy === 'fastest' || input.rankBy === 'slowest' ? input.rankBy : null
-      const ranking = rankLaps(run.laps, order ?? 'fastest', order ? clampInt(input.top, 1, MAX_RANKED_LAPS, 3) : run.laps.length)
+      const sortBy: LapSortBy = input.sortBy === 'pace' ? 'pace' : 'lap'
+      const ranking = selectLaps(run.laps, order ?? 'fastest', order ? clampInt(input.top, 1, MAX_RANKED_LAPS, 3) : run.laps.length, sortBy)
       const fact = (l: (typeof run.laps)[number] | null) =>
         l && {
           lapIndex: l.lapIndex,
@@ -322,7 +325,7 @@ export function buildAnalystTools(
           paceSPerKm: round(lapPaceSPerKm(l), 1),
         }
       const table: AnalystTable = order
-        ? lapsTable(ranking.ranked, label(run), ctx, { order, excludedPartial: ranking.excludedPartial })
+        ? lapsTable(ranking.shown, label(run), ctx, { order, excludedPartial: ranking.excludedPartial, sortBy, ranks: ranking.ranks })
         : lapsTable(run.laps, label(run), ctx)
       return {
         ok: true,
@@ -332,7 +335,13 @@ export function buildAnalystTools(
         fastestLap: fact(ranking.fastest),
         slowestLap: fact(ranking.slowest),
         partialLapsLeftOut: ranking.excludedPartial,
-        ...(order ? { rankedBy: order, ranking: ranking.ranked.map((l, i) => ({ rank: i + 1, ...fact(l) })) } : {}),
+        ...(order
+          ? {
+              rankedBy: order,
+              shownIn: sortBy === 'pace' ? 'pace_order' : 'lap_order',
+              ranking: ranking.ranked.map((l, i) => ({ rank: i + 1, ...fact(l) })),
+            }
+          : {}),
         table,
       }
     },
