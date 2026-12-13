@@ -69,7 +69,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
     askAnalystAgent(buildAnalystAgent({ supabase, userId, settings, userApiKey, timeZone, locale }), question)
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const nowDate = new Date()
-  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst)
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst, settings?.units)
 
   const activeRace = await loadActiveRace(supabase, userId)
 

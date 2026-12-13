@@ -326,3 +326,38 @@ describe('addActivity startedAt (athlete-local time)', () => {
     expect(bad.error).toMatch(/YYYY-MM-DDTHH:mm/)
   })
 })
+
+describe('getRecentActivities returns values already formatted (a raw 325 s/km was read back as 3:25)', () => {
+  const row = {
+    id: 'a1', user_id: 'user-1', sport_type: 'run', started_at: '2026-12-13T11:00:00.000Z', duration_s: 4658,
+    distance_m: 14320, avg_hr_bpm: 166, avg_pace_s_per_km: 325, training_load: 186, rpe: null, notes: 'Course à pied le midi',
+  }
+  const exec = async (opts: { units?: 'metric' | 'imperial'; locale?: string; tz?: string } = {}) => {
+    const f = makeFakeSupabase({ tables: { activities: [row] } })
+    const tools = buildCoachTools(f.client as unknown as SupabaseClient<Database>, 'user-1', undefined, opts.tz ?? 'Europe/Paris', undefined, opts.locale ?? 'en', undefined, opts.units) as unknown as Record<string, { execute: (a: unknown) => Promise<{ activities: Record<string, unknown>[] }> }>
+    return (await tools.getRecentActivities.execute({ limit: 1 })).activities[0]
+  }
+
+  it('gives the pace, duration, distance and local start time as text, with no raw seconds to misread', async () => {
+    const a = await exec()
+    expect(a).toMatchObject({ id: 'a1', sport: 'run', startedAtLocal: '2026-12-13 12:00', distance: '14.32 km', duration: '1:17:38', avgPace: '5:25 /km', avgHrBpm: 166 })
+    expect(a).not.toHaveProperty('avg_pace_s_per_km')
+    expect(a).not.toHaveProperty('duration_s')
+    expect(a).not.toHaveProperty('distance_m')
+    expect(a).not.toHaveProperty('started_at')
+  })
+
+  it('follows the athlete units and language', async () => {
+    const fr = await exec({ locale: 'fr' })
+    expect(fr.distance).toBe('14,32 km')
+    const imperial = await exec({ units: 'imperial' })
+    expect(imperial).toMatchObject({ distance: '8.90 mi', avgPace: '8:43 /mi' })
+  })
+
+  it('leaves missing values null instead of inventing them', async () => {
+    const f = makeFakeSupabase({ tables: { activities: [{ ...row, distance_m: null, avg_pace_s_per_km: null, duration_s: null }] } })
+    const tools = buildCoachTools(f.client as unknown as SupabaseClient<Database>, 'user-1') as unknown as Record<string, { execute: (a: unknown) => Promise<{ activities: Record<string, unknown>[] }> }>
+    const a = (await tools.getRecentActivities.execute({ limit: 1 })).activities[0]
+    expect([a.distance, a.duration, a.avgPace]).toEqual([null, null, null])
+  })
+})

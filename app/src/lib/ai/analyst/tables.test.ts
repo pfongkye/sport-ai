@@ -3,11 +3,12 @@ import { makeT } from '@/lib/i18n/translate'
 import { buildRunSeries } from './series'
 import { detectIntervals } from './intervals'
 import { bestNonOverlapping } from './segments'
-import { bestSegmentsTable, candidatesTable, lapCompareTable, segmentCompareTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
+import { bestSegmentsTable, candidatesTable, lapCompareTable, referenceCompareTable, segmentCompareTable, fmtClock, fmtDistance, fmtPace, fmtSeconds, intervalsTable, lapsTable, type FormatCtx } from './tables'
 import { asAnalystTable, encodeTableBlock, parseTableBlock, TABLE_FENCE } from './table-block'
 import { textWithTablesStream } from './stream'
 import { twoByFourByHundred } from './__fixtures__/synthetic-run'
-import { compareLaps, compareSegments } from './compare'
+import { compareLaps, compareSegments, compareToReferenceLaps } from './compare'
+import { syntheticRun } from './__fixtures__/synthetic-run'
 import type { SegmentStats } from './segments'
 
 const ctxEn: FormatCtx = { t: makeT('en'), locale: 'en', units: 'metric' }
@@ -164,6 +165,78 @@ describe('comparison tables', () => {
     expect(t.rows[3].cells).toMatchObject({ index: '4', r0: '–', r1: '8:51 /mi' })
     expect(t.rows[4]).toMatchObject({ kind: 'summary', cells: { index: 'Best lap', r0: '8:32 /mi · 3' } })
     expect(asAnalystTable(t)).not.toBeNull()
+  })
+})
+
+describe('reference laps table', () => {
+  const run = (id: string, date: string, distanceM: number) => ({ id, startedAt: `${date}T08:00:00Z`, localDate: date, localTime: '08:00', distanceM, durationS: 1500, name: null })
+  const laps = [
+    { lapIndex: 1, startTimeS: 0, durationS: 240, distanceM: 1000, avgPaceSPerKm: 240 },
+    { lapIndex: 2, startTimeS: 240, durationS: 90, distanceM: 400, avgPaceSPerKm: 225 },
+    { lapIndex: 3, startTimeS: 330, durationS: 95, distanceM: 400, avgPaceSPerKm: 238 },
+  ]
+  const series = (speed: number, seconds: number) => {
+    const r = syntheticRun([{ seconds, speed }])
+    return buildRunSeries({ latlng: r.latlng })!
+  }
+  const ref = run('ref', '2026-12-13', 1800)
+  // 5 m/s: 1000 m in 200 s, 400 m in 80 s, 400 m in 80 s (faster than the recorded laps)
+  const cmp = compareToReferenceLaps(ref, laps, [{ run: run('o', '2026-12-06', 1800), series: series(5, 400) }])
+
+  it('shows the recorded pace next to the measured pace, with a signed gap and a total', () => {
+    const t = referenceCompareTable(cmp, ctxEn)
+    expect(t.title).toBe('Same segments as the recorded laps of 2026-12-13')
+    expect(t.columns.map((c) => c.label)).toEqual(['#', 'km', '2026-12-13\n(recorded)', '2026-12-06\n(measured)', 'Gap'])
+    expect(t.rows.map((r) => [r.kind, r.cells.index, r.cells.segment, r.cells.ref, r.cells.p0, r.cells.g0])).toEqual([
+      ['normal', '1', '0.00–1.00', '4:00 /km', '3:20 /km', '−40.0 s'],
+      ['normal', '2', '1.00–1.40', '3:45 /km', '3:20 /km', '−10.0 s'],
+      ['normal', '3', '1.40–1.80', '3:58 /km', '3:20 /km', '−15.0 s'],
+      ['summary', 'Total', '0.00–1.80', '3:56 /km', '3:20 /km', '−1:05.0'],
+    ])
+    expect(asAnalystTable(t)).not.toBeNull()
+  })
+
+  it('is translated, uses decimal commas, and follows imperial units', () => {
+    const fr = referenceCompareTable(cmp, ctxFr)
+    expect(fr.title).toBe('Mêmes segments que les tours enregistrés du 2026-12-13')
+    expect(fr.rows[0].cells.segment).toBe('0,00–1,00')
+    expect(fr.rows[0].cells.g0).toBe('−40,0 s')
+    expect(fr.columns[2].label).toBe('2026-12-13\n(enregistré)')
+    const mi = referenceCompareTable(cmp, { ...ctxEn, units: 'imperial' })
+    expect(mi.rows[0].cells.segment).toBe('0.00–0.62')
+    expect(mi.rows[0].cells.ref).toBe('6:26 /mi')
+    expect(mi.columns[1].label).toBe('mi')
+  })
+
+  it('never sums a run that does not cover every segment, and says how far it reaches', () => {
+    const short = compareToReferenceLaps(ref, laps, [{ run: { ...run('o', '2026-12-06', 3000), distanceM: 3000 }, series: series(5, 300) }]) // 1500 m
+    const t = referenceCompareTable(short, ctxEn)
+    expect(t.rows[1].cells).toMatchObject({ p0: '3:20 /km' })
+    expect(t.rows[2].cells).toMatchObject({ p0: '–', g0: '–' })
+    expect(t.rows[3].cells).toMatchObject({ index: 'Total', p0: '–', g0: '–' })
+    expect(t.footnotes?.some((n) => n.includes('covers only 1.50 km, so 1 segment(s) could not be measured'))).toBe(true)
+    expect(t.footnotes?.some((n) => n.includes('differs from the reported distance by 50.0 %'))).toBe(true)
+  })
+
+  it('names runs by date and start time when two share a date, and lists runs without data', () => {
+    const same = compareToReferenceLaps({ ...ref, localTime: '07:00' }, laps, [
+      { run: { ...run('o', '2026-12-13', 1800), localTime: '18:00' }, series: series(5, 400) },
+      { run: run('n', '2026-11-01', 1800), series: null },
+    ])
+    const t = referenceCompareTable(same, ctxEn)
+    expect(t.columns[2].label).toBe('2026-12-13 07:00\n(recorded)')
+    expect(t.columns[3].label).toBe('2026-12-13 18:00\n(measured)')
+    expect(t.footnotes?.some((n) => n.includes('no GPS or pace data, not compared'))).toBe(true)
+  })
+
+  it('has a gap column per other run when several runs are measured', () => {
+    const two = compareToReferenceLaps(ref, laps, [
+      { run: run('a', '2026-12-06', 1800), series: series(5, 400) },
+      { run: run('b', '2026-11-29', 1800), series: series(4, 500) },
+    ])
+    expect(referenceCompareTable(two, ctxEn).columns.map((c) => c.label)).toEqual([
+      '#', 'km', '2026-12-13\n(recorded)', '2026-12-06\n(measured)', 'Gap\n2026-12-06', '2026-11-29\n(measured)', 'Gap\n2026-11-29',
+    ])
   })
 })
 

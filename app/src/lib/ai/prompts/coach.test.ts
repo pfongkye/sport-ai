@@ -22,6 +22,8 @@ describe('buildCoachSystemPrompt run analysis', () => {
     expect(p).toContain('call askRunAnalyst again and the app shows the table')
     expect(p).toContain('Never rank or compare laps or segments yourself')
     expect(p).toContain('is shown in lap order')
+    expect(p).toContain('Write relative days (today, yesterday, last Sunday) as YYYY-MM-DD')
+    expect(p).toContain('Never convert, add or recompute them yourself')
     expect(p).toContain('sorted from fastest to slowest')
   })
 })

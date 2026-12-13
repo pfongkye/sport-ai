@@ -6,10 +6,11 @@ import { makeT } from '../src/lib/i18n/translate'
 import { buildRunSeries } from '../src/lib/ai/analyst/series'
 import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
-import { bestSegmentsTable, candidatesTable, intervalsTable, lapCompareTable, lapsTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
+import { bestSegmentsTable, candidatesTable, intervalsTable, lapCompareTable, lapsTable, referenceCompareTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { selectLaps } from '../src/lib/ai/analyst/laps'
-import { compareLaps, compareSegments } from '../src/lib/ai/analyst/compare'
+import { compareLaps, compareSegments, compareToReferenceLaps } from '../src/lib/ai/analyst/compare'
+import { syntheticRun } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 import type { SegmentStats } from '../src/lib/ai/analyst/segments'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
@@ -365,6 +366,55 @@ for (const locale of ['en', 'fr'] as const) {
     await shot(page, project, `compare-segment-${locale}`)
     await showTable(lapsTable)
     await shot(page, project, `compare-laps-${locale}`)
+  })
+}
+
+function referenceReply(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  const run = (id: string, date: string, distanceM: number) => ({ id, startedAt: `${date}T11:00:00Z`, localDate: date, localTime: '12:00', distanceM, durationS: 3000, name: null })
+  // today's run: an interval-style lap list (not 1 km laps); last Sunday: no recorded laps, measured on its track
+  const laps = [
+    { lapIndex: 1, startTimeS: 0, durationS: 300, distanceM: 1000, avgPaceSPerKm: 300 },
+    { lapIndex: 2, startTimeS: 300, durationS: 82, distanceM: 400, avgPaceSPerKm: 205 },
+    { lapIndex: 3, startTimeS: 382, durationS: 130, distanceM: 400, avgPaceSPerKm: 325 },
+    { lapIndex: 4, startTimeS: 512, durationS: 80, distanceM: 400, avgPaceSPerKm: 200 },
+    { lapIndex: 5, startTimeS: 592, durationS: 128, distanceM: 400, avgPaceSPerKm: 320 },
+    { lapIndex: 6, startTimeS: 720, durationS: 1500, distanceM: 5000, avgPaceSPerKm: 300 },
+  ]
+  const r = syntheticRun([{ seconds: 1500, speed: 3.6 }])
+  const series = buildRunSeries({ latlng: r.latlng })!
+  const cmp = compareToReferenceLaps(run('today', '2026-12-13', 7600), laps, [{ run: run('sunday', '2026-12-06', 5400), series }])
+  return (locale === 'fr' ? 'Les segments sont les tours enregistrés d’aujourd’hui.' : 'The segments are the laps recorded today.') + encodeTableBlock(referenceCompareTable(cmp, ctx))
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`recorded laps of one run against the same segments of a run without laps (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Compare les tours enregistrés d’aujourd’hui avec les mêmes segments de dimanche dernier' : 'Compare the recorded laps of today with the same segments from last Sunday', created_at: '2026-12-13T10:00:00Z' },
+            { id: 'h2', role: 'assistant', content: referenceReply(locale), created_at: '2026-12-13T10:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const table = page.getByTestId('analyst-table')
+    await expect(table.getByText(locale === 'fr' ? 'Mêmes segments que les tours enregistrés du 2026-12-13' : 'Same segments as the recorded laps of 2026-12-13')).toBeVisible()
+    // the segments are today's laps (1000, 400, 400, 400, 400 m...), not 1 km splits
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(7) // 6 laps + total
+    await expect(rows.nth(1).locator('td').nth(1)).toHaveText(locale === 'fr' ? '1,00–1,40' : '1.00–1.40')
+    await expect(table.getByRole('columnheader').nth(2)).toContainText(locale === 'fr' ? 'enregistré' : 'recorded')
+    await expect(table.getByRole('columnheader').nth(3)).toContainText(locale === 'fr' ? 'mesuré' : 'measured')
+    await expect(rows.nth(6)).toContainText(locale === 'fr' ? 'Total' : 'Total')
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(table)
+    await shot(page, project, `compare-reference-laps-${locale}`)
   })
 }
 

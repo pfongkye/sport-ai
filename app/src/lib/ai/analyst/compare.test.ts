@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { LapSplit } from '@/types/activity'
-import { compareLaps, compareSegments } from './compare'
+import { compareLaps, compareSegments, compareToReferenceLaps, referenceSegments } from './compare'
+import { buildRunSeries } from './series'
+import { syntheticRun } from './__fixtures__/synthetic-run'
 import type { SegmentStats } from './segments'
 import type { SearchableRun } from './search'
 
@@ -84,5 +86,58 @@ describe('compareLaps', () => {
     expect(compareLaps([run('a', 1, km(330, 322, 318)), run('b', 2, near)]).comparable).toBe(true)
     const far = [lap(1, 380, 1150), lap(2, 375, 1150), lap(3, 378, 1150)]
     expect(compareLaps([run('a', 1, km(330, 322, 318)), run('b', 2, far)]).comparable).toBe(false)
+  })
+})
+
+const rlap = (lapIndex: number, durationS: number, distanceM: number, startTimeS = (lapIndex - 1) * 100): LapSplit => ({ lapIndex, startTimeS, durationS, distanceM })
+const LAPS = [rlap(1, 240, 1000), rlap(2, 90, 400), rlap(3, 95, 400), rlap(4, 380, 1500)]
+
+describe('referenceSegments', () => {
+  it('places the recorded laps back to back by distance, whatever their lengths', () => {
+    const segs = referenceSegments(LAPS)
+    expect(segs.map((x) => [x.lapIndex, x.startM, x.endM])).toEqual([[1, 0, 1000], [2, 1000, 1400], [3, 1400, 1800], [4, 1800, 3300]])
+    expect(segs[0].paceSPerKm).toBe(240)
+    expect(Math.round(segs[1].paceSPerKm)).toBe(225)
+  })
+
+  it('follows the order the watch recorded them, skips laps with no time or distance, and keeps the watch lap numbers', () => {
+    const segs = referenceSegments([rlap(3, 95, 400, 300), rlap(1, 240, 1000, 0), rlap(2, 0, 400, 100), rlap(4, 50, 0, 400)])
+    expect(segs.map((x) => [x.lapIndex, x.startM, x.endM])).toEqual([[1, 0, 1000], [3, 1000, 1400]])
+    expect(referenceSegments([])).toEqual([])
+  })
+})
+
+describe('compareToReferenceLaps', () => {
+  const ref = run('ref', 0)
+  const seriesAt = (speed: number, seconds: number) => {
+    const r = syntheticRun([{ seconds, speed, hr: 150 }])
+    return buildRunSeries({ latlng: r.latlng, heartrate: r.heartrate })!
+  }
+
+  it('measures another run over the same distance ranges', () => {
+    const other = run('o', 7)
+    const cmp = compareToReferenceLaps(ref, LAPS, [{ run: other, series: seriesAt(4, 800) }]) // 4 m/s for 3200 m
+    const times = cmp.others[0].measures.map((m) => (m ? Math.round(m.durationS) : null))
+    // 1000 m = 250 s, 400 m = 100 s, 400 m = 100 s, last lap needs 3300 m but the run has 3200 m
+    expect(times).toEqual([250, 100, 100, null])
+    expect(cmp.others[0].measures[0]?.distanceM).toBe(1000)
+    expect(cmp.others[0].measures[1]?.startM).toBe(1000)
+    expect(cmp.others[0].coveredM).toBeCloseTo(3200, 0)
+    expect(cmp.notCompared).toEqual([])
+  })
+
+  it('names a run with no distance data instead of dropping it, and reports the distance drift', () => {
+    const drifting = { ...run('d', 3), distanceM: 3000 }
+    const cmp = compareToReferenceLaps(ref, LAPS, [
+      { run: drifting, series: seriesAt(4, 800) },
+      { run: run('n', 5), series: null },
+    ])
+    expect(cmp.notCompared.map((n) => [n.run.id, n.reason])).toEqual([['n', 'no_distance_data']])
+    expect(cmp.others[0].driftPct).toBeCloseTo(6.7, 1)
+  })
+
+  it('has no drift figure when the reported distance is missing', () => {
+    const noDistance = { ...run('x', 2), distanceM: null }
+    expect(compareToReferenceLaps(ref, LAPS, [{ run: noDistance, series: seriesAt(4, 800) }]).others[0].driftPct).toBeNull()
   })
 })

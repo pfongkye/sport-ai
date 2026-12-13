@@ -8,7 +8,7 @@ import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
 import type { LapOrder, LapSortBy } from './laps'
-import type { LapComparison, SegmentComparison } from './compare'
+import type { LapComparison, ReferenceComparison, SegmentComparison } from './compare'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -408,5 +408,104 @@ export function lapCompareTable(
     columns: [col('index', t('analyst.col.lap'), 'left'), ...runs.map((r, i) => col(keys[i], header(r)))],
     rows,
     footnotes: [t('analyst.note.compareLaps'), t('analyst.note.compareBestLap')],
+  }
+}
+
+/** "+1.3 s", "−0.8 s", "0.0 s": other minus reference, sign explicit. */
+function fmtGap(s: number, locale: Locale): string {
+  if (Math.abs(s) < 0.05) return fmtSeconds(0, locale)
+  return `${s > 0 ? '+' : '−'}${fmtSeconds(Math.abs(s), locale)}`
+}
+
+/**
+ * The recorded laps of one run (the reference) side by side with the same distance ranges
+ * measured on the other runs: one row per reference lap, a pace column per run, a gap column
+ * per other run, and a total row when a run covers every segment.
+ */
+export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+  const { t } = ctx
+  const all = [cmp.reference, ...cmp.others.map((o) => o.run), ...cmp.notCompared.map((n) => n.run)]
+  const withTime = needTime(all)
+  const date = (r: SearchableRun) => (withTime ? `${r.localDate} ${r.localTime}` : r.localDate)
+  const keys = cmp.others.map((_, i) => ({ pace: `p${i}`, gap: `g${i}` }))
+  const km = (m: number) => fmtKm(m, ctx).replace(/ (km|mi)$/, '')
+  const unitOf = fmtKm(1000, ctx).split(' ').pop()
+
+  const columns: TableColumn[] = [
+    col('index', t('analyst.col.index'), 'left'),
+    col('segment', unitOf ?? 'km', 'left'),
+    col('ref', t('analyst.col.recorded', { date: date(cmp.reference) })),
+    ...cmp.others.flatMap((o, i) => [
+      col(keys[i].pace, t('analyst.col.measured', { date: date(o.run) })),
+      col(keys[i].gap, cmp.others.length === 1 ? t('analyst.col.gapOne') : t('analyst.col.gapVs', { date: date(o.run) })),
+    ]),
+  ]
+
+  const rows: TableRow[] = cmp.segments.map((seg, i) => ({
+    kind: 'normal',
+    cells: {
+      index: String(seg.lapIndex),
+      segment: `${km(seg.startM)}–${km(seg.endM)}`,
+      ref: fmtPace(seg.paceSPerKm, ctx.units),
+      ...Object.fromEntries(
+        cmp.others.flatMap((o, c) => {
+          const m = o.measures[i]
+          return [
+            [keys[c].pace, m ? fmtPace(m.paceSPerKm, ctx.units) : DASH],
+            [keys[c].gap, m ? fmtGap(m.durationS - seg.durationS, ctx.locale) : DASH],
+          ]
+        })
+      ),
+    },
+  }))
+
+  // Total over the whole reference, only for runs that cover every segment (never a partial sum).
+  const totalDist = cmp.segments.reduce((a, s) => a + s.distanceM, 0)
+  const totalRef = cmp.segments.reduce((a, s) => a + s.durationS, 0)
+  if (cmp.segments.length > 1 && totalDist > 0) {
+    rows.push({
+      kind: 'summary',
+      cells: {
+        index: t('analyst.row.total'),
+        segment: `${km(0)}–${km(totalDist)}`,
+        ref: fmtPace((totalRef / totalDist) * 1000, ctx.units),
+        ...Object.fromEntries(
+          cmp.others.flatMap((o, c) => {
+            const full = o.measures.every((m) => m != null)
+            const time = full ? o.measures.reduce((a, m) => a + (m ? m.durationS : 0), 0) : 0
+            return [
+              [keys[c].pace, full ? fmtPace((time / totalDist) * 1000, ctx.units) : DASH],
+              [keys[c].gap, full ? fmtGap(time - totalRef, ctx.locale) : DASH],
+            ]
+          })
+        ),
+      },
+    })
+  }
+
+  const footnotes = [t('analyst.note.refLaps', { run: runName(cmp.reference, ctx, withTime) })]
+  for (const o of cmp.others) {
+    const missing = o.measures.filter((m) => m == null).length
+    if (missing > 0) {
+      footnotes.push(t('analyst.note.coversOnly', { run: runName(o.run, ctx, withTime), km: fmtKm(o.coveredM, ctx), count: missing }))
+    }
+    if (o.driftPct != null && Math.abs(o.driftPct) >= 1) {
+      footnotes.push(
+        t('analyst.note.distanceDrift', {
+          run: runName(o.run, ctx, withTime),
+          pct: formatNumber(Math.abs(o.driftPct), 1, ctx.locale),
+          m: Math.round((Math.abs(o.driftPct) / 100) * totalDist),
+        })
+      )
+    }
+  }
+  for (const n of cmp.notCompared) footnotes.push(t('analyst.note.notComparedNoData', { run: runName(n.run, ctx, withTime) }))
+
+  return {
+    version: 1,
+    title: t('analyst.title.compareRefLaps', { date: date(cmp.reference) }),
+    columns,
+    rows,
+    footnotes,
   }
 }
