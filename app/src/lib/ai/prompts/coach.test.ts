@@ -22,6 +22,8 @@ describe('buildCoachSystemPrompt run analysis', () => {
     expect(p).toContain('call askRunAnalyst again and the app shows the table')
     expect(p).toContain('Never rank, filter or compare laps or segments yourself')
     expect(p).toContain('keep any pace condition the athlete gave')
+    expect(p).toContain('Copy the activityIds, lap numbers and any pace condition')
+    expect(p).toContain('means the same stretch of road (found by GPS)')
     expect(p).toContain('is shown in lap order')
     expect(p).toContain('Write relative days (today, yesterday, last Sunday) as YYYY-MM-DD')
     expect(p).toContain('Never convert, add or recompute them yourself')

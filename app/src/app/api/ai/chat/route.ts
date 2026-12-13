@@ -15,6 +15,7 @@ import {
   titleFromMessage,
 } from '@/lib/ai/chat-sessions/sessions'
 import { formatCoachMemories, listCoachMemories } from '@/lib/ai/chat-sessions/memories'
+import { compactForModel } from '@/lib/ai/analyst/table-block'
 
 export const runtime = 'nodejs' // Mastra + MCP need Node APIs
 export const maxDuration = 60
@@ -60,7 +61,8 @@ export async function POST(request: Request) {
 
   const allMessages = (body.messages ?? [])
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }))
+    // Tables and analysis notes become short text first, so a long reply is not cut mid-table.
+    .map((m) => ({ role: m.role, content: (m.role === 'assistant' ? compactForModel(m.content) : m.content).slice(0, MAX_MESSAGE_CHARS) }))
 
   const lastUser = [...allMessages].reverse().find((m) => m.role === 'user')
   if (!lastUser) {
@@ -208,7 +210,7 @@ export async function POST(request: Request) {
         // Persist assistant reply (best-effort) using admin client so it isn't
         // tied to the request lifecycle/RLS cookie after the stream ends.
         if (full.trim()) {
-          const assistantEmbedding = await embedForStorage(full, aiSettings.userApiKey)
+          const assistantEmbedding = await embedForStorage(compactForModel(full), aiSettings.userApiKey)
           await admin.from('coaching_messages').insert({
             user_id: user.id,
             role: 'assistant',

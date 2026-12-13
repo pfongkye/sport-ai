@@ -9,6 +9,8 @@ import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
 import type { LapOrder, LapSortBy } from './laps'
 import type { LapComparison, ReferenceComparison, SegmentComparison } from './compare'
+import { COURSE_MATCH, type CourseComparison } from './course'
+import { referenceSegments } from './compare'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -485,7 +487,7 @@ export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, c
       kind: 'summary',
       cells: {
         index: t('analyst.row.total'),
-        segment: `${km(0)}–${km(totalDist)}`,
+        segment: cmp.subset ? DASH : `${km(0)}–${km(totalDist)}`,
         ref: fmtPace((totalRef / totalDist) * 1000, ctx.units),
         ...Object.fromEntries(
           cmp.others.flatMap((o, c) => {
@@ -522,6 +524,111 @@ export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, c
   return {
     version: 1,
     title: t('analyst.title.compareRefLaps', { date: date(cmp.reference) }),
+    columns,
+    rows,
+    footnotes,
+  }
+}
+
+/**
+ * Selected recorded laps of the reference run next to the time each other run took on the same
+ * stretch of road (found by GPS). One row per lap; a lap another run passed several times gets one
+ * row per pass, numbered "3 (2)". A dash means the run did not run that stretch.
+ */
+export function courseCompareTable(cmp: CourseComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+  const { t } = ctx
+  const all = [cmp.reference, ...cmp.others.map((o) => o.run), ...cmp.notCompared.map((n) => n.run)]
+  const withTime = needTime(all)
+  const date = (r: SearchableRun) => (withTime ? `${r.localDate} ${r.localTime}` : r.localDate)
+  const keys = cmp.others.map((_, i) => ({ pace: `p${i}`, gap: `g${i}` }))
+  const km = (m: number) => fmtKm(m, ctx).replace(/ (km|mi)$/, '')
+  const unitOf = fmtKm(1000, ctx).split(' ').pop()
+  // Positions come from ALL laps of the reference run, so a subset (laps 1, 3, 5) keeps its real km.
+  const ranges = new Map(referenceSegments(cmp.allLaps).map((s) => [s.lapIndex, s]))
+  const columns: TableColumn[] = [
+    col('index', t('analyst.col.index'), 'left'),
+    col('segment', unitOf ?? 'km', 'left'),
+    col('ref', t('analyst.col.recorded', { date: date(cmp.reference) })),
+    ...cmp.others.flatMap((o, i) => [
+      col(keys[i].pace, t('analyst.col.sameStretch', { date: date(o.run) })),
+      col(keys[i].gap, cmp.others.length === 1 ? t('analyst.col.gapOne') : t('analyst.col.gapVs', { date: date(o.run) })),
+    ]),
+  ]
+  const rows: TableRow[] = []
+  const footnotes: string[] = [
+    t('analyst.note.course', { radius: COURSE_MATCH.endpointRadiusM, path: COURSE_MATCH.pathToleranceM }),
+  ]
+  let multi = false
+  let allSingle = cmp.others.length > 0
+  for (const lap of cmp.laps) {
+    const refPace = lap.distanceM > 0 ? (lap.durationS / lap.distanceM) * 1000 : null
+    const locs = cmp.others.map((o) => o.locations.find((l) => l.lapIndex === lap.lapIndex))
+    const passCount = Math.max(1, ...locs.map((l) => (l && l.ok ? l.passes.length : 0)))
+    if (passCount > 1) multi = true
+    if (locs.some((l) => !l || !l.ok || l.passes.length !== 1)) allSingle = false
+    const seg = ranges.get(lap.lapIndex)
+    for (let p = 0; p < passCount; p++) {
+      rows.push({
+        kind: 'normal',
+        cells: {
+          index: passCount > 1 ? `${lap.lapIndex} (${p + 1})` : String(lap.lapIndex),
+          segment: seg ? `${km(seg.startM)}–${km(seg.endM)}` : DASH,
+          ref: fmtPace(refPace, ctx.units),
+          ...Object.fromEntries(
+            locs.flatMap((l, c) => {
+              const pass = l && l.ok ? l.passes[p] : undefined
+              return [
+                [keys[c].pace, pass ? fmtPace(pass.paceSPerKm, ctx.units) : DASH],
+                [keys[c].gap, pass ? fmtGap(pass.durationS - lap.durationS, ctx.locale) : DASH],
+              ]
+            })
+          ),
+        },
+      })
+    }
+    cmp.others.forEach((o, c) => {
+      const l = locs[c]
+      if (!l) return
+      if (!l.ok) {
+        footnotes.push(
+          t(l.reason === 'too_short_to_locate' ? 'analyst.note.lapTooShort' : 'analyst.note.lapNoTrack', { lap: lap.lapIndex, min: COURSE_MATCH.minLapM })
+        )
+      } else if (l.passes.length === 0) {
+        footnotes.push(t('analyst.note.stretchNotRun', { lap: lap.lapIndex, run: runName(o.run, ctx, withTime) }))
+      }
+    })
+  }
+  if (allSingle && cmp.laps.length > 1) {
+    const refTime = cmp.laps.reduce((a, l) => a + l.durationS, 0)
+    const refDist = cmp.laps.reduce((a, l) => a + l.distanceM, 0)
+    rows.push({
+      kind: 'summary',
+      cells: {
+        index: t('analyst.row.total'),
+        segment: DASH,
+        ref: fmtPace(refDist > 0 ? (refTime / refDist) * 1000 : null, ctx.units),
+        ...Object.fromEntries(
+          cmp.others.flatMap((o, c) => {
+            const passes = cmp.laps.map((lap) => {
+              const l = o.locations.find((x) => x.lapIndex === lap.lapIndex)
+              return l && l.ok ? l.passes[0] : null
+            })
+            const time = passes.reduce((a, p) => a + (p ? p.durationS : 0), 0)
+            const dist = passes.reduce((a, p) => a + (p ? p.distanceM : 0), 0)
+            return [
+              [keys[c].pace, fmtPace(dist > 0 ? (time / dist) * 1000 : null, ctx.units)],
+              [keys[c].gap, fmtGap(time - refTime, ctx.locale)],
+            ]
+          })
+        ),
+      },
+    })
+  }
+  if (multi) footnotes.push(t('analyst.note.passes'))
+  for (const n of cmp.notCompared) footnotes.push(t('analyst.note.noGps', { run: runName(n.run, ctx, withTime) }))
+  return {
+    version: 1,
+    title: t('analyst.title.compareCourse', { date: date(cmp.reference) }),
     columns,
     rows,
     footnotes,

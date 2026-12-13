@@ -38,6 +38,14 @@ describe('askRunAnalyst', () => {
     expect(String(r.message)).toContain('do not choose for the athlete')
   })
 
+  it('passes the runs and laps used back to the coach, and leaves them out when empty', async () => {
+    const context = { runs: [{ activityId: '550e8400-e29b-41d4-a716-4466554400d0', date: '2026-12-13' }], laps: [] }
+    const r = await exec(buildAskRunAnalystTool(async () => ({ answer: 'ok', tables: [table], tablesDropped: 0, context })))({ question: 'q' })
+    expect(r.context).toEqual(context)
+    const none = await exec(buildAskRunAnalystTool(async () => ({ answer: 'ok', tables: [], tablesDropped: 0, context: { runs: [], laps: [] } })))({ question: 'q' })
+    expect(none.context).toBeUndefined()
+  })
+
   it('reports failures and empty answers without throwing', async () => {
     const boom = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing = await exec(buildAskRunAnalystTool(async () => { throw new Error('model down') }))({ question: 'x' })

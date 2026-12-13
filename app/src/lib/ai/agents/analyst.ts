@@ -8,7 +8,8 @@ import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { DEFAULT_LOCALE, isLocale } from '@/lib/i18n/locales'
 import type { AnalystTable } from '../analyst/table-block'
-import { tablesFromResult, type StreamChunk } from '../analyst/stream'
+import { contextFromResults, tablesFromResult, type StreamChunk } from '../analyst/stream'
+import type { AnalysisContext } from '../analyst/table-block'
 
 interface BuildAnalystAgentParams {
   supabase: SupabaseClient<Database>
@@ -57,6 +58,8 @@ export interface AnalystAnswer {
   tablesDropped: number
   /** Set when the analyst could not go on without a decision from the athlete (needsClarification). */
   clarification?: { question: string; options: string[] } | null
+  /** Runs and laps the analysis used, for follow-up questions. */
+  context?: AnalysisContext
 }
 
 /** One question rarely needs more. A run of tool calls that guesses lengths would otherwise flood the chat. */
@@ -76,6 +79,7 @@ export async function askAnalystAgent(agent: Agent, question: string): Promise<A
   let answer = ''
   let clarification: AnalystAnswer['clarification'] = null
   const tables: AnalystTable[] = []
+  const results: unknown[] = []
   for await (const chunk of result.fullStream as unknown as AsyncIterable<StreamChunk>) {
     if (chunk.type === 'text-delta' && typeof chunk.payload?.text === 'string') answer += chunk.payload.text
     else if (chunk.type === 'tool-result' && !chunk.payload?.isError) {
@@ -84,8 +88,9 @@ export async function askAnalystAgent(agent: Agent, question: string): Promise<A
         clarification = { question: res.question, options: Array.isArray(res.options) ? res.options : [] }
       }
       tables.push(...tablesFromResult(chunk.payload?.result))
+      results.push(chunk.payload?.result)
     }
   }
   const kept = tables.slice(0, MAX_TABLES_PER_ANSWER)
-  return { answer: answer.trim(), tables: kept, tablesDropped: tables.length - kept.length, clarification }
+  return { answer: answer.trim(), tables: kept, tablesDropped: tables.length - kept.length, clarification, context: contextFromResults(results) }
 }

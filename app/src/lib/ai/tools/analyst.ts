@@ -7,7 +7,8 @@ import { makeT } from '@/lib/i18n/translate'
 import { isIsoDate } from '@/lib/plan/dates'
 import { listRecentRuns, loadRunSeries, resolveRun, searchRuns as searchRunsSvc, type RunRecord } from '../analyst/load'
 import { MAX_CANDIDATES, type RunQuery, type TimeOfDay } from '../analyst/search'
-import { MAX_RANKED_LAPS, lapPaceSPerKm, parsePaceLimit, selectLaps, type LapOrder, type LapSortBy } from '../analyst/laps'
+import { MAX_RANKED_LAPS, inPaceFilter, lapPaceSPerKm, parsePaceLimit, selectLaps, type LapOrder, type LapSortBy } from '../analyst/laps'
+import { compareOnCourse } from '../analyst/course'
 import { DISTANCE_EVENT_IDS, distanceMarginsM, durationMarginsS, eventDistanceKm } from '../analyst/search-margins'
 import type { RunSeries } from '../analyst/series'
 import { bestNonOverlapping, measureByDistance, measureByTime, sampleEvery, type SegmentStats } from '../analyst/segments'
@@ -16,6 +17,7 @@ import {
   bestSegmentsTable,
   candidatesTable,
   fmtPace,
+  courseCompareTable,
   lapCompareTable,
   referenceCompareTable,
   runName,
@@ -380,6 +382,7 @@ export function buildAnalystTools(
         activityId: run.id,
         source: 'recorded_laps',
         lapCount: run.laps.length,
+        shownLaps: (order ? ranking.shown : run.laps).map((l) => l.lapIndex),
         fastestLap: fact(ranking.fastest),
         slowestLap: fact(ranking.slowest),
         partialLapsLeftOut: ranking.excludedPartial,
@@ -521,14 +524,20 @@ export function buildAnalystTools(
   const compareRuns = createTool({
     id: 'compareRuns',
     description:
-      `Compare 2 to ${MAX_COMPARE_RUNS} runs on the same thing. by="fastest_segment" (needs lengthM): the best stretch of exactly lengthM metres in each run, with the gap to the fastest run. by="laps": the recorded laps lap by lap when every run has recorded laps of the same length. When only ONE of the runs has recorded laps, those laps are the "segments": the other runs are measured over the same distances (lap 1 = first N m, lap 2 = the next M m, ...) on their GPS track, and the table labels them measured. This is what "compare the recorded laps of today with the same segments of last Sunday" means, never fixed 1 km splits. If several runs have laps that differ, set referenceActivityId to the run whose laps are the segments (ask which with needsClarification). ` +
-      'Get the activityIds first (searchRuns for described runs, findRuns for "my last 3 runs"). If the athlete did not say which runs, or which length, call needsClarification instead of choosing. ' +
-      'It refuses (no table) when the comparison would be a guess: unknown ids, runs without laps, laps of different lengths, fewer than 2 measurable runs. Report the refusal as "could not compare" with its reason. Comparing the same stretch of road across runs is not supported.',
+      `Compare 2 to ${MAX_COMPARE_RUNS} runs. by="fastest_segment" (needs lengthM): the best stretch of exactly lengthM metres in each run, with the gap to the fastest run. ` +
+      'by="laps": the recorded laps of ONE run (the reference) against the other runs. matchBy chooses how the other runs are measured: "gps" (default) finds the SAME STRETCH OF ROAD of each lap on the other run by GPS (start and end points, same direction, same path) and times it there, so it works when the runs started in different places; "distance" measures the other runs over the same distances from their own start (only when the athlete asks for that); "lap_number" compares lap 1 with lap 1, lap 2 with lap 2 when every run has recorded laps of the same length. ' +
+      'Use lapNumbers and/or fasterThan / slowerThan to compare only some laps of the reference (for example the laps under 5:00 /km that were just shown, or laps 1, 3 and 5): the same selection rules as getRecordedLaps. ' +
+      'The reference is the only run with laps, or referenceActivityId. Get activityIds first (from the question, searchRuns or findRuns). If the athlete did not say which runs, which laps or which length, call needsClarification instead of choosing. ' +
+      'It refuses (no table) when the comparison would be a guess. Report the refusal as "could not compare" with its reason.',
     inputSchema: z.object({
       activityIds: z.array(z.string()).nullable().default(null).describe(`The runs to compare, ${MIN_COMPARE_RUNS} to ${MAX_COMPARE_RUNS} activityIds.`),
       by: z.string().describe('"fastest_segment" or "laps".'),
       lengthM: z.number().nullable().default(null).describe('Segment length in metres for fastest_segment, 20 to 5000. null for laps.'),
-      referenceActivityId: z.string().nullable().default(null).describe('For by="laps": the run (one of activityIds) whose recorded laps are the segments. null to decide automatically (the only run that has laps).'),
+      referenceActivityId: z.string().nullable().default(null).describe('For by="laps": the run (one of activityIds) whose recorded laps are compared. null = the only run that has laps.'),
+      matchBy: z.string().nullable().default(null).describe('For by="laps": "gps" (same stretch of road, default), "distance" (same distances from each start, only if the athlete asks) or "lap_number". null = gps, or lap_number when every run has laps of the same length and no lap selection is given.'),
+      lapNumbers: z.array(z.number()).nullable().default(null).describe('For by="laps": only these lap numbers of the reference run (1..N in the order run). null = all, or the pace filter.'),
+      fasterThan: z.string().nullable().default(null).describe('For by="laps": only reference laps at this pace or faster, as the athlete said it ("5:00"). null if none.'),
+      slowerThan: z.string().nullable().default(null).describe('For by="laps": only reference laps at this pace or slower. null if none.'),
     }),
     execute: async (input) => {
       const ids = [...new Set((input.activityIds ?? []).map((x) => String(x).trim()))]
@@ -551,6 +560,11 @@ export function buildAnalystTools(
       const factsOf = (r: RunRecord) => ({ activityId: r.id, date: r.localDate, startTime: r.localTime, distanceM: r.distanceM })
 
       if (input.by === 'laps') {
+        const matchBy = input.matchBy === 'gps' || input.matchBy === 'distance' || input.matchBy === 'lap_number' ? input.matchBy : null
+        if (input.matchBy != null && matchBy == null) {
+          return { ok: false, error: 'invalid_match', message: 'matchBy must be "gps", "distance" or "lap_number". Nothing was compared.' }
+        }
+        const hasSelection = (input.lapNumbers?.length ?? 0) > 0 || input.fasterThan != null || input.slowerThan != null
         const withLaps = runs.filter((r) => r.laps.length >= 2)
         const askedRef = typeof input.referenceActivityId === 'string' ? input.referenceActivityId.trim() : ''
         let reference: RunRecord | null = null
@@ -561,7 +575,7 @@ export function buildAnalystTools(
           if (reference.laps.length < 2) {
             return { ok: false, error: 'reference_has_no_laps', message: `${runName(reference, ctx, true)} has no recorded laps, so its laps cannot be the segments. Nothing was compared.` }
           }
-        } else if (withLaps.length === runs.length) {
+        } else if (withLaps.length === runs.length && (matchBy === 'lap_number' || (matchBy == null && !hasSelection))) {
           const cmp = compareLaps(runs)
           if (cmp.comparable) {
             return {
@@ -578,6 +592,15 @@ export function buildAnalystTools(
             error: 'laps_not_comparable',
             message: `The recorded laps are not the same length, so they cannot be compared lap by lap${cmp.reason === 'lap_length_differs' ? ': ' + cmp.lapLengths.map((l) => `${runName(l.run, ctx, true)} has laps of ${Math.round(l.lapLengthM)} m`).join('; ') : ''}. To use the recorded laps of ONE run as the segments, call again with referenceActivityId set to that run: if the athlete did not say which, ask with needsClarification. Nothing was compared.`,
           }
+        } else if (withLaps.length === runs.length) {
+          return {
+            ok: false,
+            error: 'reference_needed',
+            message: `Every run has recorded laps. Ask the athlete which run's laps to compare (needsClarification), then call again with referenceActivityId. Nothing was compared.`,
+            runsWithLaps: withLaps.map(factsOf),
+          }
+        } else if (matchBy === 'lap_number') {
+          return { ok: false, error: 'laps_missing', message: 'Comparing lap number with lap number needs recorded laps on every run. Nothing was compared.' }
         } else if (withLaps.length === 1) {
           reference = withLaps[0]
         } else if (withLaps.length === 0) {
@@ -600,13 +623,83 @@ export function buildAnalystTools(
         if (segments.length === 0) {
           return { ok: false, error: 'reference_has_no_laps', message: `The recorded laps of ${runName(refRun, ctx, true)} have no usable time and distance. Nothing was compared.` }
         }
-        if (segments.length > MAX_REFERENCE_SEGMENTS) {
-          return { ok: false, error: 'too_many_segments', message: `${runName(refRun, ctx, true)} has ${segments.length} recorded laps, more than the ${MAX_REFERENCE_SEGMENTS} that can be compared at once. Ask the athlete which part to compare (needsClarification). Nothing was compared.` }
+
+        // Which reference laps: lap numbers and/or a pace filter, the same rules as getRecordedLaps.
+        const perMile = context.units === 'imperial'
+        const maxPace = parsePaceLimit(input.fasterThan, perMile)
+        const minPace = parsePaceLimit(input.slowerThan, perMile)
+        if ((input.fasterThan != null && maxPace == null) || (input.slowerThan != null && minPace == null)) {
+          return { ok: false, error: 'invalid_pace', message: `Not a pace: ${[input.fasterThan, input.slowerThan].filter((x) => x != null).join(', ')}. Use minutes:seconds, for example "5:00". Nothing was compared.` }
         }
+        const lapCount = refRun.laps.length
+        const asked = (input.lapNumbers ?? []).filter((n) => Number.isFinite(n)).map((n) => Math.trunc(n))
+        const unknown = asked.filter((n) => n < 1 || n > lapCount)
+        if (unknown.length) {
+          return { ok: false, error: 'unknown_laps', message: `${runName(refRun, ctx, true)} has laps 1 to ${lapCount}; there is no lap ${unknown.join(', ')}. Nothing was compared.` }
+        }
+        const selected = refRun.laps
+          .filter((l) => (asked.length ? asked.includes(l.lapIndex) : true))
+          .filter((l) => l.distanceM > 0 && l.durationS > 0)
+          .filter((l) => inPaceFilter(l, { maxPaceSPerKm: maxPace, minPaceSPerKm: minPace }))
+          .map((l) => l.lapIndex)
+        if (selected.length === 0) {
+          return { ok: false, error: 'no_lap_matches', message: `No recorded lap of ${runName(refRun, ctx, true)} matches the lap selection. Say so; do not compare other laps instead. Nothing was compared.` }
+        }
+        if (selected.length > MAX_REFERENCE_SEGMENTS) {
+          return { ok: false, error: 'too_many_segments', message: `${runName(refRun, ctx, true)} has ${selected.length} selected laps, more than the ${MAX_REFERENCE_SEGMENTS} that can be compared at once. Ask the athlete which part to compare (needsClarification). Nothing was compared.` }
+        }
+        const subset = selected.length < segments.length
+        const refSeries = await loadRunSeries(supabase, userId, refRun.id)
         const measuredRuns = await Promise.all(
           runs.filter((r) => r.id !== refRun.id).map(async (run) => ({ run, series: await loadRunSeries(supabase, userId, run.id) }))
         )
-        const cmp = compareToReferenceLaps(refRun, refRun.laps, measuredRuns)
+
+        if (matchBy !== 'distance') {
+          if (!refSeries?.track) {
+            return {
+              ok: false,
+              error: 'reference_has_no_gps',
+              message: `${runName(refRun, ctx, true)} has no GPS track, so its laps cannot be located on the other runs. Comparing over the same distances from each start is possible only if the athlete asks for it (ask with needsClarification). Nothing was compared.`,
+            }
+          }
+          const course = compareOnCourse({ run: refRun, series: refSeries, laps: refRun.laps }, measuredRuns, selected)
+          if (course.others.length === 0) {
+            return { ok: false, error: 'not_enough_comparable_runs', message: `None of the other runs has a GPS track, so the same stretches cannot be found: ${course.notCompared.map((n) => runName(n.run, ctx, true)).join('; ')}. Nothing was compared.` }
+          }
+          const found = course.others.some((o) => o.locations.some((l) => l.ok && l.passes.length > 0))
+          if (!found) {
+            return {
+              ok: false,
+              error: 'no_stretch_found',
+              message: `The other runs did not run any of these stretches (same start and end points, same direction, same path). Say so. Comparing over the same distances from each start is possible only if the athlete asks for it. Nothing was compared.`,
+            }
+          }
+          return {
+            ok: true,
+            by: 'laps',
+            mode: 'same_stretch_gps',
+            referenceActivityId: refRun.id,
+            reference: factsOf(refRun),
+            comparedLaps: selected,
+            laps: course.laps.map((lap) => ({
+              lapIndex: lap.lapIndex,
+              referenceTimeS: round(lap.durationS, 1),
+              referencePaceSPerKm: round(lapPaceSPerKm(lap), 1),
+              others: course.others.map((o) => {
+                const l = o.locations.find((x) => x.lapIndex === lap.lapIndex)
+                return {
+                  activityId: o.run.id,
+                  ...(l && !l.ok ? { notLocated: l.reason } : {}),
+                  passes: l && l.ok ? l.passes.map((p) => ({ timeS: round(p.durationS, 1), paceSPerKm: round(p.paceSPerKm, 1), gapS: round(p.durationS - lap.durationS, 1) })) : [],
+                }
+              }),
+            })),
+            notCompared: course.notCompared.map((n) => ({ ...factsOf(n.run), reason: n.reason })),
+            table: courseCompareTable(course, ctx),
+          }
+        }
+
+        const cmp = compareToReferenceLaps(refRun, refRun.laps, measuredRuns, subset ? selected : null)
         if (cmp.others.length === 0) {
           return { ok: false, error: 'not_enough_comparable_runs', message: `None of the other runs has a GPS track or pace stream, so they cannot be measured over the same distances: ${cmp.notCompared.map((n) => runName(n.run, ctx, true)).join('; ')}. Nothing was compared.` }
         }
@@ -616,8 +709,9 @@ export function buildAnalystTools(
         return {
           ok: true,
           by: 'laps',
-          mode: 'reference_laps',
+          mode: 'same_distance_from_start',
           referenceActivityId: refRun.id,
+          comparedLaps: selected,
           reference: factsOf(refRun),
           segmentCount: cmp.segments.length,
           segments: cmp.segments.map((seg, i) => ({
