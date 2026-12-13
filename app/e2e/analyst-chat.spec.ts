@@ -6,9 +6,11 @@ import { makeT } from '../src/lib/i18n/translate'
 import { buildRunSeries } from '../src/lib/ai/analyst/series'
 import { detectIntervals } from '../src/lib/ai/analyst/intervals'
 import { bestNonOverlapping } from '../src/lib/ai/analyst/segments'
-import { bestSegmentsTable, candidatesTable, intervalsTable, lapsTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
+import { bestSegmentsTable, candidatesTable, intervalsTable, lapCompareTable, lapsTable, segmentCompareTable, type FormatCtx } from '../src/lib/ai/analyst/tables'
 import { encodeTableBlock } from '../src/lib/ai/analyst/table-block'
 import { selectLaps } from '../src/lib/ai/analyst/laps'
+import { compareLaps, compareSegments } from '../src/lib/ai/analyst/compare'
+import type { SegmentStats } from '../src/lib/ai/analyst/segments'
 import { twoByFourByHundred } from '../src/lib/ai/analyst/__fixtures__/synthetic-run'
 
 /**
@@ -291,6 +293,80 @@ test('fastest laps sorted by pace when the athlete asks for that order', async (
   await showTable(page.getByTestId('analyst-table'))
   await shot(page, project, 'laps-fastest-by-pace')
 })
+
+function compareReplies(locale: 'en' | 'fr') {
+  const ctx: FormatCtx = { t: makeT(locale), locale, units: 'metric' }
+  const run = (id: string, date: string, time: string, distanceM: number) => ({ id, startedAt: `${date}T${time}:00Z`, localDate: date, localTime: time, distanceM, durationS: 3300, name: null })
+  const seg = (durationS: number): SegmentStats => ({
+    startM: 2400, endM: 3400, distanceM: 1000, startS: 754, endS: 754 + durationS, durationS, paceSPerKm: durationS,
+    avgHrBpm: 168, maxHrBpm: 174, hrStartBpm: null, hrEndBpm: null, elevationDeltaM: null, avgCadence: null,
+  })
+  const a = run('a', '2026-12-08', '09:00', 10020)
+  const b = run('b', '2026-11-24', '08:30', 10110)
+  const c = run('c', '2026-11-10', '07:45', 10050)
+  const d = run('d', '2026-10-27', '08:00', 700)
+  const e = run('e', '2026-10-13', '08:00', 9900)
+  const segs = compareSegments([
+    { run: a, segment: seg(318.4), reason: null },
+    { run: b, segment: seg(322.1), reason: null },
+    { run: c, segment: seg(316.9), reason: null },
+    { run: d, segment: null, reason: 'too_short' },
+    { run: e, segment: null, reason: 'no_distance_data' },
+  ])
+  const lap = (i: number, s: number) => ({ lapIndex: i, startTimeS: i * 330, durationS: s, distanceM: 1000 })
+  const withLaps = [
+    { ...a, laps: [lap(1, 330), lap(2, 322), lap(3, 318), lap(4, 325), lap(5, 321)] },
+    { ...b, laps: [lap(1, 335), lap(2, 328), lap(3, 326), lap(4, 330)] },
+    { ...c, laps: [lap(1, 332), lap(2, 320), lap(3, 317), lap(4, 322), lap(5, 319)] },
+  ]
+  const laps = compareLaps(withLaps)
+  if (!laps.comparable) throw new Error('fixture laps must be comparable')
+  return {
+    segment: (locale === 'fr' ? 'Votre meilleur km est du 10 novembre.' : 'Your best km is from 10 November.') + encodeTableBlock(segmentCompareTable(1000, segs, ctx, ctx.t('analyst.note.gps'))),
+    laps: (locale === 'fr' ? 'Les tours sont comparables.' : 'The laps are comparable.') + encodeTableBlock(lapCompareTable(laps as never, withLaps, ctx)),
+  }
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`compare runs: fastest segment and lap by lap (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    const replies = compareReplies(locale)
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Compare le meilleur km de mes sorties' : 'Compare the best km of my runs', created_at: '2026-12-10T10:00:00Z' },
+            { id: 'h2', role: 'assistant', content: replies.segment, created_at: '2026-12-10T10:00:05Z' },
+            { id: 'h3', role: 'user', content: locale === 'fr' ? 'Et tour par tour ?' : 'And lap by lap?', created_at: '2026-12-10T10:01:00Z' },
+            { id: 'h4', role: 'assistant', content: replies.laps, created_at: '2026-12-10T10:01:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const tables = page.getByTestId('analyst-table')
+    await expect(tables).toHaveCount(2)
+    const seg = tables.nth(0)
+    await expect(seg.getByText(locale === 'fr' ? 'Les 1000 m les plus rapides de chaque sortie' : 'Fastest 1000 m in each run')).toBeVisible()
+    await expect(seg.locator('tbody tr')).toHaveCount(3) // three measured runs
+    // the fastest run (316.9 s) is the 3rd row (runs are in date order) and is the highlighted one
+    await expect(seg.locator('tbody tr').nth(2)).toContainText(locale === 'fr' ? '5:16,9' : '5:16.9')
+    // the two runs that could not be measured are named, not dropped
+    await expect(seg).toContainText(locale === 'fr' ? 'non comparée' : 'not compared')
+    await expect(seg.getByText(locale === 'fr' ? 'plus courte que 1000 m' : 'shorter than 1000 m', { exact: false })).toBeVisible()
+    await expect(seg.getByText(locale === 'fr' ? 'pas de données GPS' : 'no GPS or pace data', { exact: false })).toBeVisible()
+    const lapsTable = tables.nth(1)
+    await expect(lapsTable.getByRole('columnheader')).toHaveCount(4)
+    await expect(lapsTable.locator('tbody tr').last()).toContainText(locale === 'fr' ? 'Meilleur tour' : 'Best lap')
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(seg)
+    await shot(page, project, `compare-segment-${locale}`)
+    await showTable(lapsTable)
+    await shot(page, project, `compare-laps-${locale}`)
+  })
+}
 
 test('a markdown table the model writes renders as a styled HTML table that scrolls sideways', async ({ page }, testInfo) => {
   const project = testInfo.project.name

@@ -41,6 +41,12 @@ export function buildAnalystSystemPrompt(input: AnalystPromptInput): string {
 - Use findRuns to list or compare runs. Pass activityId when you have it. Pass date (YYYY-MM-DD) for "my run on Tuesday", after working out the date from today. Pass neither for "my last run".
 - Comparing runs or reps: call the tool for each run, then compare only the numbers returned.
 
+## When you are not certain
+- Never assume. If the request can be read in more than one way and the numbers would differ (which runs, which length, laps or fixed lengths, which lap, which segment), call needsClarification with one question and 2 to 4 options, and stop. Do not choose the likeliest reading and do not answer both.
+- If data is missing, a tool refuses, or something cannot be measured, answer "Could not find" or "Could not analyse", say what and why in one sentence, and stop. Never replace it with another run, another length, another measure, an estimate or a typical value, unless the athlete asked for that.
+- Comparing the same stretch of road across runs (same GPS course) is not supported: say so.
+- Comparing runs: call compareRuns with activityIds from searchRuns (a described run) or findRuns ("my last 3 runs"). If the athlete did not say which runs, or "same segments" has no length and no laps to use, call needsClarification. Report a refusal from compareRuns as "Could not compare", with its reason. Quote the gaps from the result; do not subtract numbers yourself.
+
 ## How to answer
 - One question gets one table unless it asked for several things. Never call getBestSegments or getSplitsEvery more than twice in an answer, and never with lengths you made up.
 - The app shows each tool's table to the athlete automatically, with all the values. Do not repeat the table in text, do not write markdown tables, and do not retype the rows. Your answer goes to the coach, who passes it on.

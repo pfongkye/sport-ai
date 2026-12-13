@@ -29,6 +29,15 @@ describe('askRunAnalyst', () => {
     expect(String(r.note)).toContain('never write a table yourself')
   })
 
+  it('pauses on a clarification: no answer, no tables, the coach is told to ask', async () => {
+    const q = { question: 'Which runs?', options: ['My last 3 runs', 'My last 5 runs'] }
+    const r = await exec(buildAskRunAnalystTool(async () => ({ answer: 'Maybe the last 3.', tables: [table], tablesDropped: 0, clarification: q })))({ question: 'compare my runs' })
+    expect(r).toMatchObject({ ok: false, needsClarification: q })
+    expect(r.answer).toBeUndefined()
+    expect(r.tables).toBeUndefined()
+    expect(String(r.message)).toContain('do not choose for the athlete')
+  })
+
   it('reports failures and empty answers without throwing', async () => {
     const boom = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing = await exec(buildAskRunAnalystTool(async () => { throw new Error('model down') }))({ question: 'x' })

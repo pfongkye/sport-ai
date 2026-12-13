@@ -27,21 +27,28 @@ function median(values: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
+/** Laps with a time and a distance, split into full laps and partial leftovers (under 90% of the median lap, judged from 3 laps). */
+export function splitFullLaps(laps: LapSplit[]): { full: LapSplit[]; partial: LapSplit[]; usualDistanceM: number | null } {
+  const usable = laps.filter((l) => l.distanceM > 0 && l.durationS > 0)
+  const usual = usable.length >= 3 ? median(usable.map((l) => l.distanceM)) : usable.length ? median(usable.map((l) => l.distanceM)) : 0
+  const judge = usable.length >= 3
+  const full = usable.filter((l) => !judge || l.distanceM >= usual * PARTIAL_LAP_RATIO)
+  return { full, partial: usable.filter((l) => !full.includes(l)), usualDistanceM: usable.length ? usual : null }
+}
+
 /**
  * Rank laps by pace. Ranking is done here, never by the model: a lap with no time or distance
  * is ignored, a partial lap (under 90% of the median lap distance, only judged when there are
  * at least 3 laps) is left out, and equal paces keep the earlier lap first.
  */
 export function rankLaps(laps: LapSplit[], order: LapOrder, top: number): LapRanking {
-  const usable = laps.filter((l) => l.distanceM > 0 && l.durationS > 0)
-  const usual = usable.length >= 3 ? median(usable.map((l) => l.distanceM)) : 0
-  const full = usable.filter((l) => l.distanceM >= usual * PARTIAL_LAP_RATIO)
+  const { full, partial } = splitFullLaps(laps)
   const byFastest = [...full].sort((a, b) => lapPaceSPerKm(a) - lapPaceSPerKm(b) || a.lapIndex - b.lapIndex)
   const slowFirst = [...full].sort((a, b) => lapPaceSPerKm(b) - lapPaceSPerKm(a) || a.lapIndex - b.lapIndex)
   const n = Math.min(Math.max(Math.trunc(top), 1), MAX_RANKED_LAPS)
   return {
     ranked: (order === 'fastest' ? byFastest : slowFirst).slice(0, n),
-    excludedPartial: usable.length - full.length,
+    excludedPartial: partial.length,
     fastest: byFastest[0] ?? null,
     slowest: slowFirst[0] ?? null,
   }
