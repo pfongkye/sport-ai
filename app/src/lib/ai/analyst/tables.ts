@@ -8,6 +8,7 @@ import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
 import type { LapOrder } from './laps'
+import type { LapComparison, SegmentComparison } from './compare'
 
 const DASH = '–'
 const MILE_M = 1609.344
@@ -306,5 +307,105 @@ export function candidatesTable(
       },
     })),
     footnotes,
+  }
+}
+
+/** "2026-12-08 09:00 · 10.02 km": how a run is named in a comparison. */
+export function runName(r: SearchableRun, ctx: FormatCtx, withTime: boolean): string {
+  const when = withTime ? `${r.localDate} ${r.localTime}` : r.localDate
+  return r.distanceM ? `${when} · ${fmtDistance(r.distanceM, ctx)}` : when
+}
+
+function needTime(runs: SearchableRun[]): boolean {
+  return new Set(runs.map((r) => r.localDate)).size < runs.length
+}
+
+/** Best window of one length in each run, with the gap to the fastest. */
+export function segmentCompareTable(
+  lengthM: number,
+  cmp: SegmentComparison<SearchableRun>,
+  ctx: FormatCtx,
+  sourceNote: string
+): AnalystTable {
+  const { t } = ctx
+  const all = [...cmp.rows.map((r) => r.run), ...cmp.notCompared.map((n) => n.run)]
+  const withTime = needTime(all)
+  const gap = (s: number) => (s < 0.05 ? '–' : `+${fmtSeconds(s, ctx.locale)}`)
+  const footnotes = [t('analyst.note.compareSegment', { length: lengthM }), sourceNote]
+  for (const n of cmp.notCompared) {
+    footnotes.push(
+      t(n.reason === 'too_short' ? 'analyst.note.notComparedShort' : 'analyst.note.notComparedNoData', {
+        run: runName(n.run, ctx, withTime),
+        length: lengthM,
+      })
+    )
+  }
+  return {
+    version: 1,
+    title: t('analyst.title.compareSegment', { length: lengthM }),
+    columns: [
+      col('index', t('analyst.col.index'), 'left'),
+      col('run', t('analyst.col.run'), 'left'),
+      col('time', t('analyst.col.time')),
+      col('gap', t('analyst.col.gap')),
+      col('pace', t('analyst.col.pace')),
+      col('hr', t('analyst.col.hr')),
+      col('start', t('analyst.col.start'), 'left'),
+      col('runLength', t('analyst.col.runLength')),
+    ],
+    rows: cmp.rows.map((r, i) => ({
+      kind: cmp.best && r.run.id === cmp.best.id ? 'work' : 'normal',
+      cells: {
+        index: String(i + 1),
+        // The date alone names the run so Time and Gap stay on screen on a phone; its length is the last column.
+        run: withTime ? `${r.run.localDate} ${r.run.localTime}` : r.run.localDate,
+        runLength: r.run.distanceM ? fmtDistance(r.run.distanceM, ctx) : DASH,
+        time: fmtSeconds(r.segment.durationS, ctx.locale),
+        pace: fmtPace(r.segment.paceSPerKm, ctx.units),
+        gap: gap(r.gapS),
+        hr: fmtHr(r.segment.avgHrBpm, r.segment.maxHrBpm),
+        start: `${fmtClock(r.segment.startS)} · ${fmtKm(r.segment.startM, ctx)}`,
+      },
+    })),
+    footnotes,
+  }
+}
+
+/** Recorded laps of several runs side by side: one row per lap number, one column per run. */
+export function lapCompareTable(
+  cmp: Extract<LapComparison<SearchableRun & { laps: never[] }>, { comparable: true }>,
+  runs: SearchableRun[],
+  ctx: FormatCtx
+): AnalystTable {
+  const { t } = ctx
+  const withTime = needTime(runs)
+  const keys = runs.map((_, i) => `r${i}`)
+  const header = (r: SearchableRun) => (withTime ? `${r.localDate} ${r.localTime}` : r.localDate)
+  const rows: TableRow[] = cmp.lapNumbers.map((n, row) => ({
+    kind: 'normal',
+    cells: {
+      index: String(n),
+      ...Object.fromEntries(keys.map((k, i) => [k, fmtPace(cmp.paces[row][i], ctx.units)])),
+    },
+  }))
+  rows.push({
+    kind: 'summary',
+    cells: {
+      index: t('analyst.row.bestLap'),
+      ...Object.fromEntries(
+        keys.map((k, i) => {
+          const b = cmp.bestLap[i]
+          return [k, b ? `${fmtPace(b.paceSPerKm, ctx.units)} · ${b.lapIndex}` : DASH]
+        })
+      ),
+    },
+  })
+  return {
+    version: 1,
+    title: t('analyst.title.compareLaps', { count: runs.length }),
+    subtitle: fmtDistance(cmp.lapLengthM, ctx),
+    columns: [col('index', t('analyst.col.lap'), 'left'), ...runs.map((r, i) => col(keys[i], header(r)))],
+    rows,
+    footnotes: [t('analyst.note.compareLaps'), t('analyst.note.compareBestLap')],
   }
 }
