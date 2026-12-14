@@ -16,6 +16,10 @@ export const ZOOM_MIN_CATEGORIES = 4
 interface Props {
   chart: AnalystChart
   title: string
+  /** Full screen: the chart takes all the height left instead of a fixed 240 px. */
+  fill?: boolean
+  /** Content is turned by CSS: Recharts pointer maths is wrong then, so tooltip and brush are left out. */
+  rotated?: boolean
 }
 
 /**
@@ -24,7 +28,7 @@ interface Props {
  * hidden and shown again (at least one stays), bars or curves, and a brush to zoom on a range
  * of laps; the y axis follows the zoomed range. All values come from the server.
  */
-export function AnalystChartView({ chart, title }: Props) {
+export function AnalystChartView({ chart, title, fill = false, rotated = false }: Props) {
   const t = useT()
   const [kind, setKind] = useState<AnalystChart['kind']>(chart.kind)
   const [shown, setShown] = useState<Set<string>>(() => new Set(chart.series.map((s) => s.key)))
@@ -77,13 +81,15 @@ export function AnalystChartView({ chart, title }: Props) {
         axisLine={false}
         allowDataOverflow
       />
+      {!rotated && (
       <Tooltip
         cursor={{ fill: 'var(--muted)', opacity: 0.4 }}
         contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
         labelFormatter={(l) => `${chart.xLabel} ${l}`}
         formatter={(v, name) => [v == null ? t('analyst.chart.noValue') : `${fmtPaceValue(Number(v))} /${unit}`, String(name)]}
       />
-      {zoomable && (
+      )}
+      {zoomable && !rotated && (
         <Brush
           dataKey="x"
           height={26}
@@ -101,7 +107,7 @@ export function AnalystChartView({ chart, title }: Props) {
   )
 
   return (
-    <div className="px-2 pb-2" role="group" aria-label={t('analyst.chart.label', { title })}>
+    <div className={cn('px-2 pb-2', fill && 'flex h-full min-h-0 flex-col')} role="group" aria-label={t('analyst.chart.label', { title })}>
       <div className="flex flex-wrap items-center gap-1.5 px-1 pb-2" role="group" aria-label={t('analyst.chart.series')}>
         {chart.series.map((s, i) => {
           const on = shown.has(s.key)
@@ -130,8 +136,9 @@ export function AnalystChartView({ chart, title }: Props) {
       <p className="px-1 pb-1 text-[11px] text-[var(--muted-foreground)]">
         {t(kind === 'line' ? 'analyst.chart.faster' : 'analyst.chart.shorterFaster', { unit })}
       </p>
-      {/* Fixed height, clipped width and a debounced observer: the chart cannot resize itself into a loop. */}
-      <div className="relative h-60 w-full min-w-0 overflow-hidden" data-testid="analyst-chart" data-kind={kind}>
+      {/* Fixed height (or, in full screen, the flex space left), clipped width and a debounced observer: the chart cannot resize itself into a loop. */}
+      <div className={cn('relative w-full min-w-0 overflow-hidden', fill ? 'min-h-0 flex-1' : 'h-60')} data-testid="analyst-chart" data-kind={kind}>
+        <div className="absolute inset-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
           {kind === 'bar' ? (
             <BarChart {...common} barCategoryGap="20%">
@@ -149,6 +156,7 @@ export function AnalystChartView({ chart, title }: Props) {
             </LineChart>
           )}
         </ResponsiveContainer>
+        </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
         <div className="inline-flex rounded-lg bg-[var(--muted)] p-0.5" role="group" aria-label={t('analyst.chart.view')}>
