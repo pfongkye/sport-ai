@@ -624,6 +624,174 @@ for (const locale of ['en', 'fr'] as const) {
   })
 }
 
+/** Browsers without real full screen or orientation lock (iPhone, headless Chromium): record the calls and refuse the lock. */
+async function stubFullscreen(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __fs: number; __locks: string[]; __unlocks: number }
+    w.__fs = 0
+    w.__locks = []
+    w.__unlocks = 0
+    HTMLElement.prototype.requestFullscreen = function () {
+      w.__fs++
+      return Promise.resolve()
+    }
+    ;(ScreenOrientation.prototype as unknown as { lock: (o: string) => Promise<void> }).lock = function (o: string) {
+      w.__locks.push(o)
+      return Promise.reject(new DOMException('not allowed', 'NotSupportedError'))
+    }
+    ScreenOrientation.prototype.unlock = function () {
+      w.__unlocks++
+    }
+  })
+}
+
+async function openCompareChat(page: Page, locale: 'en' | 'fr') {
+  const replies = compareReplies(locale)
+  await page.route('**/api/ai/chat/history*', (r) =>
+    r.fulfill({
+      json: {
+        sessionId: 's1',
+        messages: [
+          { id: 'h1', role: 'user', content: locale === 'fr' ? 'Compare mes tours tour par tour' : 'Compare my laps lap by lap', created_at: '2026-12-10T10:00:00Z' },
+          { id: 'h2', role: 'assistant', content: replies.laps, created_at: '2026-12-10T10:00:05Z' },
+        ],
+      },
+    })
+  )
+  await page.goto('/coach')
+}
+
+for (const [orientation, viewport] of [
+  ['project viewport', null],
+  ['landscape phone 844x390', { width: 844, height: 390 }],
+] as const) {
+  for (const locale of ['en', 'fr'] as const) {
+    test.describe(`full screen, ${orientation}, ${locale}`, () => {
+      if (viewport) test.use({ viewport })
+      test(`chart and table open full screen in landscape (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+        const project = testInfo.project.name
+        const tag = viewport ? 'landscape-phone' : 'project'
+        if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+        await stubFullscreen(page)
+        await openCompareChat(page, locale)
+        const figure = page.getByTestId('analyst-table')
+        const open = figure.getByRole('button', { name: locale === 'fr' ? 'Plein écran' : 'Full screen' })
+        await expect(figure.getByTestId('analyst-chart')).toBeVisible()
+        await open.click()
+
+        const dialog = page.getByRole('dialog')
+        await expect(dialog).toBeVisible()
+        const vp = page.viewportSize()!
+        const portrait = vp.height > vp.width
+        // The rotation is applied once the (refused) lock attempt has settled.
+        await expect(dialog).toHaveAttribute('data-rotated', portrait ? 'true' : 'false')
+        expect(await page.evaluate(() => (window as unknown as { __fs: number }).__fs)).toBe(1)
+        expect(await page.evaluate(() => (window as unknown as { __locks: string[] }).__locks)).toEqual(['landscape'])
+        await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
+        // Only one chart is mounted and it has a real landscape size (layout box, before the turn).
+        const chart = dialog.getByTestId('analyst-chart')
+        await expect(page.getByTestId('analyst-chart')).toHaveCount(1)
+        await expect(chart.locator('.recharts-line')).toHaveCount(3)
+        const size = await chart.evaluate((el) => ({ w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }))
+        expect(size.w).toBeGreaterThan(size.h)
+        expect(size.h).toBeGreaterThan(100)
+        // On screen: a rotated phone fills the portrait screen with the box turned; otherwise no transform.
+        const transform = await dialog.getByTestId('analyst-fullscreen-box').evaluate((el) => getComputedStyle(el).transform)
+        if (portrait) expect(transform).not.toBe('none')
+        else expect(transform).toBe('none')
+        await guards(page, project, { checkNav: false })
+        await shot(page, project, `fullscreen-chart-${tag}-${locale}`)
+
+        // chips, bars and the Chart/Table toggle keep working inside the overlay
+        await dialog.getByRole('button', { name: locale === 'fr' ? 'Barres' : 'Bars', exact: true }).click()
+        await expect(chart).toHaveAttribute('data-kind', 'bar')
+        await dialog.getByRole('button', { name: locale === 'fr' ? 'Afficher ou masquer 2026-11-24' : 'Show or hide 2026-11-24' }).click()
+        await dialog.getByRole('button', { name: locale === 'fr' ? 'Tableau' : 'Table', exact: true }).click()
+        const scroll = dialog.getByTestId('analyst-fullscreen-scroll')
+        await expect(scroll.locator('tbody tr').first()).toContainText('/km')
+        // header row and first column are sticky
+        await expect(scroll.locator('thead th').first()).toHaveCSS('position', 'sticky')
+        await expect(scroll.locator('tbody tr').first().locator('td').first()).toHaveCSS('position', 'sticky')
+        await shot(page, project, `fullscreen-table-${tag}-${locale}`)
+
+        // close with the button: overlay gone, scroll restored, orientation unlocked, focus back on the button
+        await dialog.getByRole('button', { name: locale === 'fr' ? 'Quitter le plein écran' : 'Close full screen' }).click()
+        await expect(dialog).toHaveCount(0)
+        await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+        await expect(open).toBeFocused()
+        expect(await page.evaluate(() => (window as unknown as { __unlocks: number }).__unlocks)).toBeGreaterThan(0)
+        // the view chosen in full screen (table) is kept inline
+        await expect(figure.locator('tbody tr').first()).toBeVisible()
+        await expect(figure.getByTestId('analyst-chart')).toHaveCount(0)
+
+        // Escape closes too
+        await open.click()
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+      })
+    })
+  }
+}
+
+test('turning the phone to landscape while open drops the rotation, and back to portrait applies it', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('mobile'), 'phone viewport only')
+  await stubFullscreen(page)
+  await openCompareChat(page, 'en')
+  await page.getByTestId('analyst-table').getByRole('button', { name: 'Full screen' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAttribute('data-rotated', 'true')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(dialog).toHaveAttribute('data-rotated', 'false')
+  await expect(dialog.getByTestId('analyst-chart').locator('.recharts-line')).toHaveCount(3)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(dialog).toHaveAttribute('data-rotated', 'true')
+})
+
+test('a portrait desktop window is not rotated', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-1280x800', 'desktop project only')
+  await page.setViewportSize({ width: 500, height: 900 })
+  await stubFullscreen(page)
+  await openCompareChat(page, 'en')
+  await page.getByTestId('analyst-table').getByRole('button', { name: 'Full screen' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(dialog).toHaveAttribute('data-rotated', 'false')
+})
+
+test('the rotated chart leaves out the brush, which comes back in landscape', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('mobile'), 'phone viewport only')
+  await stubFullscreen(page)
+  await openCompareChat(page, 'en')
+  await page.getByTestId('analyst-table').getByRole('button', { name: 'Full screen' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAttribute('data-rotated', 'true')
+  await expect(dialog.locator('.recharts-brush')).toHaveCount(0)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(dialog).toHaveAttribute('data-rotated', 'false')
+  await expect(dialog.locator('.recharts-brush')).toHaveCount(1)
+})
+
+test('leaving browser full screen closes the overlay', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = function () {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => this })
+      document.dispatchEvent(new Event('fullscreenchange'))
+      return Promise.resolve()
+    }
+  })
+  await openCompareChat(page, 'en')
+  await page.getByTestId('analyst-table').getByRole('button', { name: 'Full screen' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => null })
+    document.dispatchEvent(new Event('fullscreenchange'))
+  })
+  await expect(dialog).toHaveCount(0)
+})
+
 test('a table with an invalid chart falls back to the table', async ({ page }) => {
   const table = {
     version: 1, title: 'Fallback', columns: [{ key: 'a', label: 'Lap' }], rows: [{ kind: 'normal', cells: { a: '1' } }],
