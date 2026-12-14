@@ -54,6 +54,11 @@ function replies(locale: 'en' | 'fr') {
 }
 
 /** Scroll only the message list so the table is at the top; scrolling the window would hide the page header. */
+/** Comparisons open on the chart: switch the figure to its table (the exact numbers). */
+async function openTable(figure: Locator, locale: 'en' | 'fr' = 'en') {
+  await figure.getByRole('button', { name: locale === 'fr' ? 'Tableau' : 'Table', exact: true }).click()
+}
+
 async function showTable(table: Locator) {
   await table.evaluate((el) => {
     window.scrollTo(0, 0)
@@ -75,6 +80,16 @@ async function guards(page: Page, project: string, opts: { checkNav?: boolean } 
 test.beforeEach(async ({ context, page, baseURL }) => {
   await signIn(context, baseURL!)
   await mockBrowserApis(page)
+})
+
+// A chart that throws while rendering (recharts got a "ref" data key once) must fail the test, not hide behind a retry.
+let pageErrors: string[] = []
+test.beforeEach(async ({ page }) => {
+  pageErrors = []
+  page.on('pageerror', (e) => pageErrors.push(e.message))
+})
+test.afterEach(() => {
+  expect(pageErrors, 'runtime errors in the page').toEqual([])
 })
 
 const COMPOSER = 'Ask your coach, or tap the mic…'
@@ -353,6 +368,7 @@ for (const locale of ['en', 'fr'] as const) {
     const tables = page.getByTestId('analyst-table')
     await expect(tables).toHaveCount(2)
     const seg = tables.nth(0)
+    await openTable(seg, locale)
     await expect(seg.getByText(locale === 'fr' ? 'Les 1000 m les plus rapides de chaque sortie' : 'Fastest 1000 m in each run')).toBeVisible()
     await expect(seg.locator('tbody tr')).toHaveCount(3) // three measured runs
     // the fastest run (316.9 s) is the 3rd row (runs are in date order) and is the highlighted one
@@ -362,6 +378,7 @@ for (const locale of ['en', 'fr'] as const) {
     await expect(seg.getByText(locale === 'fr' ? 'plus courte que 1000 m' : 'shorter than 1000 m', { exact: false })).toBeVisible()
     await expect(seg.getByText(locale === 'fr' ? 'pas de données GPS' : 'no GPS or pace data', { exact: false })).toBeVisible()
     const lapsTable = tables.nth(1)
+    await openTable(lapsTable, locale)
     await expect(lapsTable.getByRole('columnheader')).toHaveCount(4)
     await expect(lapsTable.locator('tbody tr').last()).toContainText(locale === 'fr' ? 'Meilleur tour' : 'Best lap')
     await guards(page, project, { checkNav: locale === 'en' })
@@ -407,6 +424,7 @@ for (const locale of ['en', 'fr'] as const) {
     )
     await page.goto('/coach')
     const table = page.getByTestId('analyst-table')
+    await openTable(table, locale)
     await expect(table.getByText(locale === 'fr' ? 'Mêmes segments que les tours enregistrés du 2026-12-13' : 'Same segments as the recorded laps of 2026-12-13')).toBeVisible()
     // the segments are today's laps (1000, 400, 400, 400, 400 m...), not 1 km splits
     const rows = table.locator('tbody tr')
@@ -514,6 +532,7 @@ for (const locale of ['en', 'fr'] as const) {
     )
     await page.goto('/coach')
     const table = page.getByTestId('analyst-table')
+    await openTable(table, locale)
     await expect(table.getByText(locale === 'fr' ? 'Tours enregistrés du 2026-12-13 sur les mêmes tronçons' : 'Recorded laps of 2026-12-13 on the same stretches')).toBeVisible()
     const rows = table.locator('tbody tr')
     await expect(rows).toHaveCount(3) // laps 1 and 3 + total
@@ -532,6 +551,93 @@ for (const locale of ['en', 'fr'] as const) {
     await shot(page, project, `compare-same-stretch-${locale}`)
   })
 }
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`comparisons open on a chart: toggle runs, bars or curves, zoom on some laps, table on demand (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+    const replies = compareReplies(locale)
+    await page.route('**/api/ai/chat/history*', (r) =>
+      r.fulfill({
+        json: {
+          sessionId: 's1',
+          messages: [
+            { id: 'h1', role: 'user', content: locale === 'fr' ? 'Compare mes tours tour par tour' : 'Compare my laps lap by lap', created_at: '2026-12-10T10:00:00Z' },
+            { id: 'h2', role: 'assistant', content: replies.laps, created_at: '2026-12-10T10:00:05Z' },
+          ],
+        },
+      })
+    )
+    await page.goto('/coach')
+    const figure = page.getByTestId('analyst-table')
+    const chart = figure.getByTestId('analyst-chart')
+    await expect(chart).toBeVisible()
+    await expect(chart).toHaveAttribute('data-kind', 'line')
+    // one curve per run (3 runs)
+    await expect(chart.locator('.recharts-line')).toHaveCount(3)
+    await expect(figure.locator('table')).toHaveCount(0)
+    await guards(page, project, { checkNav: locale === 'en' })
+    await showTable(figure)
+    await shot(page, project, `chart-lines-${locale}`)
+
+    // hide one run, then show it again
+    const toggle = figure.getByRole('button', { name: locale === 'fr' ? 'Afficher ou masquer 2026-11-24' : 'Show or hide 2026-11-24' })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(chart.locator('.recharts-line')).toHaveCount(2)
+    // the last visible run cannot be hidden
+    await figure.getByRole('button', { name: locale === 'fr' ? 'Afficher ou masquer 2026-12-08' : 'Show or hide 2026-12-08' }).click()
+    const lastOne = figure.getByRole('button', { name: locale === 'fr' ? 'Afficher ou masquer 2026-11-10' : 'Show or hide 2026-11-10' })
+    await lastOne.click()
+    await expect(lastOne).toHaveAttribute('aria-pressed', 'true')
+    await expect(chart.locator('.recharts-line')).toHaveCount(1)
+    await toggle.click()
+    await figure.getByRole('button', { name: locale === 'fr' ? 'Afficher ou masquer 2026-12-08' : 'Show or hide 2026-12-08' }).click()
+    await expect(chart.locator('.recharts-line')).toHaveCount(3)
+
+    // bars instead of curves
+    await figure.getByRole('button', { name: locale === 'fr' ? 'Barres' : 'Bars', exact: true }).click()
+    await expect(chart).toHaveAttribute('data-kind', 'bar')
+    await expect(chart.locator('.recharts-bar-rectangle').first()).toBeVisible()
+    await shot(page, project, `chart-bars-${locale}`)
+
+    // zoom: drag the brush's left handle to the right
+    const handle = chart.locator('.recharts-brush-traveller').first()
+    const box = (await handle.boundingBox())!
+    const brushBox = (await chart.locator('.recharts-brush').boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + brushBox.width * 0.45, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
+    const status = figure.getByTestId('chart-zoom')
+    await expect(status).toContainText(locale === 'fr' ? 'Affichage de' : 'Showing')
+    await shot(page, project, `chart-zoom-${locale}`)
+    await figure.getByRole('button', { name: locale === 'fr' ? 'Tout afficher' : 'Show all' }).click()
+    await expect(status).toHaveCount(0)
+
+    // the exact numbers stay one tap away
+    await openTable(figure, locale)
+    await expect(figure.locator('tbody tr').first()).toContainText('5:30 /km')
+    await figure.getByRole('button', { name: locale === 'fr' ? 'Graphique' : 'Chart', exact: true }).click()
+    await expect(chart).toBeVisible()
+  })
+}
+
+test('a table with an invalid chart falls back to the table', async ({ page }) => {
+  const table = {
+    version: 1, title: 'Fallback', columns: [{ key: 'a', label: 'Lap' }], rows: [{ kind: 'normal', cells: { a: '1' } }],
+    chart: { version: 1, metric: 'pace', perUnit: 'km', xLabel: 'Lap', kind: 'bar', categories: ['1'], series: [{ key: 'x', label: 'X', values: [null] }] },
+  }
+  await page.route('**/api/ai/chat/history*', (r) =>
+    r.fulfill({ json: { sessionId: 's1', messages: [{ id: 'h1', role: 'assistant', content: '```sportai-table\n' + JSON.stringify(table) + '\n```', created_at: '2026-12-10T10:00:05Z' }] } })
+  )
+  await page.goto('/coach')
+  const figure = page.getByTestId('analyst-table')
+  await expect(figure.locator('table')).toBeVisible()
+  await expect(figure.getByTestId('analyst-chart')).toHaveCount(0)
+  await expect(figure.getByRole('button', { name: 'Chart', exact: true })).toHaveCount(0)
+})
 
 test('a markdown table the model writes renders as a styled HTML table that scrolls sideways', async ({ page }, testInfo) => {
   const project = testInfo.project.name

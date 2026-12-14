@@ -1,5 +1,10 @@
+'use client'
+
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { AnalystTable, TableRowKind } from '@/lib/ai/analyst/table-block'
+import { useT } from '@/lib/i18n/client'
+import { asAnalystChart, type AnalystTable, type TableRowKind } from '@/lib/ai/analyst/table-block'
+import { AnalystChartView } from './analyst-chart'
 
 const ROW_STYLES: Record<TableRowKind, string> = {
   normal: '',
@@ -13,18 +18,45 @@ const ROW_STYLES: Record<TableRowKind, string> = {
  * A table the analyst agent produced (see lib/ai/analyst/table-block.ts). Every cell is a
  * display string the server formatted, so this component only lays them out.
  * Wide tables scroll sideways inside the message bubble instead of stretching the page.
+ * A comparison with a valid chart shows the chart first and the table one tap away; an invalid
+ * or missing chart shows the table only.
  */
 export function AnalystTableView({ table }: { table: AnalystTable }) {
+  const t = useT()
+  const chart = asAnalystChart(table.chart)
+  const [view, setView] = useState<'chart' | 'table'>('chart')
+  const showChart = chart != null && view === 'chart'
   const span = table.columns.length
   return (
     <figure
       className="my-2 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] overflow-hidden"
       data-testid="analyst-table"
     >
-      <figcaption className="px-3 pt-2.5 pb-1.5">
-        <p className="text-sm font-semibold leading-tight">{table.title}</p>
-        {table.subtitle && <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{table.subtitle}</p>}
+      <figcaption className="flex items-start gap-2 px-3 pt-2.5 pb-1.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold leading-tight">{table.title}</p>
+          {table.subtitle && <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{table.subtitle}</p>}
+        </div>
+        {chart && (
+          <div className="inline-flex shrink-0 rounded-lg bg-[var(--muted)] p-0.5">
+            {(['chart', 'table'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'min-h-8 rounded-md px-2.5 text-xs font-medium',
+                  view === v ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm' : 'text-[var(--muted-foreground)]'
+                )}
+              >
+                {t(v === 'chart' ? 'analyst.chart.showChart' : 'analyst.chart.showTable')}
+              </button>
+            ))}
+          </div>
+        )}
       </figcaption>
+      {showChart ? <AnalystChartView chart={chart} title={table.title} /> : (
       <div className="overflow-x-auto">
         <table className="w-full text-xs tabular-nums border-collapse">
           <thead>
@@ -70,6 +102,7 @@ export function AnalystTableView({ table }: { table: AnalystTable }) {
           </tbody>
         </table>
       </div>
+      )}
       {table.footnotes && table.footnotes.length > 0 && (
         <div className="px-3 py-2 space-y-0.5 text-[11px] leading-snug text-[var(--muted-foreground)] border-t border-[var(--border)]">
           {table.footnotes.map((n, i) => (

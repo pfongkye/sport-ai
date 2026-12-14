@@ -3,7 +3,7 @@ import type { Units } from '@/types/database'
 import type { Locale } from '@/lib/i18n/locales'
 import type { TFunction } from '@/lib/i18n/translate'
 import { formatNumber } from '@/lib/utils'
-import type { AnalystTable, TableColumn, TableRow } from './table-block'
+import type { AnalystChart, AnalystTable, TableColumn, TableRow } from './table-block'
 import type { SegmentStats } from './segments'
 import type { IntervalDetection } from './intervals'
 import type { SearchableRun } from './search'
@@ -342,7 +342,7 @@ function needTime(runs: SearchableRun[]): boolean {
 }
 
 /** Best window of one length in each run, with the gap to the fastest. */
-export function segmentCompareTable(
+function segmentCompareTableTable(
   lengthM: number,
   cmp: SegmentComparison<SearchableRun>,
   ctx: FormatCtx,
@@ -393,7 +393,7 @@ export function segmentCompareTable(
 }
 
 /** Recorded laps of several runs side by side: one row per lap number, one column per run. */
-export function lapCompareTable(
+function lapCompareTableTable(
   cmp: Extract<LapComparison<SearchableRun & { laps: never[] }>, { comparable: true }>,
   runs: SearchableRun[],
   ctx: FormatCtx
@@ -442,7 +442,7 @@ function fmtGap(s: number, locale: Locale): string {
  * measured on the other runs: one row per reference lap, a pace column per run, a gap column
  * per other run, and a total row when a run covers every segment.
  */
-export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+function referenceCompareTableTable(cmp: ReferenceComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
   const { t } = ctx
   const all = [cmp.reference, ...cmp.others.map((o) => o.run), ...cmp.notCompared.map((n) => n.run)]
   const withTime = needTime(all)
@@ -535,7 +535,7 @@ export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, c
  * stretch of road (found by GPS). One row per lap; a lap another run passed several times gets one
  * row per pass, numbered "3 (2)". A dash means the run did not run that stretch.
  */
-export function courseCompareTable(cmp: CourseComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+function courseCompareTableTable(cmp: CourseComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
   const { t } = ctx
   const all = [cmp.reference, ...cmp.others.map((o) => o.run), ...cmp.notCompared.map((n) => n.run)]
   const withTime = needTime(all)
@@ -633,4 +633,106 @@ export function courseCompareTable(cmp: CourseComparison<SearchableRun>, ctx: Fo
     rows,
     footnotes,
   }
+}
+
+const MILE_KM = 1.609344
+
+/** A pace in s/km as seconds per the athlete's unit, rounded to 0.1 s; null stays null. */
+function chartPace(sPerKm: number | null | undefined, ctx: FormatCtx): number | null {
+  if (sPerKm == null || !Number.isFinite(sPerKm) || sPerKm <= 0) return null
+  const v = ctx.units === 'imperial' ? sPerKm * MILE_KM : sPerKm
+  return Math.round(v * 10) / 10
+}
+
+function oneLine(label: string): string {
+  return label.replace(/\s*\n\s*/g, ' ')
+}
+
+/**
+ * The chart for a comparison table: same categories (rows that are not totals or set headers),
+ * one series per pace column, values from the same numbers as the table cells.
+ */
+function chartFor(
+  table: AnalystTable,
+  ctx: FormatCtx,
+  kind: AnalystChart['kind'],
+  categories: string[],
+  series: { key: string; label: string; values: (number | null | undefined)[] }[]
+): AnalystTable {
+  const chart: AnalystChart = {
+    version: 1,
+    metric: 'pace',
+    perUnit: ctx.units === 'imperial' ? 'mi' : 'km',
+    xLabel: oneLine(table.columns[0]?.label ?? ''),
+    categories,
+    series: series.map((s) => ({ key: s.key, label: oneLine(s.label), values: s.values.map((v) => chartPace(v, ctx)) })),
+    kind,
+  }
+  return { ...table, chart }
+}
+
+/** Fastest segment in each run: one bar per run. */
+export function segmentCompareTable(
+  lengthM: number,
+  cmp: SegmentComparison<SearchableRun>,
+  ctx: FormatCtx,
+  sourceNote: string
+): AnalystTable {
+  const table = segmentCompareTableTable(lengthM, cmp, ctx, sourceNote)
+  return chartFor(
+    table,
+    ctx,
+    'bar',
+    table.rows.map((r) => r.cells.run),
+    [{ key: 'pace', label: ctx.t('analyst.col.pace'), values: cmp.rows.map((r) => r.segment.paceSPerKm) }]
+  )
+}
+
+/** Recorded laps of several runs, lap by lap: one curve per run. */
+export function lapCompareTable(
+  cmp: Extract<LapComparison<SearchableRun & { laps: never[] }>, { comparable: true }>,
+  runs: SearchableRun[],
+  ctx: FormatCtx
+): AnalystTable {
+  const table = lapCompareTableTable(cmp, runs, ctx)
+  return chartFor(
+    table,
+    ctx,
+    'line',
+    cmp.lapNumbers.map(String),
+    runs.map((_, i) => ({ key: `r${i}`, label: table.columns[i + 1].label, values: cmp.paces.map((row) => row[i]) }))
+  )
+}
+
+/** Recorded laps of one run against the same distances of the others: bars side by side per lap. */
+export function referenceCompareTable(cmp: ReferenceComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+  const table = referenceCompareTableTable(cmp, ctx)
+  const label = (key: string) => table.columns.find((c) => c.key === key)?.label ?? key
+  return chartFor(table, ctx, 'bar', cmp.segments.map((s) => String(s.lapIndex)), [
+    { key: 'ref', label: label('ref'), values: cmp.segments.map((s) => s.paceSPerKm) },
+    ...cmp.others.map((o, c) => ({ key: `p${c}`, label: label(`p${c}`), values: o.measures.map((m) => m?.paceSPerKm ?? null) })),
+  ])
+}
+
+/** Recorded laps on the same stretches of road: bars side by side per lap (one category per pass). */
+export function courseCompareTable(cmp: CourseComparison<SearchableRun>, ctx: FormatCtx): AnalystTable {
+  const table = courseCompareTableTable(cmp, ctx)
+  const label = (key: string) => table.columns.find((c) => c.key === key)?.label ?? key
+  const categories: string[] = []
+  const ref: (number | null)[] = []
+  const others: (number | null)[][] = cmp.others.map(() => [])
+  // Same rows as the table: one per lap, or one per pass when a lap was run several times.
+  for (const lap of cmp.laps) {
+    const locs = cmp.others.map((o) => o.locations.find((l) => l.lapIndex === lap.lapIndex))
+    const passCount = Math.max(1, ...locs.map((l) => (l && l.ok ? l.passes.length : 0)))
+    for (let p = 0; p < passCount; p++) {
+      categories.push(passCount > 1 ? `${lap.lapIndex} (${p + 1})` : String(lap.lapIndex))
+      ref.push(lap.distanceM > 0 ? (lap.durationS / lap.distanceM) * 1000 : null)
+      locs.forEach((l, c) => others[c].push(l && l.ok ? (l.passes[p]?.paceSPerKm ?? null) : null))
+    }
+  }
+  return chartFor(table, ctx, 'bar', categories, [
+    { key: 'ref', label: label('ref'), values: ref },
+    ...cmp.others.map((_, c) => ({ key: `p${c}`, label: label(`p${c}`), values: others[c] })),
+  ])
 }
