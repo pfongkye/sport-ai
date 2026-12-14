@@ -36,6 +36,48 @@ export interface AnalystTable {
   columns: TableColumn[]
   rows: TableRow[]
   footnotes?: string[]
+  /** Comparisons also carry a chart; the chat shows it first, with the table one tap away. */
+  chart?: AnalystChart
+}
+
+/**
+ * A comparison as a chart: one category per lap or run along the x axis, one series per run.
+ * Values are paces in seconds per `perUnit` (already converted for miles); null = no value
+ * (a stretch not run). Built by the server from the same numbers as the table.
+ */
+export interface AnalystChart {
+  version: 1
+  metric: 'pace'
+  perUnit: 'km' | 'mi'
+  xLabel: string
+  categories: string[]
+  series: { key: string; label: string; values: (number | null)[] }[]
+  /** Which form fits first: bars for runs side by side, lines for laps along a run. */
+  kind: 'bar' | 'line'
+}
+
+/** Validate a chart; null when it cannot be drawn (the chat then shows the table). */
+export function asAnalystChart(data: unknown): AnalystChart | null {
+  if (!data || typeof data !== 'object') return null
+  const c = data as Partial<AnalystChart>
+  if (c.version !== 1 || c.metric !== 'pace' || (c.perUnit !== 'km' && c.perUnit !== 'mi')) return null
+  if (c.kind !== 'bar' && c.kind !== 'line') return null
+  if (!Array.isArray(c.categories) || c.categories.length === 0 || !c.categories.every((x) => typeof x === 'string')) return null
+  if (!Array.isArray(c.series) || c.series.length === 0) return null
+  const n = c.categories.length
+  const ok = c.series.every(
+    (s) =>
+      s &&
+      typeof s.key === 'string' &&
+      typeof s.label === 'string' &&
+      Array.isArray(s.values) &&
+      s.values.length === n &&
+      s.values.every((v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v > 0))
+  )
+  if (!ok) return null
+  // Nothing to draw when no series has a value.
+  if (!c.series.some((s) => s.values.some((v) => v != null))) return null
+  return c as AnalystChart
 }
 
 const ROW_KINDS: TableRowKind[] = ['normal', 'work', 'rest', 'set', 'summary']

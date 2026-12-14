@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 107. Comparison tables carry a chart; the table stays as fallback and on demand
+
+- Behaviour: segment, lap, reference-lap and course comparison tables get an optional `chart` (`AnalystChart`, `table-block.ts`, built by `chartFor` in `tables.ts`, validated by `asAnalystChart`). `analyst-table.tsx` shows the chart first with a Chart/Table toggle; an invalid or missing chart shows the table only. `analyst-chart.tsx` (Recharts) has one toggle chip per run (`aria-pressed`, at least one stays visible), a Bars/Curves switch (curves by default for lap by lap), and a Brush zoom shown from 4 categories, with "Show all" to reset. The y-axis refits to the zoomed range (`paceDomain` in `chart-math.ts`). Texts are `analyst.chart.*`.
+- Gotcha: Recharts data keys must not be run ids or names. A series key `ref` became a React `ref` on `<Bar>` and crashed the chart. Data keys are positional: `s0..sN`.
+- Bars are not on a reversed axis: pace is "lower is faster", and a reversed axis makes bars grow from the top and hide the baseline. Bars use a normal axis and grow from the bottom, so a shorter bar is a faster pace; only curves reverse the pace axis so faster is higher.
+- Tests: `charts.test.ts` (chart-math and builders) and the analyst-chat e2e.
+
 ### 106. A run without recorded laps is computed from its own track, never a reason to refuse a comparison
 
 - Symptom: "compare with Sunday's laps" answered "the 6 December run has no recorded laps, re-import it". Cause: the wording made the analyst call `getRecordedLaps` on Sunday (or name Sunday as `referenceActivityId`, or use `matchBy: "lap_number"`), each of which refused, and the "never substitute" rule (#102) made it stop there.
