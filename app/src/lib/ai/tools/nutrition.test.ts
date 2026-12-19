@@ -5,6 +5,7 @@ import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 import { SEED_TRANSLATIONS_FR } from '@/lib/nutrition/seed-recipes-fr'
 import { buildNutritionSystemPrompt } from '../prompts/nutrition'
+import { computeItemMacros } from '@/lib/nutrition/food-composition'
 
 type Exec = (input: unknown) => Promise<Record<string, unknown>>
 const run = (tool: unknown, input: unknown) => (tool as { execute: Exec }).execute(input)
@@ -116,5 +117,82 @@ describe('askNutritionist language', () => {
   it('the NutritionAgent prompt asks for the user language', () => {
     expect(buildNutritionSystemPrompt({ today: '2025-06-02', locale: 'fr' })).toContain('Always reply in French')
     expect(buildNutritionSystemPrompt({ today: '2025-06-02', locale: 'en' })).toContain('Always reply in English')
+  })
+})
+
+describe('meal logging tools', () => {
+  const ident = (items: Array<{ name: string; grams: number; confidence?: number }>) => async () =>
+    items.map((i) => computeItemMacros({ confidence: 0.9, ...i }))
+  const tools = (fake: ReturnType<typeof makeNutritionFake>, items: Parameters<typeof ident>[0]) =>
+    buildNutritionTools(fake.client, 'u1', null, null, ident(items))
+
+  it('exposes logMeal and getIntakeSoFar', () => {
+    const t = buildNutritionTools(makeNutritionFake().client, 'u1')
+    expect(Object.keys(t)).toEqual(expect.arrayContaining(['logMeal', 'getIntakeSoFar']))
+  })
+
+  it('logMeal saves when quantities are stated and everything is recognised, with computed macros', async () => {
+    const fake = makeNutritionFake()
+    const t = tools(fake, [{ name: 'cooked rice', grams: 200 }, { name: 'chicken', grams: 150 }])
+    const out = await run(t.logMeal, { description: '200 g rice and 150 g chicken', quantitiesStated: true, mealType: 'lunch', date: '2025-06-02' })
+    expect(out.status).toBe('saved')
+    expect((out.totals as { kcal: number }).kcal).toBe(260 + 248)
+    expect(fake.tables.nutrition_logs).toHaveLength(1)
+    expect(fake.tables.nutrition_logs[0]).toMatchObject({ status: 'confirmed', local_date: '2025-06-02', meal_type: 'lunch' })
+  })
+
+  it('logMeal returns a draft and saves nothing when quantities were not stated', async () => {
+    const fake = makeNutritionFake()
+    const out = await run(tools(fake, [{ name: 'rice', grams: 200 }]).logMeal, { description: 'some rice', quantitiesStated: false })
+    expect(out.status).toBe('draft')
+    expect(fake.tables.nutrition_logs ?? []).toHaveLength(0)
+  })
+
+  it('logMeal drafts and reports low-confidence and unknown foods instead of guessing', async () => {
+    const fake = makeNutritionFake()
+    const out = await run(tools(fake, [{ name: 'rice', grams: 200, confidence: 0.3 }, { name: 'dragon stew', grams: 100 }]).logMeal, {
+      description: '200 g rice, dragon stew',
+      quantitiesStated: true,
+    })
+    expect(out).toMatchObject({ status: 'draft', unmatched: ['dragon stew'], lowConfidence: ['rice'] })
+    expect((out.totals as { kcal: number; unmatched: number }).unmatched).toBe(1)
+    expect(fake.tables.nutrition_logs ?? []).toHaveLength(0)
+  })
+
+  it('logMeal reports an error when identification fails or the daily cap is hit', async () => {
+    const fake = makeNutritionFake()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = buildNutritionTools(fake.client, 'u1', null, null, async () => {
+      throw new Error('down')
+    })
+    expect((await run(failing.logMeal, { description: 'x', quantitiesStated: true })).status).toBe('error')
+    process.env.NUTRITION_ANALYZE_DAILY_CAP = '0'
+    try {
+      expect((await run(tools(fake, [{ name: 'rice', grams: 1 }]).logMeal, { description: 'x', quantitiesStated: true })).status).toBe('error')
+    } finally {
+      delete process.env.NUTRITION_ANALYZE_DAILY_CAP
+    }
+  })
+
+  it('getIntakeSoFar returns intake, target and what remains', async () => {
+    const fake = makeNutritionFake({
+      nutrition_logs: [
+        { id: 'a', user_id: 'u1', local_date: '2025-06-02', status: 'confirmed', logged_at: '2025-06-02T12:00:00Z', meal_type: 'lunch', macros: { kcal: 700, protein_g: 40, carbs_g: 80, fat_g: 20, fiber_g: 6 }, items: [] },
+      ],
+    })
+    const out = await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })
+    const o = out as unknown as { target: { kcal: number }; intake: { kcal: number }; remaining: { kcal: number }; meals: number }
+    expect(o.intake.kcal).toBe(700)
+    expect(o.remaining.kcal).toBe(o.target.kcal - 700)
+    expect(o.meals).toBe(1)
+  })
+
+  it('the prompt keeps macros tool-only and asks to confirm uncertain portions', () => {
+    const p = buildNutritionSystemPrompt({ today: '2025-06-02' })
+    expect(p).toContain('ONLY from tool results')
+    expect(p).toContain('logMeal')
+    expect(p).toContain('getIntakeSoFar')
+    expect(p).toMatch(/lowConfidence/)
+    expect(p).toMatch(/never guess/i)
   })
 })

@@ -679,6 +679,13 @@ export const en = {
   'api.recipeNotFound': 'Recipe not found',
   'api.nutritionFailed': 'Could not load nutrition data',
   'api.preferencesInvalid': 'Invalid dietary preferences',
+  'api.nutritionImageTooLarge': 'The photo is too large (8 MB max)',
+  'api.nutritionImageType': 'Use a JPEG, PNG or WebP photo',
+  'api.nutritionAnalyzeCapped': 'Daily meal analysis limit reached. Try again tomorrow.',
+  'api.nutritionNoVision': 'The selected AI model cannot read photos. Pick a vision model in Settings or describe the meal in text.',
+  'api.nutritionNothingFound': 'No food could be identified. Add more detail and try again.',
+  'api.nutritionAnalyzeFailed': 'Could not analyze the meal',
+  'api.nutritionLogNotFound': 'Meal log not found',
 
   // Friendly errors for untranslated or technical API failures
   'error.session': 'Your session expired. Please sign in again.',

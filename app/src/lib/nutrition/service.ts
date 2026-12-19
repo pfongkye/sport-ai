@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Recipe } from '@/types/database'
+import type { Database, MealType, NutritionLog, Recipe } from '@/types/database'
 import { getAthleteToday } from '@/lib/plan/session-guard'
 import { addDays } from '@/lib/plan/dates'
 import {
@@ -12,12 +12,14 @@ import {
   userNutritionPreferences,
   userWeightKg,
 } from '@/lib/ai/data/nutrition'
+import { EMPTY_TOTALS, sumMacros, type MacroTotals } from './food-composition'
 import { classifyDayType, dailyTargets, slotTargets, type SlotTarget } from './day-type'
 import { pickRecommendations, rankRecipes } from './ranking'
 import { toCard, whyLine, type RecipeCard } from './cards'
 import { loadTranslations, localizeRecipes, translationsDisabled, type RecipeTranslation } from './translations'
 import {
   ALLERGENS,
+  MEAL_SLOTS,
   DIETS,
   type DietaryPreferences,
   type NutritionDayType,
@@ -424,4 +426,101 @@ export async function savePreferences(
     ? await supabase.from('user_nutrition_preferences').update(row).eq('user_id', userId)
     : await supabase.from('user_nutrition_preferences').insert({ user_id: userId, ...row })
   if (res.error) throw res.error
+}
+
+// --- meal intake vs target --------------------------------------------------------------------
+
+/** Which timing slot a logged meal counts toward. Breakfast, lunch, dinner and snacks are regular meals. */
+export const MEAL_TYPE_SLOT: Record<MealType, RecipeMealSlot> = {
+  breakfast: 'main',
+  lunch: 'main',
+  dinner: 'main',
+  snack: 'main',
+  'pre-workout': 'pre',
+  'post-workout': 'post',
+}
+
+export interface DayIntake {
+  date: string
+  logs: NutritionLog[]
+  /** Sum of every confirmed log of the day. `unmatched` counts foods with no macros. */
+  total: MacroTotals
+  /** Totals per slot, for the slots that have at least one log. Logs without a meal type are not in any slot. */
+  bySlot: Partial<Record<RecipeMealSlot, MacroTotals>>
+}
+
+/** A log's stored macros (written by the server from food-composition), or zeros. */
+function logMacros(log: Pick<NutritionLog, 'macros' | 'items'>): MacroTotals {
+  const m = log.macros as Partial<MacroTotals> | null
+  const items = Array.isArray(log.items) ? (log.items as Array<{ macros: unknown }>) : []
+  const unmatched = items.filter((i) => !i.macros).length
+  return {
+    kcal: Number(m?.kcal) || 0,
+    protein_g: Number(m?.protein_g) || 0,
+    carbs_g: Number(m?.carbs_g) || 0,
+    fat_g: Number(m?.fat_g) || 0,
+    fiber_g: Number(m?.fiber_g) || 0,
+    unmatched,
+  }
+}
+
+/** Pure: totals overall and per slot from a day's logs. */
+export function summarizeIntake(date: string, logs: NutritionLog[]): DayIntake {
+  const per = logs.map((l) => ({ log: l, m: logMacros(l) }))
+  const add = (xs: MacroTotals[]): MacroTotals => {
+    const t = sumMacros(xs.map((m) => ({ macros: m })))
+    return { ...t, unmatched: xs.reduce((n, m) => n + m.unmatched, 0) }
+  }
+  const bySlot: Partial<Record<RecipeMealSlot, MacroTotals>> = {}
+  for (const slot of MEAL_SLOTS) {
+    const inSlot = per.filter((p) => p.log.meal_type && MEAL_TYPE_SLOT[p.log.meal_type] === slot)
+    if (inSlot.length) bySlot[slot] = add(inSlot.map((p) => p.m))
+  }
+  return { date, logs, total: logs.length ? add(per.map((p) => p.m)) : { ...EMPTY_TOTALS }, bySlot }
+}
+
+/** Confirmed meals the athlete logged for a local day. */
+export async function intakeForDay(supabase: Client, userId: string, date: string): Promise<DayIntake> {
+  const { data, error } = await supabase
+    .from('nutrition_logs')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('local_date', date)
+    .eq('status', 'confirmed')
+    .order('logged_at', { ascending: true })
+  if (error) throw error
+  return summarizeIntake(date, (data ?? []) as NutritionLog[])
+}
+
+type Macro4 = Pick<RecipeMacros, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g'>
+const remaining = (target: Macro4, eaten: Macro4): Macro4 => ({
+  kcal: Math.round(target.kcal - eaten.kcal),
+  protein_g: Math.round((target.protein_g - eaten.protein_g) * 10) / 10,
+  carbs_g: Math.round((target.carbs_g - eaten.carbs_g) * 10) / 10,
+  fat_g: Math.round((target.fat_g - eaten.fat_g) * 10) / 10,
+})
+
+export interface IntakeVsTarget {
+  date: string
+  dayType: NutritionDayType
+  target: RecipeMacros
+  intake: MacroTotals
+  /** target minus intake; negative means over the target. */
+  remaining: Macro4
+  slots: Array<{ slot: RecipeMealSlot; target: RecipeMacros; intake: MacroTotals; remaining: Macro4 }>
+}
+
+/** Pure: daily and per-slot remaining = target - intake. */
+export function intakeVsTarget(f: FuelingContext, intake: DayIntake): IntakeVsTarget {
+  return {
+    date: f.date,
+    dayType: f.dayType,
+    target: f.daily,
+    intake: intake.total,
+    remaining: remaining(f.daily, intake.total),
+    slots: f.slots.map((s) => {
+      const eaten = intake.bySlot[s.slot] ?? { ...EMPTY_TOTALS }
+      return { slot: s.slot, target: s.macros, intake: eaten, remaining: remaining(s.macros, eaten) }
+    }),
+  }
 }

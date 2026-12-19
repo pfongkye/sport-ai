@@ -371,6 +371,10 @@ export type _Database = {
           user_corrected: Json | null
           macros: Json | null
           notes: string | null
+          items: Json | null
+          source: NutritionLogSource
+          status: NutritionLogStatus
+          local_date: string | null
           created_at: string
         }
         Insert: {
@@ -383,6 +387,10 @@ export type _Database = {
           user_corrected?: Json | null
           macros?: Json | null
           notes?: string | null
+          items?: Json | null
+          source?: NutritionLogSource
+          status?: NutritionLogStatus
+          local_date?: string | null
           created_at?: string
         }
         Update: {
@@ -392,6 +400,25 @@ export type _Database = {
           user_corrected?: Json | null
           macros?: Json | null
           notes?: string | null
+          items?: Json | null
+          source?: NutritionLogSource
+          status?: NutritionLogStatus
+          local_date?: string | null
+        }
+      }
+      nutrition_analyses: {
+        Row: {
+          id: string
+          user_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          created_at?: string
         }
       }
       user_settings: {
@@ -469,6 +496,9 @@ export type MealType =
   | 'snack'
   | 'pre-workout'
   | 'post-workout'
+
+export type NutritionLogSource = 'text' | 'photo'
+export type NutritionLogStatus = 'draft' | 'confirmed'
 
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral'
 
@@ -581,6 +611,10 @@ export interface NutritionLog {
   user_corrected: Json | null
   macros: Json | null
   notes: string | null
+  items: Json | null
+  source: NutritionLogSource
+  status: NutritionLogStatus
+  local_date: string | null
   created_at: string
 }
 

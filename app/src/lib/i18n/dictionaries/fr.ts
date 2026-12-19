@@ -688,6 +688,13 @@ export const fr: Dictionary = {
   'api.recipeNotFound': 'Recette introuvable',
   'api.nutritionFailed': 'Impossible de charger les données de nutrition',
   'api.preferencesInvalid': 'Préférences alimentaires invalides',
+  'api.nutritionImageTooLarge': 'La photo est trop volumineuse (8 Mo max)',
+  'api.nutritionImageType': 'Utilisez une photo JPEG, PNG ou WebP',
+  'api.nutritionAnalyzeCapped': 'Limite quotidienne d\'analyses de repas atteinte. Réessayez demain.',
+  'api.nutritionNoVision': 'Le modèle IA choisi ne lit pas les photos. Choisissez un modèle avec vision dans les réglages ou décrivez le repas par écrit.',
+  'api.nutritionNothingFound': 'Aucun aliment identifié. Ajoutez des détails et réessayez.',
+  'api.nutritionAnalyzeFailed': 'Impossible d\'analyser le repas',
+  'api.nutritionLogNotFound': 'Repas introuvable',
 
   // Friendly errors for untranslated or technical API failures
   'error.session': 'Votre session a expiré. Veuillez vous reconnecter.',
