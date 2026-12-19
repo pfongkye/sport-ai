@@ -16,7 +16,7 @@ export function analyzeDailyCap(env: Record<string, string | undefined> = proces
 }
 
 /**
- * Counts this analysis against the user's daily cap. Returns false (and records nothing) when the
+ * Atomically counts this analysis against the user's daily cap. Returns false (and records nothing) when the
  * cap is reached. Attempts count whether or not the model succeeds, since the model call is the cost.
  */
 export async function claimAnalysis(
@@ -26,18 +26,14 @@ export async function claimAnalysis(
   cap: number = analyzeDailyCap()
 ): Promise<boolean> {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString()
-  const { data, error } = await supabase
-    .from('nutrition_analyses')
-    .select('id')
-    .eq('user_id', userId)
-    .gte('created_at', dayStart)
+  // One SQL function counts and inserts under a per-user lock, so concurrent requests cannot all pass.
+  const { data, error } = await supabase.rpc('claim_nutrition_analysis', {
+    p_user_id: userId,
+    p_cap: cap,
+    p_day_start: dayStart,
+  })
   if (error) throw error
-  if (((data ?? []) as unknown[]).length >= cap) return false
-  const { error: insErr } = await supabase
-    .from('nutrition_analyses')
-    .insert({ user_id: userId, created_at: now.toISOString() })
-  if (insErr) throw insErr
-  return true
+  return data === true
 }
 
 /**
@@ -50,7 +46,7 @@ export const confirmItemSchema = z.object({
   confidence: z.number().min(0).max(1).optional(),
 })
 export const confirmBodySchema = z.object({
-  items: z.array(confirmItemSchema).min(1).max(30),
+  items: z.array(confirmItemSchema).min(1).max(20),
   meal_type: z.enum(MEAL_TYPES).nullish(),
   date: z.string().optional(),
   source: z.enum(['text', 'photo']).optional(),

@@ -4,8 +4,8 @@
 -- Applied manually, NOT auto-run. From the repo root:
 --   docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/migrations/024_nutrition_logs_items.sql
--- Safe to re-run: columns, indexes and the table use IF NOT EXISTS, the bucket
--- is upserted and policies are dropped and recreated.
+-- Safe to re-run: columns, indexes and the table use IF NOT EXISTS, the function
+-- is replaced and policies are dropped and recreated.
 --
 -- nutrition_logs (006) is kept. A log holds the CONFIRMED items:
 --   items  = [{name, grams, confidence, food_id, macros}]  (macros come from
@@ -13,7 +13,7 @@
 --            food is unknown)
 --   macros = {kcal, protein_g, carbs_g, fat_g, fiber_g}    (sum of known items)
 -- Photos are analysed in memory and DISCARDED: photo_url stays NULL unless the
--- app is explicitly changed to keep them (then they go to `meal-photos`).
+-- app is explicitly changed to keep them (that change must add its own storage bucket).
 -- ============================================================
 
 ALTER TABLE public.nutrition_logs ADD COLUMN IF NOT EXISTS items jsonb;
@@ -29,38 +29,12 @@ ALTER TABLE public.nutrition_logs DROP CONSTRAINT IF EXISTS nutrition_logs_statu
 ALTER TABLE public.nutrition_logs
   ADD CONSTRAINT nutrition_logs_status_check CHECK (status IN ('draft', 'confirmed'));
 
+-- Legacy rows: the UTC date of logged_at is the best available day (the athlete's timezone
+-- is not known here), so a late-evening legacy meal may land on the next day.
 UPDATE public.nutrition_logs SET local_date = logged_at::date WHERE local_date IS NULL;
 
 CREATE INDEX IF NOT EXISTS nutrition_logs_user_local_date
   ON public.nutrition_logs (user_id, local_date);
-
--- ============================================================
--- Private bucket for meal photos (only used if photos are ever kept).
--- Service role writes (no insert/update/delete policy); owners read their own
--- folder: <user_id>/<file>.
--- ============================================================
-
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES (
-  'meal-photos',
-  'meal-photos',
-  false,
-  5242880, -- 5 MB
-  ARRAY['image/jpeg', 'image/png', 'image/webp']
-)
-ON CONFLICT (id) DO UPDATE
-  SET public = EXCLUDED.public,
-      file_size_limit = EXCLUDED.file_size_limit,
-      allowed_mime_types = EXCLUDED.allowed_mime_types;
-
-DROP POLICY IF EXISTS "meal-photos storage: users can view own" ON storage.objects;
-CREATE POLICY "meal-photos storage: users can view own"
-  ON storage.objects FOR SELECT
-  TO authenticated
-  USING (
-    bucket_id = 'meal-photos'
-    AND auth.uid()::text = (storage.foldername(name))[1]
-  );
 
 -- ============================================================
 -- Analysis log: the per-user daily cap on model calls (NUTRITION_ANALYZE_DAILY_CAP)
@@ -88,3 +62,31 @@ CREATE POLICY "nutrition_analyses: users can insert own"
   ON public.nutrition_analyses FOR INSERT
   TO authenticated
   WITH CHECK (auth.uid() = user_id);
+
+-- Atomic daily cap: count and insert under a per-user lock so concurrent requests cannot all pass.
+CREATE OR REPLACE FUNCTION public.claim_nutrition_analysis(p_user_id uuid, p_cap int, p_day_start timestamptz)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  used int;
+BEGIN
+  IF p_user_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+  SELECT count(*) INTO used
+    FROM public.nutrition_analyses
+    WHERE user_id = p_user_id AND created_at >= p_day_start;
+  IF used >= p_cap THEN
+    RETURN false;
+  END IF;
+  INSERT INTO public.nutrition_analyses (user_id) VALUES (p_user_id);
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_nutrition_analysis(uuid, int, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_nutrition_analysis(uuid, int, timestamptz) TO authenticated;

@@ -42,6 +42,16 @@ const slotEnum = z.enum(['pre', 'during', 'post', 'main'])
 /** Items below this confidence are reported so the athlete confirms the portion. */
 export const LOW_CONFIDENCE = 0.6
 
+/** True when the athlete's own words contain an amount (a digit or a quantity word, English or French). */
+export function describesQuantities(text: string): boolean {
+  return (
+    /\d/.test(text) ||
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten|half|a couple|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|demi|demie|cup|cups|tasse|tasses|slice|slices|tranche|tranches|piece|pieces|pièce|pièces|gram|grams|gramme|grammes|kilo|bowl|bol)\b/i.test(
+      text
+    )
+  )
+}
+
 /** Text description to foods and grams with computed macros. Replaced in tests. */
 export type IdentifyMealText = (text: string) => Promise<MealItem[]>
 
@@ -129,6 +139,9 @@ export function buildNutritionTools(
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),
     execute: async (inputData) => {
+      if (inputData.date && !isIsoDate(inputData.date)) {
+        return { status: 'error' as const, error: 'Invalid date: use YYYY-MM-DD, or omit it for today. Ask the athlete which day they mean.' }
+      }
       if (!(await claimAnalysis(supabase, userId))) {
         return { status: 'error' as const, error: 'Daily meal analysis limit reached.' }
       }
@@ -142,7 +155,7 @@ export function buildNutritionTools(
       const unmatched = items.filter((i) => !i.matched).map((i) => i.name)
       const lowConfidence = items.filter((i) => i.confidence < LOW_CONFIDENCE).map((i) => i.name)
       const totals = sumMacros(items)
-      const canSave = inputData.quantitiesStated && unmatched.length === 0 && lowConfidence.length === 0 && items.length > 0
+      const canSave = inputData.quantitiesStated && describesQuantities(inputData.description) && unmatched.length === 0 && lowConfidence.length === 0 && items.length > 0
       if (!canSave) {
         return { status: 'draft' as const, items, totals, unmatched, lowConfidence }
       }
@@ -165,8 +178,10 @@ export function buildNutritionTools(
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),
     execute: async (inputData) => {
-      const date = inputData.date && isIsoDate(inputData.date) ? inputData.date : undefined
-      const f = await fuelingContext(supabase, userId, timeZone, date)
+      if (inputData.date && !isIsoDate(inputData.date)) {
+        return { status: 'error' as const, error: 'Invalid date: use YYYY-MM-DD, or omit it for today. Ask the athlete which day they mean.' }
+      }
+      const f = await fuelingContext(supabase, userId, timeZone, inputData.date || undefined)
       const intake = await intakeForDay(supabase, userId, f.date)
       return { ...intakeVsTarget(f, intake), meals: intake.logs.length }
     },

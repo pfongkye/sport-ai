@@ -11,6 +11,15 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_TEXT_CHARS = 500
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
+/** The declared MIME type is client supplied: check the file signature too. */
+function matchesImageType(b: Uint8Array, type: string): boolean {
+  const at = (i: number, s: string) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0))
+  if (type === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
+  if (type === 'image/png') return b[0] === 0x89 && at(1, 'PNG')
+  if (type === 'image/webp') return at(0, 'RIFF') && at(8, 'WEBP')
+  return false
+}
+
 /**
  * POST /api/nutrition/analyze
  * JSON `{ text }` or multipart (`image` file, optional `text`). Identifies the foods and grams with the
@@ -29,6 +38,8 @@ export async function POST(request: Request) {
   let image: MealInput['image']
   try {
     if ((request.headers.get('content-type') ?? '').includes('multipart/form-data')) {
+      const declared = Number(request.headers.get('content-length'))
+      if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES + 64 * 1024) return apiError('api.nutritionImageTooLarge', 413)
       const form = await request.formData()
       const t = form.get('text')
       text = typeof t === 'string' ? t : undefined
@@ -36,7 +47,9 @@ export async function POST(request: Request) {
       if (file instanceof File) {
         if (!IMAGE_TYPES.includes(file.type)) return apiError('api.nutritionImageType', 415)
         if (file.size > MAX_IMAGE_BYTES) return apiError('api.nutritionImageTooLarge', 413)
-        image = { bytes: new Uint8Array(await file.arrayBuffer()), mediaType: file.type }
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        if (!matchesImageType(bytes, file.type)) return apiError('api.nutritionImageType', 415)
+        image = { bytes, mediaType: file.type }
       }
     } else {
       const body = (await request.json()) as { text?: unknown }

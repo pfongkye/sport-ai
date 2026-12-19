@@ -174,6 +174,21 @@ describe('meal logging tools', () => {
     }
   })
 
+  it('logMeal and getIntakeSoFar reject an invalid date instead of falling back to today', async () => {
+    const fake = makeNutritionFake()
+    const t = tools(fake, [{ name: 'rice', grams: 200 }])
+    expect((await run(t.logMeal, { description: '200 g rice', quantitiesStated: true, date: 'yesterday' })).status).toBe('error')
+    expect(fake.tables.nutrition_logs ?? []).toHaveLength(0)
+    expect((await run(t.getIntakeSoFar, { date: 'yesterday' })).status).toBe('error')
+  })
+
+  it('logMeal drafts when the description has no amount even if the model says quantities were stated', async () => {
+    const fake = makeNutritionFake()
+    const out = await run(tools(fake, [{ name: 'rice', grams: 200 }]).logMeal, { description: 'pasta and chicken', quantitiesStated: true })
+    expect(out.status).toBe('draft')
+    expect(fake.tables.nutrition_logs ?? []).toHaveLength(0)
+  })
+
   it('getIntakeSoFar returns intake, target and what remains', async () => {
     const fake = makeNutritionFake({
       nutrition_logs: [

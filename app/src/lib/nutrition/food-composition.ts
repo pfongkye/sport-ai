@@ -330,5 +330,24 @@ export async function computeMealItems(
   items: MealItemInput[],
   usda: (name: string) => Promise<{ id: string; per100g: FoodMacros } | null> = (n) => lookupUsda(n)
 ): Promise<MealItem[]> {
-  return Promise.all(items.map(async (item) => computeItemMacros(item, matchFood(item.name) ?? (await usda(item.name)))))
+  // Bounded concurrency and one lookup per distinct name keep a large request from fanning out to USDA.
+  const cache = new Map<string, ReturnType<typeof usda>>()
+  const lookup = (name: string) => {
+    const key = name.trim().toLowerCase()
+    let hit = cache.get(key)
+    if (!hit) cache.set(key, (hit = usda(name)))
+    return hit
+  }
+  const out: MealItem[] = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = computeItemMacros(items[i], matchFood(items[i].name) ?? (await lookup(items[i].name)))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(USDA_CONCURRENCY, items.length) }, worker))
+  return out
 }
+
+const USDA_CONCURRENCY = 4

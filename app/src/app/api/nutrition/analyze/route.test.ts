@@ -47,7 +47,11 @@ const multipart = (fields: Record<string, string | File>) => {
   for (const [k, v] of Object.entries(fields)) f.set(k, v)
   return new Request('http://x/api/nutrition/analyze', { method: 'POST', body: f })
 }
-const jpeg = (size = 10, type = 'image/jpeg') => new File([new Uint8Array(size)], 'm.jpg', { type })
+const jpeg = (size = 10, type = 'image/jpeg', bytes = [0xff, 0xd8, 0xff]) => {
+  const b = new Uint8Array(size)
+  b.set(bytes.slice(0, size))
+  return new File([b], 'm.jpg', { type })
+}
 
 beforeEach(() => {
   authUser = { id: 'u1' }
@@ -95,6 +99,9 @@ describe('POST /api/nutrition/analyze', () => {
     const res = await POST(multipart({ image: jpeg() }))
     expect(res.status).toBe(422)
     expect((await res.json()).error).toBe('api.nutritionNoVision')
+  })
+  it('415 when the bytes do not match the declared image type', async () => {
+    expect((await POST(multipart({ image: jpeg(10, 'image/jpeg', [0, 0, 0]) }))).status).toBe(415)
   })
   it('422 when nothing is identified and 502 when the model fails', async () => {
     modelResult = { items: [] }

@@ -455,6 +455,10 @@ export type _Database = {
     }
     Views: Record<string, never>
     Functions: {
+      claim_nutrition_analysis: {
+        Args: { p_user_id: string; p_cap: number; p_day_start: string }
+        Returns: boolean
+      }
       encrypt_api_key: {
         Args: { key_text: string }
         Returns: string

@@ -10,19 +10,19 @@ describe('024_nutrition_logs_items.sql', () => {
   it('is re-runnable', () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS items jsonb/)
     expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS public\.nutrition_analyses/)
-    expect(sql).toMatch(/ON CONFLICT \(id\) DO UPDATE/)
+    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.claim_nutrition_analysis/)
     for (const m of sql.matchAll(/CREATE POLICY "([^"]+)"/g)) expect(sql).toContain(`DROP POLICY IF EXISTS "${m[1]}"`)
   })
   it('enables RLS on the new table and scopes every policy to the owner', () => {
     expect(sql).toContain('ALTER TABLE public.nutrition_analyses ENABLE ROW LEVEL SECURITY')
     const policies = [...sql.matchAll(/CREATE POLICY[\s\S]*?;/g)].map((m) => m[0])
-    expect(policies).toHaveLength(3)
+    expect(policies).toHaveLength(2)
     for (const p of policies) expect(p).toMatch(/auth\.uid\(\)(::text)?\s*=/)
   })
-  it('keeps meal-photos private, owner-read only, with no client write policy', () => {
-    expect(sql).toMatch(/'meal-photos',\s*'meal-photos',\s*false/)
-    expect(sql).not.toMatch(/ON storage\.objects FOR (INSERT|UPDATE|DELETE)/)
-    expect(sql).toMatch(/storage\.foldername\(name\)\)\[1\]/)
+  it('creates no photo bucket and makes the cap function owner-only', () => {
+    expect(sql).not.toContain('storage.')
+    expect(sql).toContain('p_user_id IS DISTINCT FROM auth.uid()')
+    expect(sql).toContain('pg_advisory_xact_lock')
   })
 })
 

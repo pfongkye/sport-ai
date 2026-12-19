@@ -103,6 +103,23 @@ describe('USDA fallback', () => {
     expect(await lookupUsda('quail', { apiKey: 'k', fetchFn: vi.fn(async () => ({ ok: false, json: async () => ({}) })) })).toBeNull()
     expect(await lookupUsda('quail', { apiKey: 'k', fetchFn: vi.fn(async () => { throw new Error('net') }) })).toBeNull()
   })
+  it('computeMealItems bounds concurrent USDA lookups and looks each name up once', async () => {
+    let active = 0
+    let peak = 0
+    const usda = vi.fn(async () => {
+      active++
+      peak = Math.max(peak, active)
+      await new Promise((r) => setTimeout(r, 5))
+      active--
+      return null
+    })
+    const names = Array.from({ length: 12 }, (_, i) => ({ name: `zzfood${i}`, grams: 10 }))
+    const items = await computeMealItems([...names, { name: 'ZZFOOD0', grams: 5 }], usda)
+    expect(items).toHaveLength(13)
+    expect(usda).toHaveBeenCalledTimes(12)
+    expect(peak).toBeLessThanOrEqual(4)
+  })
+
   it('computeMealItems uses the table first, USDA second, else flags', async () => {
     const usda = vi.fn(async (n: string) => (n === 'quail egg' ? { id: 'usda:1', per100g: { kcal: 100, protein_g: 10, carbs_g: 0, fat_g: 5, fiber_g: 0 } } : null))
     const items = await computeMealItems(
