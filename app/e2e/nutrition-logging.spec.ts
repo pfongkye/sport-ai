@@ -1,0 +1,132 @@
+import { test, expect, type Page } from '@playwright/test'
+import { signIn } from './support/auth'
+import { mockBrowserApis, mockMealLogging, RECIPE_IMAGE_PNG } from './support/mock-api'
+import { expectNoHorizontalOverflow } from './support/layout'
+
+const style = 'nextjs-portal { display: none !important }'
+const SHOTS = 'docs/pr-screenshots/nutrition-meal-logging'
+
+async function open(page: Page, context: Parameters<typeof signIn>[0], baseURL: string, project: string, lang = 'en') {
+  await signIn(context, baseURL, `e2e-nutrition-logging-${project}-${lang}`)
+  await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
+  await mockBrowserApis(page)
+}
+
+// Screenshots are committed for one phone and the desktop viewport only.
+const shoot = async (page: Page, project: string, name: string) => {
+  if (project === 'mobile-360x800') return
+  await page.screenshot({ path: `../${SHOTS}/${project}-${name}.png`, style, fullPage: true })
+}
+
+test('empty state, then type a meal, edit it, confirm and see intake vs target', async ({ page, context, baseURL }, testInfo) => {
+  const project = testInfo.project.name
+  await open(page, context, baseURL!, project)
+  await page.goto('/nutrition')
+
+  const logger = page.getByTestId('meal-logger')
+  await expect(logger.getByText('Nothing logged yet')).toBeVisible()
+  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2800 kcal left')
+  await expectNoHorizontalOverflow(page)
+  await shoot(page, project, 'empty')
+
+  await logger.getByLabel('What did you eat?').fill('150 g cooked rice and an egg')
+  await logger.getByRole('button', { name: 'Analyze' }).click()
+
+  const review = page.getByTestId('meal-review')
+  await expect(review.getByTestId('meal-item')).toHaveCount(2)
+  await expect(review.getByLabel('Food 1', { exact: true })).toHaveValue('cooked rice')
+  await shoot(page, project, 'default')
+
+  // The low-confidence egg blocks saving until its amount is confirmed or edited.
+  await expect(review.getByTestId('low-confidence')).toHaveCount(1)
+  const confirm = review.getByRole('button', { name: 'Confirm and save' })
+  await expect(confirm).toBeDisabled()
+
+  // Editing grams rescales the preview; editing counts as confirming the amount.
+  await review.getByLabel('Grams, food 2').fill('50')
+  await expect(review.getByTestId('low-confidence')).toHaveCount(0)
+  await expect(review.getByTestId('meal-total')).toContainText('267 kcal')
+  await review.getByLabel('Meal type').selectOption('lunch')
+  await expectNoHorizontalOverflow(page)
+  await shoot(page, project, 'editing')
+
+  // Adding and removing foods.
+  await review.getByRole('button', { name: 'Add a food' }).click()
+  await expect(review.getByTestId('meal-item')).toHaveCount(3)
+  await review.getByRole('button', { name: 'Remove 3' }).click()
+  await expect(review.getByTestId('meal-item')).toHaveCount(2)
+
+  await confirm.click()
+  await expect(review).toBeHidden()
+  const list = logger.getByTestId('logged-meals')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list).toContainText('Lunch · 267 kcal')
+  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2534 kcal left')
+  await expect(logger.getByTestId('intake-kcal')).toContainText('267 / 2800 kcal')
+  await expectNoHorizontalOverflow(page)
+  await shoot(page, project, 'logged')
+
+  // Delete returns to the empty state.
+  await list.getByRole('button', { name: 'Delete meal: Lunch' }).click()
+  await expect(logger.getByText('Nothing logged yet')).toBeVisible()
+  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2800 kcal left')
+})
+
+test('a photo is downscaled to JPEG and uploaded as multipart', async ({ page, context, baseURL }, testInfo) => {
+  await open(page, context, baseURL!, testInfo.project.name)
+  await page.goto('/nutrition')
+  const input = page.getByTestId('meal-photo-input')
+  await expect(input).toHaveAttribute('capture', 'environment')
+
+  const [req] = await Promise.all([
+    page.waitForRequest('**/api/nutrition/analyze'),
+    input.setInputFiles({ name: 'meal.png', mimeType: 'image/png', buffer: RECIPE_IMAGE_PNG }),
+  ])
+  expect(req.headers()['content-type']).toContain('multipart/form-data')
+  expect(req.postDataBuffer()!.toString('latin1')).toContain('image/jpeg')
+  await expect(page.getByTestId('meal-review')).toBeVisible()
+})
+
+test('analysis failure shows the translated server message and keeps the text', async ({ page, context, baseURL }, testInfo) => {
+  const project = testInfo.project.name
+  await open(page, context, baseURL!, project)
+  await mockMealLogging(page, { analyzeStatus: 502 })
+  await page.goto('/nutrition')
+  await page.getByLabel('What did you eat?').fill('pasta')
+  await page.getByRole('button', { name: 'Analyze' }).click()
+  await expect(page.getByTestId('meal-error')).toHaveText('Could not analyze the meal')
+  await expect(page.getByLabel('What did you eat?')).toHaveValue('pasta')
+  await shoot(page, project, 'error')
+})
+
+test('unknown foods are flagged, not guessed', async ({ page, context, baseURL }, testInfo) => {
+  await open(page, context, baseURL!, testInfo.project.name)
+  await mockMealLogging(page, { analyzeItems: [{ name: 'mystery stew', grams: 200, confidence: 0.9 }] })
+  await page.goto('/nutrition')
+  await page.getByLabel('What did you eat?').fill('mystery stew')
+  await page.getByRole('button', { name: 'Analyze' }).click()
+  await expect(page.getByTestId('unknown-food')).toBeVisible()
+})
+
+test('french: every label is translated and the flow works', async ({ page, context, baseURL }, testInfo) => {
+  const project = testInfo.project.name
+  await open(page, context, baseURL!, project, 'fr')
+  await page.goto('/nutrition')
+  const logger = page.getByTestId('meal-logger')
+  await expect(logger.getByRole('heading', { name: 'Enregistrer un repas' })).toBeVisible()
+  await expect(logger.getByText('Rien d’enregistré pour l’instant')).toBeVisible()
+  await logger.getByLabel('Qu’avez-vous mangé ?').fill('150 g de riz cuit')
+  await logger.getByRole('button', { name: 'Analyser' }).click()
+  const review = page.getByTestId('meal-review')
+  await expect(review.getByTestId('low-confidence')).toBeVisible()
+  await review.getByRole('button', { name: 'La quantité est bonne' }).click()
+  await review.getByLabel('Type de repas').selectOption('dinner')
+  await shoot(page, project, 'fr-editing')
+  await review.getByRole('button', { name: 'Confirmer et enregistrer' }).click()
+  await expect(logger.getByTestId('logged-meals')).toContainText('Dîner')
+  await expect(logger.getByTestId('remaining-kcal')).toContainText('restant')
+  await expectNoHorizontalOverflow(page)
+  await shoot(page, project, 'fr-logged')
+  const body = await page.locator('body').innerText()
+  expect(body).not.toContain('nutrition.log.')
+})

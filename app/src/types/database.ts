@@ -371,6 +371,10 @@ export type _Database = {
           user_corrected: Json | null
           macros: Json | null
           notes: string | null
+          items: Json | null
+          source: NutritionLogSource
+          status: NutritionLogStatus
+          local_date: string | null
           created_at: string
         }
         Insert: {
@@ -383,6 +387,10 @@ export type _Database = {
           user_corrected?: Json | null
           macros?: Json | null
           notes?: string | null
+          items?: Json | null
+          source?: NutritionLogSource
+          status?: NutritionLogStatus
+          local_date?: string | null
           created_at?: string
         }
         Update: {
@@ -392,6 +400,25 @@ export type _Database = {
           user_corrected?: Json | null
           macros?: Json | null
           notes?: string | null
+          items?: Json | null
+          source?: NutritionLogSource
+          status?: NutritionLogStatus
+          local_date?: string | null
+        }
+      }
+      nutrition_analyses: {
+        Row: {
+          id: string
+          user_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          created_at?: string
         }
       }
       user_settings: {
@@ -428,6 +455,10 @@ export type _Database = {
     }
     Views: Record<string, never>
     Functions: {
+      claim_nutrition_analysis: {
+        Args: { p_user_id: string; p_cap: number; p_day_start: string }
+        Returns: boolean
+      }
       encrypt_api_key: {
         Args: { key_text: string }
         Returns: string
@@ -469,6 +500,9 @@ export type MealType =
   | 'snack'
   | 'pre-workout'
   | 'post-workout'
+
+export type NutritionLogSource = 'text' | 'photo'
+export type NutritionLogStatus = 'draft' | 'confirmed'
 
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral'
 
@@ -581,6 +615,10 @@ export interface NutritionLog {
   user_corrected: Json | null
   macros: Json | null
   notes: string | null
+  items: Json | null
+  source: NutritionLogSource
+  status: NutritionLogStatus
+  local_date: string | null
   created_at: string
 }
 

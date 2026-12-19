@@ -31,6 +31,86 @@ const SUGGESTED_ROUTE_RESULT = {
   distanceWithinTolerance: true,
 }
 
+const FOODS: Record<string, { per100: [number, number, number, number, number] }> = {
+  'cooked rice': { per100: [130, 2.7, 28, 0.3, 0.4] },
+  'riz cuit': { per100: [130, 2.7, 28, 0.3, 0.4] },
+  egg: { per100: [143, 12.6, 0.7, 9.5, 0] },
+}
+const DAILY = { kcal: 2800, protein_g: 140, carbs_g: 420, fat_g: 80, fiber_g: 30 }
+const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 }
+
+type MockLog = { id: string; meal_type: string | null; macros: typeof ZERO; items: Array<{ name: string }> }
+
+function macrosFor(name: string, grams: number) {
+  const f = FOODS[name.trim().toLowerCase()]
+  if (!f) return null
+  const k = grams / 100
+  const [kcal, protein_g, carbs_g, fat_g, fiber_g] = f.per100
+  return { kcal: kcal * k, protein_g: protein_g * k, carbs_g: carbs_g * k, fat_g: fat_g * k, fiber_g: fiber_g * k }
+}
+
+function progressFor(logs: MockLog[]) {
+  const intake = { ...ZERO, unmatched: 0 }
+  for (const l of logs) for (const k of Object.keys(ZERO) as Array<keyof typeof ZERO>) intake[k] += l.macros[k]
+  const left = (k: keyof typeof ZERO) => Math.round((DAILY[k] - intake[k]) * 10) / 10
+  return {
+    target: DAILY,
+    intake,
+    remaining: { kcal: Math.round(DAILY.kcal - intake.kcal), protein_g: left('protein_g'), carbs_g: left('carbs_g'), fat_g: left('fat_g') },
+    slots: [],
+  }
+}
+
+/**
+ * Stateful stand-in for POST /api/nutrition/analyze and POST|GET|DELETE /api/nutrition/log.
+ * `analyzeItems` is what the "model" finds; macros are computed from the tiny table above, like the real server.
+ */
+export async function mockMealLogging(
+  page: Page,
+  opts: {
+    analyzeItems?: Array<{ name: string; grams: number; confidence: number }>
+    logs?: MockLog[]
+    analyzeStatus?: number
+  } = {}
+) {
+  const logs: MockLog[] = [...(opts.logs ?? [])]
+  const analyzeItems = opts.analyzeItems ?? [
+    { name: 'cooked rice', grams: 150, confidence: 0.9 },
+    { name: 'egg', grams: 100, confidence: 0.4 },
+  ]
+  await page.route('**/api/nutrition/analyze', (r) => {
+    if (opts.analyzeStatus && opts.analyzeStatus !== 200)
+      return r.fulfill({ status: opts.analyzeStatus, json: { error: 'Could not analyze the meal' } })
+    return r.fulfill({
+      json: {
+        source: 'text',
+        items: analyzeItems.map((i) => ({ ...i, food_id: null, macros: macrosFor(i.name, i.grams), matched: !!macrosFor(i.name, i.grams) })),
+      },
+    })
+  })
+  await page.route(/\/api\/nutrition\/log(\?.*)?$/, (r) => {
+    const req = r.request()
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON() as { items: Array<{ name: string; grams: number }>; meal_type?: string | null }
+      const macros = { ...ZERO }
+      for (const i of body.items) {
+        const m = macrosFor(i.name, i.grams)
+        if (m) for (const k of Object.keys(ZERO) as Array<keyof typeof ZERO>) macros[k] += m[k]
+      }
+      const log: MockLog = { id: `00000000-0000-4000-8000-${String(logs.length + 1).padStart(12, '0')}`, meal_type: body.meal_type ?? null, macros, items: body.items.map((i) => ({ name: i.name })) }
+      logs.push(log)
+      return r.fulfill({ status: 201, json: { log, items: body.items, totals: macros } })
+    }
+    if (req.method() === 'DELETE') {
+      const id = new URL(req.url()).searchParams.get('id')
+      const idx = logs.findIndex((l) => l.id === id)
+      if (idx >= 0) logs.splice(idx, 1)
+      return r.fulfill({ json: { id, deleted: true } })
+    }
+    return r.fulfill({ json: { date: '2025-06-20', logs, totals: progressFor(logs).intake, progress: progressFor(logs) } })
+  })
+}
+
 /** Browser-side mocks: our own /api/* routes (AI, ORS, Strava) and external tiles. */
 export async function mockBrowserApis(page: Page) {
   await page.route(/tile\.openstreetmap\.org/, (r) =>
@@ -81,5 +161,6 @@ export async function mockBrowserApis(page: Page) {
   await page.route('**/api/nutrition/preferences', (r) =>
     r.fulfill({ json: { preferences: r.request().postDataJSON() ?? null } })
   )
+  await mockMealLogging(page)
   await page.route('**/api/integrations/strava/**', (r) => r.fulfill({ json: { activities: [] } }))
 }

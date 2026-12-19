@@ -38,7 +38,12 @@ export function buildNutritionAgent(params: BuildNutritionAgentParams): Agent {
     model,
     // No searchRecipes: the cards are chosen once by the engine and passed in the prompt,
     // so the note cannot describe a different set of recipes than the one rendered.
-    tools: (({ getDayFuelingTarget, saveLike }) => ({ getDayFuelingTarget, saveLike }))(
+    tools: (({ getDayFuelingTarget, saveLike, logMeal, getIntakeSoFar }) => ({
+      getDayFuelingTarget,
+      saveLike,
+      logMeal,
+      getIntakeSoFar,
+    }))(
       buildNutritionTools(supabase, userId, timeZone, settings?.language)
     ),
   })

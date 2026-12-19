@@ -143,5 +143,15 @@ export function makeFakeSupabase(opts: FakeOptions = {}) {
     return chain
   }
 
-  return { client: { from } as never, tables, calls }
+  /** Mirrors the SQL function claim_nutrition_analysis (migration 024). */
+  async function rpc(name: string, args: Record<string, unknown>) {
+    if (name !== 'claim_nutrition_analysis') return { data: null, error: { message: `unknown rpc ${name}` } }
+    const rows = (tables.nutrition_analyses ??= [])
+    const used = rows.filter((r) => r.user_id === args.p_user_id && String(r.created_at) >= String(args.p_day_start)).length
+    if (used >= Number(args.p_cap)) return { data: false, error: null }
+    rows.push({ id: `id-${++idCounter}`, user_id: args.p_user_id, created_at: new Date().toISOString() })
+    return { data: true, error: null }
+  }
+
+  return { client: { from, rpc } as never, tables, calls }
 }

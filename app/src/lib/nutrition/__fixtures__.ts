@@ -14,12 +14,15 @@ export function makeNutritionFake(
   })
   const client = {
     ...(fake.client as object),
-    rpc: async (_: string, args: { recipe_ids: string[] }) => ({
+    rpc: async (name: string, args: { recipe_ids: string[] }) => {
+      if (name === 'claim_nutrition_analysis') return (fake.client as { rpc: (n: string, a: unknown) => Promise<unknown> }).rpc(name, args)
+      return {
       data: args.recipe_ids
         .filter((id) => likeCounts[id])
         .map((id) => ({ recipe_id: id, like_count: likeCounts[id] })),
       error: null,
-    }),
+    }
+    },
   }
   return { ...fake, client: client as never }
 }

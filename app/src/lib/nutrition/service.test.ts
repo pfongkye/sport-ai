@@ -270,3 +270,48 @@ describe('recommendForDay in another language', () => {
     expect(recs.flatMap((r) => r.cards).some((c) => eggy.has(c.id))).toBe(false)
   })
 })
+
+describe('intake vs target', () => {
+  const log = (over: Record<string, unknown>) => ({
+    id: 'a',
+    user_id: 'u1',
+    local_date: '2025-06-02',
+    status: 'confirmed',
+    logged_at: '2025-06-02T12:00:00Z',
+    meal_type: 'lunch',
+    macros: { kcal: 500, protein_g: 30, carbs_g: 60, fat_g: 10, fiber_g: 5 },
+    items: [{ macros: { kcal: 500 } }, { macros: null }],
+    ...over,
+  })
+
+  it('maps meal types to slots', async () => {
+    const { MEAL_TYPE_SLOT } = await import('./service')
+    expect(MEAL_TYPE_SLOT).toMatchObject({ breakfast: 'main', snack: 'main', 'pre-workout': 'pre', 'post-workout': 'post' })
+  })
+
+  it('summarizeIntake totals logs and slots and counts unmatched items', async () => {
+    const { summarizeIntake } = await import('./service')
+    const logs = [log({}), log({ id: 'b', meal_type: 'post-workout', macros: { kcal: 300, protein_g: 20, carbs_g: 40, fat_g: 5, fiber_g: 1 }, items: [] }), log({ id: 'c', meal_type: null, macros: { kcal: 100 }, items: [] })] as never
+    const s = summarizeIntake('2025-06-02', logs)
+    expect(s.total).toMatchObject({ kcal: 900, protein_g: 50, unmatched: 1 })
+    expect(s.bySlot.main?.kcal).toBe(500)
+    expect(s.bySlot.post?.kcal).toBe(300)
+    expect(s.bySlot.pre).toBeUndefined()
+    expect(summarizeIntake('2025-06-02', []).total).toMatchObject({ kcal: 0, unmatched: 0 })
+  })
+
+  it('intakeForDay reads only the user day confirmed logs; intakeVsTarget subtracts', async () => {
+    const { intakeForDay, intakeVsTarget, fuelingContext } = await import('./service')
+    const fake = makeNutritionFake({
+      nutrition_logs: [log({}), log({ id: 'd', status: 'draft' }), log({ id: 'e', user_id: 'other' }), log({ id: 'f', local_date: '2025-06-03' })],
+    })
+    const intake = await intakeForDay(fake.client, 'u1', '2025-06-02')
+    expect(intake.logs).toHaveLength(1)
+    const f = await fuelingContext(fake.client, 'u1', null, '2025-06-02')
+    const v = intakeVsTarget(f, intake)
+    expect(v.remaining.kcal).toBe(f.daily.kcal - 500)
+    const main = v.slots.find((s) => s.slot === 'main')!
+    expect(main.remaining.kcal).toBe(main.target.kcal - 500)
+    expect(v.slots.find((s) => s.slot === 'pre')?.intake.kcal ?? 0).toBe(0)
+  })
+})

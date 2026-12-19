@@ -9,10 +9,16 @@ import {
 } from '@/lib/nutrition/cards'
 import {
   fuelingContext,
+  intakeForDay,
+  intakeVsTarget,
   likeRecipe,
   logSuggestions,
   recommendForDay,
 } from '@/lib/nutrition/service'
+import { sumMacros, type MealItem } from '@/lib/nutrition/food-composition'
+import { analyzeMeal } from '@/lib/nutrition/meal-analysis'
+import { claimAnalysis, MEAL_TYPES, saveMealLog } from '@/lib/nutrition/meal-log'
+import { getAthleteToday } from '@/lib/plan/session-guard'
 import { isIsoDate } from '@/lib/plan/dates'
 import { isLocale } from '@/lib/i18n/locales'
 import { scheduleMissingTranslations } from '@/lib/nutrition/translations-server'
@@ -33,6 +39,31 @@ async function translatePending(
 
 const slotEnum = z.enum(['pre', 'during', 'post', 'main'])
 
+/** Items below this confidence are reported so the athlete confirms the portion. */
+export const LOW_CONFIDENCE = 0.6
+
+const AMOUNT_UNITS =
+  'kg|g|gr|mg|ml|cl|dl|l|oz|lb|lbs|gram|grams|gramme|grammes|kilo|kilos|cup|cups|tasse|tasses|slice|slices|tranche|tranches|piece|pieces|pièce|pièces|bowl|bowls|bol|bols|tbsp|tsp|cuillère|cuillères'
+const NUMBER_WORDS =
+  'one|two|three|four|five|six|seven|eight|nine|ten|half|a couple|deux|trois|quatre|cinq|sept|huit|neuf|dix|demi|demie'
+
+/**
+ * True when the athlete's own words give an amount: a number next to a unit
+ * ("150 g", "2 cups"), or a number word followed by a word ("two eggs", "deux
+ * pommes"). A bare digit ("at 12:30", "after my 5k") and the French articles
+ * "un"/"une" do not count.
+ */
+export function describesQuantities(text: string): boolean {
+  return (
+    new RegExp(`\\d+(?:[.,]\\d+)?\\s*(?:${AMOUNT_UNITS})(?![\\p{L}\\d])`, 'iu').test(text) ||
+    new RegExp(`(?<![\\p{L}])(?:${NUMBER_WORDS})\\s+\\p{L}{2,}`, 'iu').test(text) ||
+    new RegExp(`(?<![\\p{L}])(?:${AMOUNT_UNITS})\\s+(?:of|de|d')`, 'iu').test(text)
+  )
+}
+
+/** Text description to foods and grams with computed macros. Replaced in tests. */
+export type IdentifyMealText = (text: string) => Promise<MealItem[]>
+
 /**
  * Nutrition tools, built per request with the RLS-scoped client. Targets and
  * macros come from deterministic code; the model only picks and adapts.
@@ -42,7 +73,9 @@ export function buildNutritionTools(
   userId: string,
   timeZone?: string | null,
   /** Language of the recipe cards (the user's `language` setting). Default: English. */
-  locale?: string | null
+  locale?: string | null,
+  /** Overrides the model-backed meal identification (tests). */
+  identifyText: IdentifyMealText = (text) => analyzeMeal(userId, { text })
 ) {
   const cardLocale = isLocale(locale) ? locale : undefined
   const getDayFuelingTarget = createTool({
@@ -104,7 +137,66 @@ export function buildNutritionTools(
     },
   })
 
-  return { getDayFuelingTarget, searchRecipes, saveLike }
+  const logMeal = createTool({
+    id: 'logMeal',
+    description:
+      "Log a meal the athlete describes in text. Foods and grams are identified, then ALL macros are computed by code from a food table; you never supply or estimate nutrition values. Set quantitiesStated=true ONLY when the athlete themselves gave amounts (grams, cups, pieces); then, if every food is recognised with good confidence, the meal is saved. Otherwise it returns status 'draft' (nothing saved): show the items and ask the athlete to confirm or correct the portions. Foods listed in unmatched have no macros: say so, never guess them.",
+    inputSchema: z.object({
+      description: z.string().min(1).max(500).describe("The athlete's description of what they ate, in their words, including any quantities"),
+      quantitiesStated: z.boolean().describe('true only if the athlete gave the amounts themselves'),
+      mealType: z.enum(MEAL_TYPES).optional(),
+      date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
+    }),
+    execute: async (inputData) => {
+      if (inputData.date && !isIsoDate(inputData.date)) {
+        return { status: 'error' as const, error: 'Invalid date: use YYYY-MM-DD, or omit it for today. Ask the athlete which day they mean.' }
+      }
+      if (!(await claimAnalysis(supabase, userId))) {
+        return { status: 'error' as const, error: 'Daily meal analysis limit reached.' }
+      }
+      let items: MealItem[]
+      try {
+        items = await identifyText(inputData.description)
+      } catch (e) {
+        console.error('[ai/nutrition] logMeal identify failed:', e instanceof Error ? e.message : String(e))
+        return { status: 'error' as const, error: 'Could not identify the meal. Ask the athlete to rephrase.' }
+      }
+      const unmatched = items.filter((i) => !i.matched).map((i) => i.name)
+      const lowConfidence = items.filter((i) => i.confidence < LOW_CONFIDENCE).map((i) => i.name)
+      const totals = sumMacros(items)
+      const canSave = inputData.quantitiesStated && describesQuantities(inputData.description) && unmatched.length === 0 && lowConfidence.length === 0 && items.length > 0
+      if (!canSave) {
+        return { status: 'draft' as const, items, totals, unmatched, lowConfidence }
+      }
+      const date = inputData.date && isIsoDate(inputData.date) ? inputData.date : await getAthleteToday(supabase, userId, new Date(), timeZone)
+      const { log, items: saved } = await saveMealLog(supabase, userId, {
+        items,
+        mealType: inputData.mealType ?? null,
+        localDate: date,
+        source: 'text',
+      })
+      return { status: 'saved' as const, logId: log.id, date, items: saved, totals: sumMacros(saved), unmatched, lowConfidence }
+    },
+  })
+
+  const getIntakeSoFar = createTool({
+    id: 'getIntakeSoFar',
+    description:
+      "What the athlete has logged for a day versus their targets: intake totals, the daily target and what remains (kcal, protein, carbs, fat), per slot too. Negative remaining means over target. totals.unmatched > 0 means some logged foods had no macros, so intake is a lower bound. Defaults to today.",
+    inputSchema: z.object({
+      date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
+    }),
+    execute: async (inputData) => {
+      if (inputData.date && !isIsoDate(inputData.date)) {
+        return { status: 'error' as const, error: 'Invalid date: use YYYY-MM-DD, or omit it for today. Ask the athlete which day they mean.' }
+      }
+      const f = await fuelingContext(supabase, userId, timeZone, inputData.date || undefined)
+      const intake = await intakeForDay(supabase, userId, f.date)
+      return { ...intakeVsTarget(f, intake), meals: intake.logs.length }
+    },
+  })
+
+  return { getDayFuelingTarget, searchRecipes, saveLike, logMeal, getIntakeSoFar }
 }
 
 /**
