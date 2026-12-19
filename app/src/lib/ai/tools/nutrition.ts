@@ -42,13 +42,22 @@ const slotEnum = z.enum(['pre', 'during', 'post', 'main'])
 /** Items below this confidence are reported so the athlete confirms the portion. */
 export const LOW_CONFIDENCE = 0.6
 
-/** True when the athlete's own words contain an amount (a digit or a quantity word, English or French). */
+const AMOUNT_UNITS =
+  'kg|g|gr|mg|ml|cl|dl|l|oz|lb|lbs|gram|grams|gramme|grammes|kilo|kilos|cup|cups|tasse|tasses|slice|slices|tranche|tranches|piece|pieces|pièce|pièces|bowl|bowls|bol|bols|tbsp|tsp|cuillère|cuillères'
+const NUMBER_WORDS =
+  'one|two|three|four|five|six|seven|eight|nine|ten|half|a couple|deux|trois|quatre|cinq|sept|huit|neuf|dix|demi|demie'
+
+/**
+ * True when the athlete's own words give an amount: a number next to a unit
+ * ("150 g", "2 cups"), or a number word followed by a word ("two eggs", "deux
+ * pommes"). A bare digit ("at 12:30", "after my 5k") and the French articles
+ * "un"/"une" do not count.
+ */
 export function describesQuantities(text: string): boolean {
   return (
-    /\d/.test(text) ||
-    /\b(one|two|three|four|five|six|seven|eight|nine|ten|half|a couple|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|demi|demie|cup|cups|tasse|tasses|slice|slices|tranche|tranches|piece|pieces|pièce|pièces|gram|grams|gramme|grammes|kilo|bowl|bol)\b/i.test(
-      text
-    )
+    new RegExp(`\\d+(?:[.,]\\d+)?\\s*(?:${AMOUNT_UNITS})(?![\\p{L}\\d])`, 'iu').test(text) ||
+    new RegExp(`(?<![\\p{L}])(?:${NUMBER_WORDS})\\s+\\p{L}{2,}`, 'iu').test(text) ||
+    new RegExp(`(?<![\\p{L}])(?:${AMOUNT_UNITS})\\s+(?:of|de|d')`, 'iu').test(text)
   )
 }
 

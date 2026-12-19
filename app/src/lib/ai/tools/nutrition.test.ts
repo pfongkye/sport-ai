@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { buildNutritionTools, buildAskNutritionistTool } from './nutrition'
+import { buildNutritionTools, buildAskNutritionistTool, describesQuantities } from './nutrition'
 import { askNutritionistResultSchema } from '@/lib/nutrition/cards'
 import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
@@ -209,5 +209,20 @@ describe('meal logging tools', () => {
     expect(p).toContain('getIntakeSoFar')
     expect(p).toMatch(/lowConfidence/)
     expect(p).toMatch(/never guess/i)
+  })
+})
+
+describe('describesQuantities', () => {
+  it('accepts amounts with units or number words', () => {
+    expect(describesQuantities('150 g of rice')).toBe(true)
+    expect(describesQuantities('2.5 dl milk')).toBe(true)
+    expect(describesQuantities('two eggs and toast')).toBe(true)
+    expect(describesQuantities('deux pommes')).toBe(true)
+    expect(describesQuantities('a bowl of oats')).toBe(true)
+  })
+  it('rejects digits that are not amounts and French articles', () => {
+    expect(describesQuantities('pasta at 12:30 with chicken')).toBe(false)
+    expect(describesQuantities('a snack after my 5k')).toBe(false)
+    expect(describesQuantities('une pomme et du riz')).toBe(false)
   })
 })
