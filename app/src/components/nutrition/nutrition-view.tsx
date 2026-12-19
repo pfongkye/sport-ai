@@ -18,6 +18,7 @@ import { useRecipeTranslations } from './use-recipe-translations'
 import { applyTranslation } from '@/lib/nutrition/translations'
 import { localizeWhy } from './why'
 import { TodayHero } from './today-hero'
+import { MealLogger } from './meal-logger'
 import { optimisticLike, sumMacros, withLike } from './ui-state'
 
 export interface NutritionViewProps {
@@ -208,6 +209,7 @@ export function NutritionView({
             planned={planned}
             daily={daily}
           />
+          <MealLogger />
           {hasAny ? (
             <MealSlotCarousel
               entries={timeline}
