@@ -14,6 +14,8 @@ export interface AISettingsView {
   model: string
   hasKey: boolean
   keyHint: string | null
+  /** true: OpenRouter accepted the key; false: could not be checked; null/absent: not checked. */
+  verified?: boolean | null
 }
 
 const PROVIDERS: { id: AIProvider; label: string }[] = [
@@ -57,9 +59,9 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
         body: JSON.stringify({ provider, model, apiKey }),
       })
       if (!res.ok) {
-        // The server answers { error: <localized message> }; 409 means a key is required to switch.
+        // The server answers { error: <localized message>, code }. Anything else (HTML 502, empty body) gets the generic text.
         const body = (await res.json().catch(() => null)) as { error?: unknown } | null
-        const text = res.status === 409 && typeof body?.error === 'string' ? body.error : t('settings.ai.error')
+        const text = typeof body?.error === 'string' && body.error.trim() ? body.error : t('settings.ai.error')
         setMessage({ text, error: true })
         return
       }
@@ -68,9 +70,9 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
       setProvider(next.provider)
       setModel(next.model)
       setApiKey('')
-      setMessage({ text: t('settings.ai.saved'), error: false })
+      setMessage({ text: next.verified === false ? t('settings.ai.savedUnverified') : t('settings.ai.saved'), error: false })
     } catch {
-      setMessage({ text: t('settings.ai.error'), error: true })
+      setMessage({ text: t('settings.ai.networkError'), error: true })
     } finally {
       setBusy(false)
     }
@@ -81,7 +83,11 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
     setMessage(null)
     try {
       const res = await http('/api/settings/ai', { method: 'DELETE' })
-      if (!res.ok) throw new Error(String(res.status))
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+        setMessage({ text: typeof body?.error === 'string' && body.error.trim() ? body.error : t('settings.ai.error'), error: true })
+        return
+      }
       const next = (await res.json()) as AISettingsView
       setSaved(next)
       setProvider(next.provider)
@@ -89,7 +95,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
       setApiKey('')
       setMessage({ text: t('settings.ai.removed'), error: false })
     } catch {
-      setMessage({ text: t('settings.ai.error'), error: true })
+      setMessage({ text: t('settings.ai.networkError'), error: true })
     } finally {
       setBusy(false)
     }

@@ -9,21 +9,30 @@ let row: { ai_provider: string; ai_model: string; ai_api_key_enc: string | null 
 }
 const updates: Record<string, unknown>[] = []
 const eqCalls: [string, string][] = []
+let rpcError: { code?: string; message?: string } | null = null
+let updateError: { code?: string; message?: string } | null = null
+let noRow = false
+let keyCheck: 'valid' | 'rejected' | 'unavailable' = 'valid'
+const verifyCalls: string[] = []
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }),
   createAdminClient: async () => ({
     rpc: async (fn: string, args: { key_text?: string }) =>
-      fn === 'encrypt_api_key' ? { data: `enc(${args.key_text})`, error: null } : { data: null, error: null },
+      fn === 'encrypt_api_key'
+        ? rpcError
+          ? { data: null, error: rpcError }
+          : { data: `enc(${args.key_text})`, error: null }
+        : { data: null, error: null },
     from: () => ({
       update: (u: Record<string, unknown>) => {
         updates.push(u)
-        row = { ...row, ...u } as typeof row
+        if (!updateError && !noRow) row = { ...row, ...u } as typeof row
         const q = {
           eq: (c: string, v: string) => (eqCalls.push([c, v]), q),
           select: () => q,
-          maybeSingle: async () => ({ data: row, error: null }),
-          then: (r: (v: unknown) => void) => r({ error: null }),
+          maybeSingle: async () => ({ data: noRow ? null : row, error: updateError }),
+          then: (r: (v: unknown) => void) => r({ error: updateError }),
         }
         return q
       },
@@ -40,8 +49,12 @@ vi.mock('@/lib/ai/provider', async () => {
     }),
   }
 })
+vi.mock('@/lib/ai/verify-openrouter-key', () => ({
+  verifyOpenRouterKey: async (k: string) => (verifyCalls.push(k), keyCheck),
+}))
 vi.mock('@/lib/i18n/api-error', () => ({
-  apiError: async (key: string, status: number) => Response.json({ error: key }, { status }),
+  apiError: async (key: string, status: number, extra?: Record<string, unknown>) =>
+    Response.json({ error: key, ...extra }, { status }),
 }))
 
 import { GET, PUT, DELETE } from './route'
@@ -54,6 +67,12 @@ beforeEach(() => {
   row = { ai_provider: 'openai', ai_model: 'gpt-4o', ai_api_key_enc: null }
   updates.length = 0
   eqCalls.length = 0
+  rpcError = null
+  updateError = null
+  noRow = false
+  keyCheck = 'valid'
+  verifyCalls.length = 0
+  vi.restoreAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
@@ -69,7 +88,13 @@ describe('/api/settings/ai', () => {
     const res = await put({ provider: 'openrouter', model: 'openai/gpt-4o-mini', apiKey: SECRET })
     const text = await res.text()
     expect(res.status).toBe(200)
-    expect(JSON.parse(text)).toEqual({ provider: 'openrouter', model: 'openai/gpt-4o-mini', hasKey: true, keyHint: '1234' })
+    expect(JSON.parse(text)).toEqual({
+      provider: 'openrouter',
+      model: 'openai/gpt-4o-mini',
+      hasKey: true,
+      keyHint: '1234',
+      verified: true,
+    })
     expect(text).not.toContain(SECRET)
     expect(text).not.toContain('enc(')
     expect(updates[0].ai_api_key_enc).toBe(`enc(${SECRET})`)
@@ -122,5 +147,100 @@ describe('/api/settings/ai', () => {
     const res = await DELETE()
     expect(updates[0]).toEqual({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: 'gpt-4o' })
     expect(await res.json()).toEqual({ provider: 'openai', model: 'gpt-4o', hasKey: false, keyHint: null })
+  })
+
+  it('returns a machine code for invalid input', async () => {
+    expect(await (await put({ provider: 'x' })).json()).toEqual({ error: 'api.aiInvalidProvider', code: 'invalid_provider' })
+    expect((await (await put({ provider: 'openai', model: 'bad model' })).json()).code).toBe('invalid_model')
+    expect((await (await put({ provider: 'openai', apiKey: 'bad key here' })).json()).code).toBe('invalid_key')
+  })
+
+  it('accepts a real-looking OpenRouter key', async () => {
+    const key = 'sk-or-v1-' + 'a1b2c3d4'.repeat(8)
+    expect(key).toHaveLength(73)
+    expect((await put({ provider: 'openrouter', apiKey: key })).status).toBe(200)
+  })
+
+  describe('OpenRouter key check', () => {
+    it('blocks a rejected key and writes nothing', async () => {
+      keyCheck = 'rejected'
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'api.aiKeyRejected', code: 'key_rejected' })
+      expect(updates).toHaveLength(0)
+    })
+
+    it('saves with verified:false when OpenRouter is unreachable', async () => {
+      keyCheck = 'unavailable'
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ hasKey: true, verified: false })
+      expect(updates).toHaveLength(1)
+    })
+
+    it('only checks openrouter keys that are newly supplied', async () => {
+      await put({ provider: 'anthropic', apiKey: 'sk-ant-newkey-5678' })
+      row = { ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` }
+      const res = await put({ provider: 'openrouter', model: 'a/c' })
+      expect(verifyCalls).toEqual([])
+      expect((await res.json()).verified).toBeNull()
+    })
+  })
+
+  describe('failure classes', () => {
+    it.each([
+      ['23514', 'db_migration_missing', 'api.aiMigrationMissing', 500],
+      ['42501', 'db_permission', 'api.aiDbPermission', 500],
+      ['42703', 'db_schema', 'api.aiDbSchema', 500],
+      ['PGRST204', 'db_schema', 'api.aiDbSchema', 500],
+      ['XX000', 'db_error', 'api.aiSaveFailed', 500],
+    ])('update error %s', async (pg, code, key, status) => {
+      updateError = { code: pg, message: `boom ${SECRET}` }
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      const text = await res.text()
+      expect(res.status).toBe(status)
+      expect(JSON.parse(text)).toEqual({ error: key, code })
+      expect(text).not.toContain(SECRET)
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET)
+      expect(JSON.stringify(spy.mock.calls)).toContain(pg)
+    })
+
+    it('encryption unavailable', async () => {
+      rpcError = { code: 'P0001', message: 'app.encryption_key not set' }
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: 'api.aiEncryptFailed', code: 'encryption_unavailable' })
+      expect(JSON.stringify(spy.mock.calls)).toContain('app.encryption_key not set')
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('encryption failed for other errors', async () => {
+      rpcError = { code: 'XX000', message: 'weird' }
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect((await (await put({ provider: 'openrouter', apiKey: SECRET })).json()).code).toBe('encryption_failed')
+    })
+
+    it('missing settings row returns 404', async () => {
+      noRow = true
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'api.aiSettingsRowMissing', code: 'settings_row_missing' })
+    })
+
+    it('DELETE classifies failures', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      updateError = { code: '42501', message: 'denied' }
+      let res = await DELETE()
+      expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: 'api.aiDbPermission', code: 'db_permission' })
+      updateError = null
+      noRow = true
+      res = await DELETE()
+      expect(res.status).toBe(404)
+    })
   })
 })

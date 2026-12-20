@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { resolveUserAISettings, DEFAULT_MODELS } from '@/lib/ai/provider'
 import { keyHint, parseAISettingsInput } from '@/lib/ai/settings-validation'
+import { classifySaveError, logSafe, ROW_MISSING, type ClassifiedError } from '@/lib/ai/settings-errors'
+import { verifyOpenRouterKey } from '@/lib/ai/verify-openrouter-key'
 import { apiError } from '@/lib/i18n/api-error'
 import type { AIProvider } from '@/types/database'
 
@@ -21,8 +23,18 @@ async function currentUser() {
   return user
 }
 
-function view(provider: AIProvider, model: string, key: string | null, hasKey: boolean) {
-  return { provider, model, hasKey, keyHint: hasKey ? keyHint(key) : null }
+function view(provider: AIProvider, model: string, key: string | null, hasKey: boolean, verified?: boolean | null) {
+  return { provider, model, hasKey, keyHint: hasKey ? keyHint(key) : null, ...(verified === undefined ? {} : { verified }) }
+}
+
+/** Logs only the Postgres code and message (key redacted), never the request body, and answers with a safe code. */
+function failure(label: string, c: ClassifiedError, error: { code?: string | null; message?: string | null } | null, secret?: string) {
+  console.error(`[settings/ai] ${label}`, {
+    code: c.code,
+    pg: error?.code ?? null,
+    message: logSafe(error?.message, secret),
+  })
+  return apiError(c.messageKey, c.status, { code: c.code })
 }
 
 export async function GET() {
@@ -49,7 +61,7 @@ export async function PUT(request: Request) {
   const input = parseAISettingsInput(body)
   if (!input.ok) {
     const key = { provider: 'api.aiInvalidProvider', model: 'api.aiInvalidModel', key: 'api.aiInvalidKey' } as const
-    return apiError(key[input.error], 400)
+    return apiError(key[input.error], 400, { code: `invalid_${input.error}` })
   }
 
   // A saved key belongs to the saved provider and must never go to another vendor. Switching
@@ -62,6 +74,15 @@ export async function PUT(request: Request) {
     }
   }
 
+  // Reject a key OpenRouter refuses before anything is written. If OpenRouter cannot be reached the
+  // key is saved anyway and the response says it was not verified.
+  let verified: boolean | null = null
+  if (input.provider === 'openrouter' && input.apiKey) {
+    const check = await verifyOpenRouterKey(input.apiKey)
+    if (check === 'rejected') return apiError('api.aiKeyRejected', 400, { code: 'key_rejected' })
+    verified = check === 'valid'
+  }
+
   const admin = await createAdminClient()
   const update: { ai_provider: AIProvider; ai_model: string; ai_api_key_enc?: string } = {
     ai_provider: input.provider,
@@ -70,8 +91,7 @@ export async function PUT(request: Request) {
   if (input.apiKey) {
     const { data: enc, error: encError } = await admin.rpc('encrypt_api_key', { key_text: input.apiKey })
     if (encError || typeof enc !== 'string') {
-      console.error('[settings/ai] key encryption failed')
-      return apiError('api.aiSaveFailed', 500)
+      return failure('key encryption failed', classifySaveError(encError ?? {}, 'encrypt'), encError, input.apiKey)
     }
     update.ai_api_key_enc = enc
   }
@@ -83,13 +103,11 @@ export async function PUT(request: Request) {
     .eq('user_id', user.id)
     .select('ai_provider, ai_model, ai_api_key_enc')
     .maybeSingle()
-  if (error || !saved) {
-    console.error('[settings/ai] save failed', error?.code ?? 'no row')
-    return apiError('api.aiSaveFailed', 500)
-  }
+  if (error) return failure('save failed', classifySaveError(error, 'save'), error, input.apiKey)
+  if (!saved) return failure('save failed', ROW_MISSING, { code: null, message: 'no user_settings row' })
   const hasKey = !!saved.ai_api_key_enc
   const key = input.apiKey ?? (hasKey ? (await resolveUserAISettings(user.id)).userApiKey : null)
-  return NextResponse.json(view(saved.ai_provider, saved.ai_model, key, hasKey), {
+  return NextResponse.json(view(saved.ai_provider, saved.ai_model, key, hasKey, verified), {
     headers: { 'Cache-Control': 'no-store' },
   })
 }
@@ -99,14 +117,14 @@ export async function DELETE() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
   const admin = await createAdminClient()
-  const { error } = await admin
+  const { data, error } = await admin
     .from('user_settings')
     .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai })
     .eq('user_id', user.id)
-  if (error) {
-    console.error('[settings/ai] remove failed', error.code)
-    return apiError('api.aiSaveFailed', 500)
-  }
+    .select('user_id')
+    .maybeSingle()
+  if (error) return failure('remove failed', classifySaveError(error, 'save'), error)
+  if (!data) return failure('remove failed', ROW_MISSING, { code: null, message: 'no user_settings row' })
   return NextResponse.json(view('openai', DEFAULT_MODELS.openai, null, false), {
     headers: { 'Cache-Control': 'no-store' },
   })

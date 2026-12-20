@@ -674,6 +674,40 @@ docker compose --env-file .env up -d
 
 ---
 
+### Saving an AI key fails
+
+The settings page shows the server's message, and the server logs `[settings/ai] ... {code, pg, message}` (never the key). Match the `code` to the cause:
+
+| code | cause | fix |
+|---|---|---|
+| `key_rejected` (400) | OpenRouter refused the key | paste a valid key |
+| `db_migration_missing` (500) | migration 025 not applied, the `ai_provider` CHECK rejects `openrouter` | apply `supabase/migrations/025_openrouter_provider.sql` |
+| `encryption_unavailable` / `encryption_failed` (500) | `app.encryption_key` unset, `encrypt_api_key` missing or not granted | see section 4 and `012_fix_crypto_search_path.sql` |
+| `db_permission`, `db_schema`, `db_error` (500) | missing grant, missing column, other database error | check the log line |
+| `settings_row_missing` (404) | no `user_settings` row for the user | insert it (the signup trigger from 007 creates it) |
+
+If OpenRouter cannot be reached the key is still saved and the page says it could not be verified.
+
+Diagnosis on the VM `sportai-supabase` (zone `europe-west1-b`), from `~/sportai/docker`:
+
+```bash
+# 1. constraint: expect ai_provider IN (... 'openrouter')
+docker exec -i sportai-db psql -U postgres -d postgres -c "select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid='public.user_settings'::regclass and contype='c';"
+# 2. function and grant
+docker exec -i sportai-db psql -U postgres -d postgres -c "\df+ public.encrypt_api_key"
+docker exec -i sportai-db psql -U postgres -d postgres -c "select has_function_privilege('service_role','public.encrypt_api_key(text)','execute');"
+# 3. database-level GUC (db_guc should be 1), then a functional test in a rolled back transaction
+docker exec -i sportai-db psql -U postgres -d postgres -c "select (select count(*) from pg_db_role_setting s join pg_database d on d.oid=s.setdatabase where d.datname='postgres' and s.setconfig::text like '%app.encryption_key%') as db_guc;"
+docker exec -i sportai-db psql -U postgres -d postgres -c "begin; set local role service_role; select length(public.encrypt_api_key('test-not-a-real-key')); rollback;"
+# 4. rows
+docker exec -i sportai-db psql -U postgres -d postgres -c "select count(*) from public.user_settings;"
+docker exec -i sportai-db psql -U postgres -d postgres -c "select count(*) from auth.users u where not exists (select 1 from public.user_settings s where s.user_id=u.id);"
+# 5. migration state, if the table exists
+docker exec -i sportai-db psql -U postgres -d postgres -c "select * from schema_migrations order by 1 desc limit 5;"
+# 6. app logs
+docker logs <app container> 2>&1 | grep 'settings/ai'
+```
+
 ### Browser shows "This site can't be reached — check if there is a typo in api-gw"
 
 **Cause**: A `NEXT_PUBLIC_SUPABASE_URL` pointing at the Docker-internal hostname
@@ -1058,7 +1092,7 @@ A planned session linked to an activity shows a circular indicator with the perc
 
 ## AI provider and your own API key
 
-Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `openai/gpt-4o-mini`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Switching provider while a key is saved needs a new key for the new provider: otherwise the save is refused (HTTP 409), nothing changes and the current key is kept; use Remove key first to go back to the app default. Without a saved key you can switch freely and the system key of that provider is used (OpenAI falls back to the system `OPENAI_API_KEY`). Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
+Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `openai/gpt-4o-mini`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Switching provider while a key is saved needs a new key for the new provider: otherwise the save is refused (HTTP 409), nothing changes and the current key is kept; use Remove key first to go back to the app default. Without a saved key you can switch freely and the system key of that provider is used (OpenAI falls back to the system `OPENAI_API_KEY`). Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Saving a new OpenRouter key first asks OpenRouter whether it accepts it (a refused key is not saved; if OpenRouter is unreachable the key is saved and flagged as not verified). Save failures show a specific message, see Troubleshooting, "Saving an AI key fails". Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
 
 #### Model recommendations per usage (OpenRouter, written 2026-12-20, unverified)
 
