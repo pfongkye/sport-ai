@@ -652,7 +652,7 @@ function oneLine(label: string): string {
  * The chart for a comparison table: same categories (rows that are not totals or set headers),
  * one series per pace column, values from the same numbers as the table cells.
  */
-function chartFor(
+export function chartFor(
   table: AnalystTable,
   ctx: FormatCtx,
   kind: AnalystChart['kind'],
