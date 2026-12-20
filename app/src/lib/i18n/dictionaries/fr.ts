@@ -62,7 +62,7 @@ export const fr: Dictionary = {
   'settings.ai.help': "Utilisez votre propre clé pour le coach, l'analyste, les plans et l'analyse des repas. Votre clé est stockée chiffrée et n'est envoyée qu'au fournisseur choisi.",
   'settings.ai.provider': "Fournisseur",
   'settings.ai.model': "Modèle",
-  'settings.ai.modelHelp': "Les identifiants de modèle OpenRouter ont la forme éditeur/modèle, par exemple openai/gpt-4o-mini.",
+  'settings.ai.modelHelp': "Les identifiants de modèle OpenRouter ont la forme éditeur/modèle, par exemple mistralai/mistral-small-2603.",
   'settings.ai.apiKey': "Clé API",
   'settings.ai.keyPlaceholder': "Collez votre clé API",
   'settings.ai.keySaved': "Clé enregistrée (se termine par {hint}). Laissez vide pour la conserver.",

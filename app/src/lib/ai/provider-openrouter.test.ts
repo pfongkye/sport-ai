@@ -25,6 +25,11 @@ describe('resolveModel openrouter', () => {
     expect(url).toBe('https://openrouter.ai/api/v1/chat/completions')
     expect(headers.get('authorization')).toBe('Bearer or-user-key')
   })
+  it('defaults to a current cost-effective model, keeping the older id usable', async () => {
+    const { DEFAULT_MODELS, AVAILABLE_MODELS } = await import('./models')
+    expect(DEFAULT_MODELS.openrouter).toBe('mistralai/mistral-small-2603')
+    expect(AVAILABLE_MODELS.openrouter.map((m) => m.id)).toContain('openai/gpt-4o-mini')
+  })
   it('falls back to OPENROUTER_API_KEY, never to OPENAI_API_KEY', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', 'or-system')
     vi.stubEnv('OPENAI_API_KEY', 'sk-openai')

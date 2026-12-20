@@ -64,7 +64,7 @@ export const en = {
   'settings.ai.help': "Use your own key for the coach, analyst, plan and meal analysis. Your key is stored encrypted and is only sent to the provider you choose.",
   'settings.ai.provider': "Provider",
   'settings.ai.model': "Model",
-  'settings.ai.modelHelp': "OpenRouter model ids look like vendor/model, for example openai/gpt-4o-mini.",
+  'settings.ai.modelHelp': "OpenRouter model ids look like vendor/model, for example mistralai/mistral-small-2603.",
   'settings.ai.apiKey': "API key",
   'settings.ai.keyPlaceholder': "Paste your API key",
   'settings.ai.keySaved': "Key saved (ends in {hint}). Leave blank to keep it.",
