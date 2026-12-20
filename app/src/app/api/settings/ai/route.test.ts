@@ -105,6 +105,12 @@ describe('/api/settings/ai', () => {
     expect(JSON.parse(get)).toMatchObject({ hasKey: true, keyHint: '1234' })
   })
 
+  it('returns a previously saved older model id unchanged', async () => {
+    row = { ai_provider: 'openrouter', ai_model: 'openai/gpt-4o-mini', ai_api_key_enc: `enc(${SECRET})` }
+    expect(JSON.parse(await (await GET()).text())).toMatchObject({ provider: 'openrouter', model: 'openai/gpt-4o-mini' })
+    expect(row.ai_model).toBe('openai/gpt-4o-mini')
+  })
+
   it('keeps the saved key when none is sent and the provider is unchanged', async () => {
     row = { ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` }
     const res = await put({ provider: 'openrouter', model: 'openai/gpt-4o' })

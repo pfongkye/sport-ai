@@ -67,7 +67,7 @@ for (const lang of ['en', 'fr'] as const) {
       await shot(page, project, lang, '1-default')
 
       await page.locator('#ai-provider').selectOption('openrouter')
-      await expect(page.locator('#ai-model')).toHaveValue('openai/gpt-4o-mini')
+      await expect(page.locator('#ai-model')).toHaveValue('mistralai/mistral-small-2603')
       await expect(page.getByRole('link', { name: /openrouter\.ai\/keys/ })).toBeVisible()
       await page.locator('#ai-model').fill('anthropic/claude-3.5-sonnet')
       await page.locator('#ai-api-key').fill(SECRET)
