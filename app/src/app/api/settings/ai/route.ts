@@ -117,14 +117,14 @@ export async function DELETE() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
   const admin = await createAdminClient()
-  const { data, error } = await admin
+  const { error } = await admin
     .from('user_settings')
     .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai })
     .eq('user_id', user.id)
     .select('user_id')
     .maybeSingle()
   if (error) return failure('remove failed', classifySaveError(error, 'save'), error)
-  if (!data) return failure('remove failed', ROW_MISSING, { code: null, message: 'no user_settings row' })
+  // No row means no saved key to remove, so the end state is already what DELETE asks for.
   return NextResponse.json(view('openai', DEFAULT_MODELS.openai, null, false), {
     headers: { 'Cache-Control': 'no-store' },
   })

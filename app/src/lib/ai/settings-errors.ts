@@ -39,7 +39,8 @@ export function classifySaveError(error: DbErrorLike, stage: SaveStage): Classif
       status: 500,
     }
   }
-  if (code === '23514') return { code: 'db_migration_missing', messageKey: 'api.aiMigrationMissing', status: 500 }
+  // Only the ai_provider check (migration 025) means a missing migration; other check violations are generic.
+  if (code === '23514' && /ai_provider/i.test(message)) return { code: 'db_migration_missing', messageKey: 'api.aiMigrationMissing', status: 500 }
   if (code === '42501') return { code: 'db_permission', messageKey: 'api.aiDbPermission', status: 500 }
   if (code === '42703' || code === 'PGRST204') return { code: 'db_schema', messageKey: 'api.aiDbSchema', status: 500 }
   return { code: 'db_error', messageKey: 'api.aiSaveFailed', status: 500 }

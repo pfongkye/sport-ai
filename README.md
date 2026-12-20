@@ -684,7 +684,7 @@ The settings page shows the server's message, and the server logs `[settings/ai]
 | `db_migration_missing` (500) | migration 025 not applied, the `ai_provider` CHECK rejects `openrouter` | apply `supabase/migrations/025_openrouter_provider.sql` |
 | `encryption_unavailable` / `encryption_failed` (500) | `app.encryption_key` unset, `encrypt_api_key` missing or not granted | see section 4 and `012_fix_crypto_search_path.sql` |
 | `db_permission`, `db_schema`, `db_error` (500) | missing grant, missing column, other database error | check the log line |
-| `settings_row_missing` (404) | no `user_settings` row for the user | insert it (the signup trigger from 007 creates it) |
+| `settings_row_missing` (404) | no `user_settings` row for the user (PUT only; DELETE treats it as already removed) | insert it (the signup trigger from 007 creates it) |
 
 If OpenRouter cannot be reached the key is still saved and the page says it could not be verified.
 
@@ -1096,7 +1096,7 @@ Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistr
 
 #### Model suggestions and recommendations per usage (OpenRouter)
 
-The default is `mistralai/mistral-small-2603`; the previous default `openai/gpt-4o-mini` is still in the list and a saved choice of it keeps working (no row is migrated). Ids, prices and capabilities below were checked on 2026-12-20 against the [models.dev](https://github.com/anomalyco/models.dev) mirror of OpenRouter's catalogue (`providers/openrouter/models/<vendor>/<model>.toml`), **not on openrouter.ai: it could not be reached from the sandbox, so live prices are unverified**. For comparison, `openai/gpt-4o-mini` is 0.15 / 0.60 in the mirror, the same as the OpenRouter page the athlete looked at, and the default costs the same. Prices are USD per 1M tokens and change often. Check the live data before relying on a model:
+The default is `mistralai/mistral-small-2603`; the previous default `openai/gpt-4o-mini` is still in the list and a saved choice of it keeps working (no row is migrated). Ids, prices and capabilities below were checked on 2026-12-20 against the [models.dev](https://github.com/anomalyco/models.dev) mirror of OpenRouter's catalogue (`providers/openrouter/models/<vendor>/<model>.toml`), **not on openrouter.ai: it could not be reached from the sandbox, so live prices are unverified, and so are the ids themselves (`mistral-small-2603`, `qwen3.8-flash`, `glm-5.3-flash`, `kimi-k2.6`). Run the curl check below before release: a wrong default breaks AI calls for new OpenRouter users even though saving works**. For comparison, `openai/gpt-4o-mini` is 0.15 / 0.60 in the mirror, the same as the OpenRouter page the athlete looked at, and the default costs the same. Prices are USD per 1M tokens and change often. Check the live data before relying on a model:
 
 ```bash
 curl -s https://openrouter.ai/api/v1/models | jq '.data[] | select(.id=="mistralai/mistral-small-2603") | {id, context_length, prompt: .pricing.prompt, completion: .pricing.completion, input: .architecture.input_modalities, params: .supported_parameters}'

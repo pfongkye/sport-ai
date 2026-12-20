@@ -201,7 +201,7 @@ describe('/api/settings/ai', () => {
       ['PGRST204', 'db_schema', 'api.aiDbSchema', 500],
       ['XX000', 'db_error', 'api.aiSaveFailed', 500],
     ])('update error %s', async (pg, code, key, status) => {
-      updateError = { code: pg, message: `boom ${SECRET}` }
+      updateError = { code: pg, message: `boom user_settings_ai_provider_check ${SECRET}` }
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
       const res = await put({ provider: 'openrouter', apiKey: SECRET })
       const text = await res.text()
@@ -210,6 +210,15 @@ describe('/api/settings/ai', () => {
       expect(text).not.toContain(SECRET)
       expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET)
       expect(JSON.stringify(spy.mock.calls)).toContain(pg)
+    })
+
+    it('keeps a key echoed in the DB error out of logs and the response', async () => {
+      rpcError = { code: 'XX000', message: `bad argument ${SECRET}` }
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await put({ provider: 'openrouter', apiKey: SECRET })
+      expect(await res.text()).not.toContain(SECRET)
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET)
+      expect(JSON.stringify(spy.mock.calls)).toContain('[redacted]')
     })
 
     it('encryption unavailable', async () => {
@@ -246,7 +255,8 @@ describe('/api/settings/ai', () => {
       updateError = null
       noRow = true
       res = await DELETE()
-      expect(res.status).toBe(404)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ provider: 'openai', hasKey: false })
     })
   })
 })
