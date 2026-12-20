@@ -9,9 +9,16 @@
 # (filename, checksum, applied_at, applied_by).
 #
 # Usage: deploy/gcp/migrate.sh [--dry-run] [--baseline-through NNN] [--dir DIR]
+#        deploy/gcp/migrate.sh --check
+#        deploy/gcp/migrate.sh [--dry-run] --unbaseline 024,025
 #   --dry-run              List BASELINE/PENDING files. Changes nothing, prints no data.
 #   --baseline-through NNN Record files <= NNN as already applied WITHOUT running them.
 #                          Required when schema_migrations is missing or empty.
+#   --check                Read-only. For baselined files with a probe (lib/check_baselined.sql),
+#                          report whether their objects exist. Prints file names and OK/MISSING only.
+#   --unbaseline LIST      Delete the schema_migrations row of files recorded as a baseline
+#                          (applied_by 'baseline:*'), so the next normal run applies them. LIST is
+#                          comma-separated numbers or file names. Really applied rows are never touched.
 # Env: GCP_PROJECT (required); GCP_ZONE (europe-west1-b); VM_NAME (sportai-supabase);
 #      DB_CONTAINER (sportai-db); MIGRATE_ACTOR (recorded as applied_by).
 set -euo pipefail
@@ -22,17 +29,31 @@ source "$SCRIPT_DIR/lib/migrations.sh"
 
 DRY_RUN=0
 BASELINE=""
+CHECK=0
+UNBASELINE=""
 MIG_DIR="$SCRIPT_DIR/../../supabase/migrations"
 while (($#)); do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --baseline-through) BASELINE="${2:-}"; shift ;;
+    --check) CHECK=1 ;;
+    --unbaseline) UNBASELINE="${2:-}"; shift ;;
     --dir) MIG_DIR="${2:-}"; shift ;;
-    -h | --help) sed -n 2,17p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,25p "$0"; exit 0 ;;
     *) echo "ERROR: unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
+
+if [[ -n "$UNBASELINE" || $CHECK -eq 1 ]] && [[ -n "$BASELINE" ]]; then
+  echo "ERROR: --baseline-through cannot be combined with --check or --unbaseline" >&2; exit 2
+fi
+if [[ -n "$UNBASELINE" && $CHECK -eq 1 ]]; then
+  echo "ERROR: use --check and --unbaseline in separate runs" >&2; exit 2
+fi
+if [[ -n "$UNBASELINE" && ! "$UNBASELINE" =~ ^[A-Za-z0-9_.,]+$ ]]; then
+  echo "ERROR: invalid --unbaseline list" >&2; exit 2
+fi
 
 : "${GCP_PROJECT:?GCP_PROJECT is not set}"
 GCP_ZONE="${GCP_ZONE:-europe-west1-b}"
@@ -75,6 +96,54 @@ fi
 
 list_repo_migrations "$MIG_DIR" >"$TMP/repo.txt"
 [[ -s "$TMP/repo.txt" ]] || { echo "ERROR: no migrations found in $MIG_DIR" >&2; exit 1; }
+
+# Names of files recorded as a baseline (never executed). Empty when the table is missing.
+read_baselined() {
+  local ex
+  ex="$(printf "SELECT to_regclass('public.schema_migrations') IS NOT NULL;\n" | remote_psql -q -t -A | tr -d '[:space:]')"
+  : >"$TMP/baselined.txt"
+  if [[ "$ex" == "t" ]]; then
+    printf "SELECT filename FROM public.schema_migrations WHERE applied_by LIKE 'baseline:%%' ORDER BY filename;\n" |
+      remote_psql -q -t -A >"$TMP/baselined.txt"
+  elif [[ "$ex" != "f" ]]; then
+    echo "ERROR: unexpected response while checking schema_migrations" >&2; exit 1
+  fi
+  for n in $(grep -v '^$' "$TMP/baselined.txt" || true); do
+    is_valid_migration_name "$n" || { echo "ERROR: invalid name recorded in schema_migrations" >&2; exit 1; }
+  done
+}
+
+if ((CHECK)); then
+  read_baselined
+  remote_psql -q -t -A <"$SCRIPT_DIR/lib/check_baselined.sql" >"$TMP/probe.txt"
+  echo "Baselined files with a probe (names and status only):"
+  found=0
+  while IFS='|' read -r f ok; do
+    [[ -n "$f" ]] || continue
+    is_valid_migration_name "$f" || { echo "ERROR: unexpected probe output" >&2; exit 1; }
+    grep -qxF -- "$f" "$TMP/baselined.txt" || { echo "$f: not baselined (recorded as really applied, or not recorded)"; continue; }
+    found=1
+    if [[ "$ok" == "t" ]]; then echo "$f: baselined, objects OK"
+    else echo "$f: baselined, objects MISSING -> run: migrate.sh --unbaseline ${f%%_*}"; fi
+  done <"$TMP/probe.txt"
+  ((found)) || echo "(none)"
+  exit 0
+fi
+
+if [[ -n "$UNBASELINE" ]]; then
+  read_baselined
+  resolve_unbaseline "$TMP/repo.txt" "$TMP/baselined.txt" "$UNBASELINE" >"$TMP/unb.txt"
+  echo "Unbaseline plan (project=$GCP_PROJECT dry_run=$DRY_RUN):"
+  cat "$TMP/unb.txt"
+  if ((DRY_RUN)); then echo "Dry run: no changes made."; exit 0; fi
+  names="$(awk '$1=="UNBASELINE"{printf "%s'\''%s'\''", sep, $2; sep=","}' "$TMP/unb.txt")"
+  [[ -n "$names" ]] || { echo "Nothing to un-baseline."; exit 0; }
+  printf "BEGIN;\nDELETE FROM public.schema_migrations WHERE applied_by LIKE 'baseline:%%' AND filename IN (%s);\nCOMMIT;\n" "$names" |
+    remote_psql -q
+  while read -r a n; do [[ "$a" == "UNBASELINE" ]] && echo "unbaselined $n"; done <"$TMP/unb.txt"
+  echo "Done. Run the migrations normally (dry run first) to apply them."
+  exit 0
+fi
 
 # Read applied state (names only; read-only).
 exists="$(printf "SELECT to_regclass('public.schema_migrations') IS NOT NULL;\n" | remote_psql -q -t -A | tr -d '[:space:]')"

@@ -24,6 +24,14 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 112. Migration baselined by mistake: `baseline_through` marks a file applied WITHOUT running it
+
+`migrate.yml` with `baseline_through=025` recorded 024 and 025 in `public.schema_migrations` (`applied_by = 'baseline:<actor>'`) and never executed them, so the database still rejected `ai_provider='openrouter'`. `baseline_through` is for the first run only, and only up to the last file really applied by hand (021/022). After that run it does nothing useful and is dangerous when set too high.
+- Diagnose: workflow input `check_baselined=true` (or `deploy/gcp/migrate.sh --check`). It is read-only, probes `deploy/gcp/lib/check_baselined.sql` (add a probe row for each new migration worth verifying) and prints file names and `objects OK/MISSING` only.
+- Fix: `unbaseline=024,025` (`migrate.sh --unbaseline 024,025`), dry run first, then a normal run applies them. It only deletes rows with `applied_by LIKE 'baseline:%'`, never really applied rows. Do not un-baseline files applied by hand (001 to 022).
+- 024 and 025 are idempotent and each runs in one transaction with its bookkeeping row, so a re-run cannot leave partial state.
+- Tests: `bash deploy/gcp/test_migrate.sh` (`resolve_unbaseline`). Docs: `deploy/gcp/CI_DEPLOY.md`, "Database migrations".
+
 ### 111. Per-athlete AI key (OpenRouter and others): write-only, encrypted, never sent to another vendor
 
 Settings > AI provider (`components/settings/ai-provider-settings.tsx`, `GET|PUT|DELETE /api/settings/ai`) saves provider, model and an optional API key on `user_settings`. Providers: openai, anthropic, google, mistral, openrouter (migration 025 extends the CHECK).

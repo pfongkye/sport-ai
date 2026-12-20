@@ -32,6 +32,16 @@ select_migrations "$T/repo" "$T/none" "02" >/dev/null 2>&1; eq "bad baseline rej
 eq "baseline already-applied not duplicated" \
   "$(printf '001_a.sql\n' >"$T/ap"; select_migrations "$T/repo" "$T/ap" 002 | head -1)" "BASELINE 002_b.sql"
 
+# resolve_unbaseline
+printf '001_a.sql\n002_b.sql\n' >"$T/bl"; printf '003_c.sql\n022_d.sql\n' >"$T/ap"
+eq "unbaseline baselined only" "$(resolve_unbaseline "$T/repo" "$T/bl" 001,002 | tr '\n' ',')" "UNBASELINE 001_a.sql,UNBASELINE 002_b.sql,"
+eq "unbaseline skips really applied" "$(resolve_unbaseline "$T/repo" "$T/bl" 002,022 | tr '\n' ',')" "UNBASELINE 002_b.sql,SKIP 022_d.sql,"
+eq "unbaseline by file name" "$(resolve_unbaseline "$T/repo" "$T/bl" 001_a.sql)" "UNBASELINE 001_a.sql"
+eq "unbaseline repo order, no dupes" "$(resolve_unbaseline "$T/repo" "$T/bl" 002,001 | head -1)" "UNBASELINE 001_a.sql"
+for bad in "" 24 999 "001;x" "../001_a.sql" 009_none.sql "001,,002"; do
+  resolve_unbaseline "$T/repo" "$T/bl" "$bad" >/dev/null 2>&1; eq "unbaseline rejects '$bad'" "$?" "1"
+done
+
 printf 'BEGIN;\nSELECT 1;\nCOMMIT;\n' >"$T/tx.sql"; needs_no_transaction "$T/tx.sql"; eq "own BEGIN" "$?" "0"
 printf 'CREATE INDEX CONCURRENTLY i ON t(a);\n' >"$T/c.sql"; needs_no_transaction "$T/c.sql"; eq "CONCURRENTLY" "$?" "0"
 printf 'CREATE TABLE t(a int);\n' >"$T/p.sql"; needs_no_transaction "$T/p.sql"; eq "plain file wrapped" "$?" "1"
