@@ -1060,6 +1060,27 @@ A planned session linked to an activity shows a circular indicator with the perc
 
 Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `openai/gpt-4o-mini`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Switching provider while a key is saved needs a new key for the new provider: otherwise the save is refused (HTTP 409), nothing changes and the current key is kept; use Remove key first to go back to the app default. Without a saved key you can switch freely and the system key of that provider is used (OpenAI falls back to the system `OPENAI_API_KEY`). Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
 
+#### Model recommendations per usage (OpenRouter, written 2026-12-20, unverified)
+
+`openrouter.ai` could not be reached when this was written, so **no prices are listed and the capabilities come from vendor documentation, not from a live check**. Open-weight models are usually much cheaper per token than closed ones, but only if the host you are routed to supports tool calling and JSON output. Check the live data first:
+
+```bash
+curl -s https://openrouter.ai/api/v1/models | jq '.data[] | select(.id=="qwen/qwen3-235b-a22b") | {id, context_length, prompt: .pricing.prompt, completion: .pricing.completion, input: .architecture.input_modalities, params: .supported_parameters}'
+```
+
+`pricing.*` is USD per token. Require `tools` (agents) and `response_format` or `structured_outputs` (JSON features) in `supported_parameters`, and `image` in `input_modalities` for meal photos.
+
+| Usage (code) | Needs | Closed model | Open-weight model | Caveats |
+| --- | --- | --- | --- | --- |
+| Coach chat (`agents/coach.ts`) | streaming, reliable tool calling, long context | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `openai/gpt-oss-120b`, `moonshotai/kimi-k2` | Many tools with strict schemas: weaker models skip or mis-fill tool calls. Test with your own questions. |
+| Run analyst (`agents/analyst.ts`) | tool calling, long tool outputs | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `deepseek/deepseek-chat-v3.1` | Tables come from tool results, so wrong prose is the main risk, not wrong numbers. |
+| Nutritionist (`agents/nutrition.ts`) | tools, short answers | `openai/gpt-4o-mini` | `meta-llama/llama-3.3-70b-instruct`, `mistralai/mistral-small-3.2-24b-instruct` | Cards are deterministic; the model only writes a note. Cheapest place to try open weights. |
+| Plan generation (`workflows/generate-plan.ts`) | structured JSON (`generateObject`), long output | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `deepseek/deepseek-chat-v3.1`, `z-ai/glm-4.6` | Invalid JSON fails the generation. Pick a model whose provider lists `structured_outputs`. |
+| Parse activity, summaries, recipe translation (`parse-activity.ts`, `chat-sessions/summarize.ts`, `translations-server.ts`) | JSON or plain text, short | `openai/gpt-4o-mini`, `google/gemini-2.0-flash-001` | `meta-llama/llama-3.3-70b-instruct`, `mistralai/mistral-small-3.2-24b-instruct`, `google/gemma-3-27b-it` | Low risk, best candidates for savings. |
+| Meal photo (`nutrition/meal-analysis.ts`) | vision + JSON | `openai/gpt-4o-mini`, `google/gemini-2.0-flash-001` | `qwen/qwen2.5-vl-72b-instruct`, `meta-llama/llama-4-maverick`, `google/gemma-3-27b-it` | Photos are only accepted when `modelSupportsVision` allows the id (`-vl` models, Llama 4, Gemma 3 4b/12b/27b, Mistral Small 3.x, Pixtral). Text-only models answer "no vision". |
+
+Not routable through OpenRouter in this app: memory embeddings (OpenAI only), recipe image generation (OpenAI or Google) and Whisper voice. They keep using the system keys. Model ids marked uncertain (verify they exist on OpenRouter): `deepseek/deepseek-chat-v3.1`, `z-ai/glm-4.6`, `qwen/qwen3-vl-*`. A suggestion in the settings list is not an endorsement: it only means the id was valid at the time of writing.
+
 ## End-to-end / screenshot tests (Playwright)
 
 Purpose: catch layout bugs (horizontal overflow, displaced bottom nav) that otherwise only show on a real phone.

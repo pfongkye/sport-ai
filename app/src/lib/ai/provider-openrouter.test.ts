@@ -79,4 +79,30 @@ describe('modelSupportsVision openrouter', () => {
     expect(modelSupportsVision('openrouter', 'meta-llama/llama-3-8b')).toBe(false)
     expect(modelSupportsVision('openrouter', 'gpt-4o')).toBe(false)
   })
+  it('accepts open-weight vision families', () => {
+    for (const id of [
+      'qwen/qwen2.5-vl-72b-instruct',
+      'qwen/qwen3-vl-235b-a22b-instruct',
+      'meta-llama/llama-4-maverick',
+      'google/gemma-3-27b-it',
+      'mistralai/mistral-small-3.2-24b-instruct',
+      'mistralai/pixtral-large-2411',
+    ]) {
+      expect(modelSupportsVision('openrouter', id), id).toBe(true)
+    }
+  })
+  it('keeps text-only open-weight models false', () => {
+    for (const id of [
+      'qwen/qwen3-235b-a22b',
+      'meta-llama/llama-3.3-70b-instruct',
+      'deepseek/deepseek-chat-v3.1',
+      'openai/gpt-oss-120b',
+      'moonshotai/kimi-k2',
+      'z-ai/glm-4.6',
+      'google/gemma-2-9b-it',
+      'google/gemma-3-1b-it',
+    ]) {
+      expect(modelSupportsVision('openrouter', id), id).toBe(false)
+    }
+  })
 })

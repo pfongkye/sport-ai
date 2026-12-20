@@ -64,9 +64,12 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
       if (!name) return false
       if (vendor === 'openai') return modelSupportsVision('openai', name)
       if (vendor === 'anthropic') return /^claude-(3|sonnet|opus|haiku)|^claude-\d/.test(name)
-      if (vendor === 'google') return /^gemini/.test(name)
+      if (vendor === 'google') return /^gemini|^gemma-3-(4b|12b|27b)/.test(name)
       if (vendor === 'mistralai') return modelSupportsVision('mistral', name)
-      return false
+      // Open-weight families, conservative: vision-language variants and known multimodal releases only.
+      // Text-only models (llama-3.x, deepseek, gpt-oss, kimi, glm, qwen3 without -vl) stay false.
+      if (vendor === 'meta-llama') return /^llama-4/.test(name)
+      return /(^|[-_/])vl([-_]|$)/.test(name)
     }
   }
 }
