@@ -57,6 +57,17 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
       return /^gemini/.test(id)
     case 'mistral':
       return /pixtral|mistral-(medium|small)-(3|latest)|mistral-large-(2411|3)/.test(id)
+    case 'openrouter': {
+      // Ids look like "vendor/model": judge the model part with the vendor's own rules.
+      const [vendor, ...rest] = id.split('/')
+      const name = rest.join('/')
+      if (!name) return false
+      if (vendor === 'openai') return modelSupportsVision('openai', name)
+      if (vendor === 'anthropic') return /^claude-(3|sonnet|opus|haiku)|^claude-\d/.test(name)
+      if (vendor === 'google') return /^gemini/.test(name)
+      if (vendor === 'mistralai') return modelSupportsVision('mistral', name)
+      return false
+    }
   }
 }
 

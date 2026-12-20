@@ -10,6 +10,18 @@
 const EMBEDDING_MODEL = 'text-embedding-3-small'
 const EMBEDDING_DIMS = 1536
 
+/**
+ * The user's own key may only be sent to api.openai.com when their provider is OpenAI.
+ * Keys for OpenRouter, Anthropic, Google or Mistral must never reach OpenAI: for those
+ * providers this returns null, so `embedText` uses the system OPENAI_API_KEY or skips.
+ */
+export function embeddingUserKey(
+  provider: string | null | undefined,
+  userApiKey: string | null | undefined
+): string | null {
+  return (provider ?? 'openai') === 'openai' ? userApiKey || null : null
+}
+
 function openaiKey(userApiKey?: string | null): string | null {
   return userApiKey || process.env.OPENAI_API_KEY || null
 }

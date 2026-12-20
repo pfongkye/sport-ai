@@ -11,7 +11,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: async () => ({ ...(current!.client as object), rpc }),
 }))
 vi.mock('@/lib/ai/provider', () => ({
-  resolveUserAISettings: async () => ({ settings: {}, userApiKey: userKey }),
+  resolveUserAISettings: async () => ({ settings: { ai_provider: userProvider }, userApiKey: userKey }),
 }))
 vi.mock('@/lib/ai/readiness', () => ({ computeReadiness: async () => null }))
 const agentCalls = vi.hoisted(() => [] as unknown[][])
@@ -27,6 +27,7 @@ vi.mock('@/lib/ai/agents/coach', () => ({
 import { POST } from './route'
 
 let userKey: string | null = 'sk-test'
+let userProvider = 'openai'
 const VEC = [0.1, 0.2, 0.3]
 const embeddingInputs: string[] = []
 const fetchMock = vi.fn()
@@ -49,6 +50,7 @@ async function drain(res: Response) {
 
 beforeEach(() => {
   userKey = 'sk-test'
+  userProvider = 'openai'
   embeddingInputs.length = 0
   rpc.mockReset()
   rpc.mockResolvedValue({ data: [], error: null })
@@ -100,6 +102,20 @@ describe('POST /api/ai/chat retrieval', () => {
   it('omits p_session_id when recallOtherChats is true', async () => {
     await drain(await post('s2'))
     expect(rpc.mock.calls[0][1]).not.toHaveProperty('p_session_id')
+  })
+
+  it('never sends an OpenRouter user key to api.openai.com', async () => {
+    userProvider = 'openrouter'
+    userKey = 'or-secret'
+    process.env.OPENAI_API_KEY = 'sk-system'
+    await drain(await post('s1'))
+    const calls = fetchMock.mock.calls as unknown as [string, { headers: Record<string, string> }][]
+    expect(calls.length).toBeGreaterThan(0)
+    for (const [url, init] of calls) {
+      expect(url).toBe('https://api.openai.com/v1/embeddings')
+      expect(init.headers.Authorization).toBe('Bearer sk-system')
+    }
+    expect(JSON.stringify(calls)).not.toContain('or-secret')
   })
 
   it('still streams with no key: no RPC, null stored embedding', async () => {

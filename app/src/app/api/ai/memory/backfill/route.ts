@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { resolveUserAISettings } from '@/lib/ai/provider'
 import { embedForStorage } from '@/lib/ai/memory'
+import { embeddingUserKey } from '@/lib/ai/embeddings'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -19,7 +20,8 @@ export async function POST() {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { userApiKey } = await resolveUserAISettings(user.id)
+  const { settings, userApiKey } = await resolveUserAISettings(user.id)
+  const embedKey = embeddingUserKey(settings?.ai_provider, userApiKey)
   const admin = await createAdminClient()
 
   const { data: rows, error } = await admin
@@ -35,7 +37,7 @@ export async function POST() {
   let embedded = 0
   let failed = 0
   for (const row of rows) {
-    const vec = await embedForStorage(row.content, userApiKey)
+    const vec = await embedForStorage(row.content, embedKey)
     if (!vec) {
       failed++
       continue

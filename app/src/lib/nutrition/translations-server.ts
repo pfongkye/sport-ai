@@ -189,6 +189,7 @@ const SYSTEM_KEYS: Record<AIProvider, string> = {
   google: 'GOOGLE_GENERATIVE_AI_API_KEY',
   // resolveModel builds Mistral users on the OpenAI client (its default case)
   mistral: 'OPENAI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
 }
 
 /** Real provider deps: the user's provider and key first, then the system key, else no model. */

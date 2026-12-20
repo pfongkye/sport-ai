@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`023`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`025`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,17 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 111. Per-athlete AI key (OpenRouter and others): write-only, encrypted, never sent to another vendor
+
+Settings > AI provider (`components/settings/ai-provider-settings.tsx`, `GET|PUT|DELETE /api/settings/ai`) saves provider, model and an optional API key on `user_settings`. Providers: openai, anthropic, google, mistral, openrouter (migration 025 extends the CHECK).
+- The key is write-only. The route encrypts it with the `encrypt_api_key` RPC (service role) and answers only `{provider, model, hasKey, keyHint}` (last 4 characters). Never log the key or body, never select `ai_api_key_enc` in a browser-side or page query: migration 025 revokes table-level SELECT/INSERT/UPDATE from `authenticated`/`anon` and grants back every column except the key, so a `select('*')` with the cookie client now fails. List columns explicitly. Server code reads the key only through `resolveUserAISettings` (admin client).
+- Changing provider without entering a new key deletes the saved key (a key belongs to its provider and must not go to another vendor).
+- OpenRouter: `resolveModel` uses `createOpenAI({baseURL: 'https://openrouter.ai/api/v1'}).chat(modelId)` (no Responses API). Model ids are free text like `openai/gpt-4o-mini`. System fallback is `OPENROUTER_API_KEY`. No image path: `resolveImageModel` falls to system OpenAI/Google keys.
+- Embeddings call api.openai.com directly. Callers pass `embeddingUserKey(provider, key)`, which returns the user key only for provider openai, so an OpenRouter, Anthropic, Google or Mistral key never reaches OpenAI (tested). Any new direct fetch with a user key must gate on provider the same way. Known and untouched: Mistral users still go through the OpenAI client in `resolveModel`.
+- `lib/ai/models.ts` holds `DEFAULT_MODELS`/`AVAILABLE_MODELS` and must stay free of server imports (the client component imports it).
+- Migration 025 is manual: `docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/025_openrouter_provider.sql`. Deploy the app after it (the PUT route works without it only for the old providers).
+- Tests: `settings-validation.test.ts`, `provider-openrouter.test.ts`, `api/settings/ai/route.test.ts`, `e2e/ai-provider-settings.spec.ts` (PNGs in `docs/pr-screenshots/openrouter-api-key/`).
 
 ### 110. Compare runs: a Compare button on a run opens a deterministic comparison page, no AI call
 

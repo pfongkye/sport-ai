@@ -1056,6 +1056,10 @@ The Activities page shows the 20 most recent activities and a **Load more** butt
 
 A planned session linked to an activity shows a circular indicator with the percentage of the plan achieved (for example 7 km done of a planned 10 km is 70%). Distance is compared first, duration if there is no distance target. Above 100% the ring stays full and the number keeps going (110%). Colours: amber under 50%, blue 50-89%, green 90-110%, purple above 110%. Sessions with nothing to compare keep the "Done" badge.
 
+## AI provider and your own API key
+
+Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `openai/gpt-4o-mini`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
+
 ## End-to-end / screenshot tests (Playwright)
 
 Purpose: catch layout bugs (horizontal overflow, displaced bottom nav) that otherwise only show on a real phone.
