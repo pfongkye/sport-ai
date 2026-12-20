@@ -24,6 +24,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 110. Compare runs: a Compare button on a run opens a deterministic comparison page, no AI call
+
+Run detail has a Compare button (runs only) that opens `components/activities/compare-picker.tsx` (bottom sheet on a phone, dialog on desktop): similar-distance runs first, search by date or name, at most 5 other runs (`MAX_OTHER_RUNS`, the reference is the 6th). It goes to `/activities/compare?ids=<reference>,<b>,...` (shareable; `app/(app)/activities/compare/page.tsx` only checks the ids, 404 when invalid, and the client fetches `GET /api/activities/compare`). Data is built by `lib/activities/compare/{build,load,types}.ts` from the analyst engine; the page reuses `AnalystTableView` (chart, table toggle, fullscreen) for Summary, Splits, Laps and Fastest segment, and `components/activities/compare-curves.tsx` (Recharts) for pace, heart rate, elevation and the gap to the reference.
+- Chart data keys are positional (`s0..sN`, gap `gs0..`), never run ids (gotcha 107). Splits and lap tables use `r0..rN`.
+- Gap sign: plus is slower, minus faster; the reference is the first run with a track and is 0 everywhere.
+- No model is called anywhere: e2e asserts no `/api/ai/` request. Keep it that way.
+- The stub Supabase ignores `eq` filters, so e2e cannot test "no Compare button on a ride"; the API routes are mocked in the spec with the real `buildComparison`.
+- Tests: `e2e/activity-compare.spec.ts` (en and fr, phones and desktop), `lib/activities/compare/*.test.ts`. Screenshots in `docs/pr-screenshots/activity-compare/`.
+
 ### 109. Meal logging: the model names foods and grams, code computes every macro
 Behaviour: `lib/nutrition/meal-analysis.ts` asks the user's model (`generateObject`) for `[{name, grams, confidence}]` only, from text or a photo (images need a vision model, `modelSupportsVision`, else `api.nutritionNoVision`). `lib/nutrition/food-composition.ts` matches each name (English or French, exact alias after dropping words like "cooked") in a per-100 g table, optionally falls back to USDA FoodData Central (`USDA_API_KEY`, no key or no confident hit means no result) and computes macros. A food it cannot match has `macros: null`, `matched: false` and is counted in `totals.unmatched`; it is never estimated.
 Rules: model output is re-parsed with a schema that drops any `kcal`/`macros` it adds (tested). `POST /api/nutrition/log` ignores client macros and recomputes. Photos are analysed in memory and discarded, `nutrition_logs.photo_url` stays NULL (privacy); a future opt-in must add its own storage bucket. The daily analysis cap is the SQL function `claim_nutrition_analysis` (atomic, migration 024); `logMeal` only auto-saves when the description itself contains an amount (`describesQuantities`: a number next to a unit or a number word plus a word; a bare digit or "un"/"une" does not count) and returns an error for an invalid `date`.

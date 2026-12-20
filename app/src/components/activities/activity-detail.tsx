@@ -10,6 +10,7 @@ import { MetricsChart } from './metrics-chart'
 import { ActivityPlayback } from './activity-playback'
 import { ActivityInsight } from './activity-insight'
 import { SessionNotes } from './session-notes'
+import { ComparePicker } from './compare-picker'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { sportLabel } from '@/lib/i18n/labels'
 import {
@@ -40,6 +41,7 @@ export function ActivityDetail({
   const t = useT()
   const locale = useLocale()
   const [deleting, setDeleting] = useState(false)
+  const [comparing, setComparing] = useState(false)
   // Shared playback playhead: charts subscribe, so frame updates never re-render this page.
   const [playhead] = useState(createPlayheadStore)
 
@@ -88,10 +90,25 @@ export function ActivityDetail({
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={handleDelete} disabled={deleting}>
-          {deleting ? t('act.deleting') : t('act.delete')}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {activity.sport_type === 'run' && (
+            <Button variant="outline" size="sm" onClick={() => setComparing(true)} data-testid="compare-open">
+              {t('compare.button')}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={handleDelete} disabled={deleting}>
+            {deleting ? t('act.deleting') : t('act.delete')}
+          </Button>
+        </div>
       </div>
+
+      {comparing && (
+        <ComparePicker
+          referenceId={activity.id}
+          onClose={() => setComparing(false)}
+          onConfirm={(ids) => router.push(`/activities/compare?ids=${[activity.id, ...ids].join(',')}`)}
+        />
+      )}
 
       {/* Stats grid */}
       <Card>
