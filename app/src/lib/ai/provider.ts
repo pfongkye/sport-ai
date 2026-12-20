@@ -4,6 +4,8 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createAdminClient } from '@/lib/supabase/server'
 import type { AIProvider, UserSettings } from '@/types/database'
 
+export { DEFAULT_MODELS, AVAILABLE_MODELS } from './models'
+
 /**
  * Fetches user AI settings and decrypts their API key server-side.
  * Returns null for userApiKey if the user hasn't configured one.
@@ -43,6 +45,9 @@ export async function resolveUserAISettings(userId: string): Promise<{
   return { settings, userApiKey }
 }
 
+export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
+const OPENROUTER_REFERER = process.env.NEXT_PUBLIC_APP_URL || 'https://sportai.app'
+
 /**
  * Resolves an AI SDK v5 LanguageModelV2 for the provider. If the user supplied
  * their own key, use it; else fall back to the system env key for that provider.
@@ -65,6 +70,15 @@ export function resolveModel(provider: AIProvider, modelId: string, userApiKey: 
           apiKey: userApiKey ?? process.env.GOOGLE_GENERATIVE_AI_API_KEY,
         })
         return client(modelId)
+      }
+      case 'openrouter': {
+        // OpenRouter is an OpenAI-compatible gateway with no Responses API: use .chat().
+        const client = createOpenAI({
+          baseURL: OPENROUTER_BASE_URL,
+          apiKey: userApiKey ?? process.env.OPENROUTER_API_KEY,
+          headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'SportAI' },
+        })
+        return client.chat(modelId)
       }
       case 'openai':
       default: {
@@ -108,14 +122,6 @@ function warnOnModelVersionDrift(model: any): void {
   }
 }
 
-/** Provider → default model mapping */
-export const DEFAULT_MODELS: Record<AIProvider, string> = {
-  openai: 'gpt-4o',
-  anthropic: 'claude-3-5-sonnet-20241022',
-  google: 'gemini-1.5-pro',
-  mistral: 'mistral-large-latest',
-}
-
 /**
  * Provider → image generation model. Only providers with an image API are listed:
  * Anthropic and Mistral have none, so they fall back to a system key (see `resolveImageModel`).
@@ -141,7 +147,7 @@ function buildImageModel(provider: AIProvider, apiKey: string) {
  * Picks the image model for a user, or null when none is available (the UI then keeps
  * its gradient + emoji placeholder). Order: the user's own provider with their own key
  * (OpenAI or Google), then the system OPENAI_API_KEY, then GOOGLE_GENERATIVE_AI_API_KEY.
- * Anthropic and Mistral users therefore only get images when a system key exists.
+ * Anthropic, Mistral and OpenRouter users therefore only get images when a system key exists.
  */
 export function resolveImageModel(
   provider: AIProvider | null | undefined,
@@ -162,25 +168,3 @@ export function resolveImageModel(
   return null
 }
 
-/** All available models per provider */
-export const AVAILABLE_MODELS: Record<AIProvider, { id: string; label: string }[]> = {
-  openai: [
-    { id: 'gpt-4o', label: 'GPT-4o' },
-    { id: 'gpt-4o-mini', label: 'GPT-4o Mini (faster, cheaper)' },
-    { id: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
-  ],
-  anthropic: [
-    { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
-    { id: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku (faster)' },
-    { id: 'claude-3-opus-20240229', label: 'Claude 3 Opus' },
-  ],
-  google: [
-    { id: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' },
-    { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (faster)' },
-    { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-  ],
-  mistral: [
-    { id: 'mistral-large-latest', label: 'Mistral Large' },
-    { id: 'mistral-small-latest', label: 'Mistral Small (faster)' },
-  ],
-}

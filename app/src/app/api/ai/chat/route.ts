@@ -6,7 +6,7 @@ import { tzFromCookieHeader } from '@/lib/plan/timezone'
 import { resolveUserAISettings } from '@/lib/ai/provider'
 import { computeReadiness } from '@/lib/ai/readiness'
 import { retrieveRelevantContext, embedForStorage } from '@/lib/ai/memory'
-import { embedText, toPgVector } from '@/lib/ai/embeddings'
+import { embedText, embeddingUserKey, toPgVector } from '@/lib/ai/embeddings'
 import {
   createChatSession,
   DEFAULT_SESSION_TITLE,
@@ -129,7 +129,10 @@ export async function POST(request: Request) {
 
   // RAG: embed the user message ONCE (best-effort; null means no retrieval and no stored
   // embedding), then reuse it for retrieval and for the stored row.
-  const queryEmbedding = await embedText(lastUser.content, aiSettings.userApiKey)
+  const queryEmbedding = await embedText(
+    lastUser.content,
+    embeddingUserKey(aiSettings.settings?.ai_provider, aiSettings.userApiKey)
+  )
   const userEmbedding = queryEmbedding ? toPgVector(queryEmbedding) : null
   const retrievedContext = await retrieveRelevantContext(admin, user.id, queryEmbedding, {
     sessionId,
@@ -210,7 +213,10 @@ export async function POST(request: Request) {
         // Persist assistant reply (best-effort) using admin client so it isn't
         // tied to the request lifecycle/RLS cookie after the stream ends.
         if (full.trim()) {
-          const assistantEmbedding = await embedForStorage(compactForModel(full), aiSettings.userApiKey)
+          const assistantEmbedding = await embedForStorage(
+            compactForModel(full),
+            embeddingUserKey(aiSettings.settings?.ai_provider, aiSettings.userApiKey)
+          )
           await admin.from('coaching_messages').insert({
             user_id: user.id,
             role: 'assistant',

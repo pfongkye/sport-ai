@@ -6,6 +6,9 @@ import { Preferences } from '@/components/settings/preferences'
 import { NutritionPreferences } from '@/components/settings/nutrition-preferences'
 import { userNutritionPreferences } from '@/lib/ai/data/nutrition'
 import { DEFAULT_PREFERENCES } from '@/lib/nutrition/types'
+import { AIProviderSettings } from '@/components/settings/ai-provider-settings'
+import { resolveUserAISettings, DEFAULT_MODELS } from '@/lib/ai/provider'
+import { keyHint } from '@/lib/ai/settings-validation'
 import { getT } from '@/lib/i18n/server'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -45,6 +48,16 @@ export default async function SettingsPage({
     ? await userNutritionPreferences(supabase, user.id).catch(() => DEFAULT_PREFERENCES)
     : DEFAULT_PREFERENCES
 
+  // The encrypted key never leaves the server: only whether one exists and its last 4 characters.
+  const ai = user ? await resolveUserAISettings(user.id).catch(() => null) : null
+  const aiProvider = ai?.settings?.ai_provider ?? 'openai'
+  const aiView = {
+    provider: aiProvider,
+    model: ai?.settings?.ai_model ?? DEFAULT_MODELS[aiProvider],
+    hasKey: !!ai?.settings?.ai_api_key_enc,
+    keyHint: ai?.settings?.ai_api_key_enc ? keyHint(ai.userApiKey) : null,
+  }
+
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
       <div>
@@ -66,6 +79,13 @@ export default async function SettingsPage({
           {t('nutrition.prefs.title')}
         </h2>
         <NutritionPreferences initial={nutritionPrefs} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+          {t('settings.ai.title')}
+        </h2>
+        <AIProviderSettings initial={aiView} />
       </section>
 
       <section className="space-y-3">

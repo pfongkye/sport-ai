@@ -504,7 +504,7 @@ export type MealType =
 export type NutritionLogSource = 'text' | 'photo'
 export type NutritionLogStatus = 'draft' | 'confirmed'
 
-export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral'
+export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'openrouter'
 
 export type Units = 'metric' | 'imperial'
 

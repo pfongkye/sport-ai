@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { embedText, toPgVector } from '@/lib/ai/embeddings'
+import { embedText, embeddingUserKey, toPgVector } from '@/lib/ai/embeddings'
 import { resolveUserAISettings } from '@/lib/ai/provider'
 
 export const runtime = 'nodejs'
@@ -78,8 +78,8 @@ export async function POST(
   // Best-effort: if no key / failure, embedding stays null and the note still
   // saves (RAG just won't semantically recall it). Uses the user's OpenAI key
   // if set, else the system key.
-  const { userApiKey } = await resolveUserAISettings(user.id)
-  const embedding = await embedText(transcript, userApiKey)
+  const { settings, userApiKey } = await resolveUserAISettings(user.id)
+  const embedding = await embedText(transcript, embeddingUserKey(settings?.ai_provider, userApiKey))
 
   // Mirror into coaching_messages for RAG retrieval, WITH the embedding.
   const { data: message } = await supabase
