@@ -33,6 +33,20 @@ describe('resolveModel openrouter', () => {
   })
 })
 
+describe('resolveModel openai system fallback', () => {
+  it('uses the system OPENAI_API_KEY when the athlete has no key', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-system')
+    const { url, headers } = await callAndCapture(resolveModel('openai', 'gpt-4o', null))
+    expect(url).toContain('api.openai.com')
+    expect(headers.get('authorization')).toBe('Bearer sk-system')
+  })
+  it('prefers the athlete key over the system key', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-system')
+    const { headers } = await callAndCapture(resolveModel('openai', 'gpt-4o', 'sk-user'))
+    expect(headers.get('authorization')).toBe('Bearer sk-user')
+  })
+})
+
 describe('embeddings never receive a non-OpenAI user key', () => {
   it('embeddingUserKey only passes the key for OpenAI', () => {
     expect(embeddingUserKey('openai', 'k')).toBe('k')

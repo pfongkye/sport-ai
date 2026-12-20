@@ -56,7 +56,13 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider, model, apiKey }),
       })
-      if (!res.ok) throw new Error(String(res.status))
+      if (!res.ok) {
+        // The server answers { error: <localized message> }; 409 means a key is required to switch.
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+        const text = res.status === 409 && typeof body?.error === 'string' ? body.error : t('settings.ai.error')
+        setMessage({ text, error: true })
+        return
+      }
       const next = (await res.json()) as AISettingsView
       setSaved(next)
       setProvider(next.provider)
@@ -182,7 +188,13 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
               </p>
             )}
             {showKeyWarning && (
-              <p className="text-xs text-[var(--muted-foreground)]">{t('settings.ai.switchWarn')}</p>
+              <p
+                role="note"
+                data-testid="ai-switch-warning"
+                className="rounded-md border border-[var(--border)] bg-[var(--muted)] p-2 text-xs text-[var(--foreground)]"
+              >
+                {t('settings.ai.switchWarn')}
+              </p>
             )}
           </div>
 
@@ -196,7 +208,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy} className="min-h-11">
+            <Button type="submit" disabled={busy || showKeyWarning} className="min-h-11">
               {busy ? t('settings.ai.saving') : t('settings.ai.save')}
             </Button>
             {saved.hasKey && (

@@ -52,8 +52,18 @@ export async function PUT(request: Request) {
     return apiError(key[input.error], 400)
   }
 
+  // A saved key belongs to the saved provider and must never go to another vendor. Switching
+  // provider with a saved key and no new key is refused (nothing is written, the key is kept).
+  // With no saved key the system key of the chosen provider is used, so the switch is allowed.
+  if (!input.apiKey) {
+    const { settings: before } = await resolveUserAISettings(user.id)
+    if (before?.ai_api_key_enc && before.ai_provider !== input.provider) {
+      return apiError('api.aiKeyRequiredOnSwitch', 409)
+    }
+  }
+
   const admin = await createAdminClient()
-  const update: { ai_provider: AIProvider; ai_model: string; ai_api_key_enc?: string | null } = {
+  const update: { ai_provider: AIProvider; ai_model: string; ai_api_key_enc?: string } = {
     ai_provider: input.provider,
     ai_model: input.model,
   }
@@ -64,11 +74,6 @@ export async function PUT(request: Request) {
       return apiError('api.aiSaveFailed', 500)
     }
     update.ai_api_key_enc = enc
-  } else {
-    // A saved key belongs to the saved provider. Switching provider without a new key drops it,
-    // so it is never sent to another vendor.
-    const { settings: before } = await resolveUserAISettings(user.id)
-    if (before?.ai_api_key_enc && before.ai_provider !== input.provider) update.ai_api_key_enc = null
   }
 
   // Only the caller's own row; the row exists from signup (trigger in 007).

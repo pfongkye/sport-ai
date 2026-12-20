@@ -87,10 +87,27 @@ describe('/api/settings/ai', () => {
     expect(await res.json()).toMatchObject({ hasKey: true, keyHint: '1234', model: 'openai/gpt-4o' })
   })
 
-  it('drops the saved key when the provider changes without a new key', async () => {
+  it('refuses a provider switch without a new key when a key is saved, and writes nothing', async () => {
     row = { ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` }
     const res = await put({ provider: 'anthropic', model: 'claude-3-5-sonnet-20241022' })
-    expect(updates[0].ai_api_key_enc).toBeNull()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'api.aiKeyRequiredOnSwitch' })
+    expect(updates).toHaveLength(0)
+    expect(row).toEqual({ ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` })
+  })
+
+  it('switches provider when a new key is sent', async () => {
+    row = { ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` }
+    const res = await put({ provider: 'anthropic', model: 'claude-3-5-sonnet-20241022', apiKey: 'sk-ant-newkey-5678' })
+    expect(res.status).toBe(200)
+    expect(updates[0].ai_api_key_enc).toBe('enc(sk-ant-newkey-5678)')
+    expect(await res.json()).toMatchObject({ provider: 'anthropic', hasKey: true, keyHint: '5678' })
+  })
+
+  it('switches provider when no key is saved (the system key of that provider is used)', async () => {
+    const res = await put({ provider: 'anthropic', model: 'claude-3-5-sonnet-20241022' })
+    expect(res.status).toBe(200)
+    expect(updates[0]).not.toHaveProperty('ai_api_key_enc')
     expect(await res.json()).toMatchObject({ provider: 'anthropic', hasKey: false, keyHint: null })
   })
 

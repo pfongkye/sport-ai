@@ -4,6 +4,7 @@ import { mockBrowserApis } from './support/mock-api'
 import { expectNoHorizontalOverflow } from './support/layout'
 
 const SECRET = 'sk-or-v1-e2e-secret-value-9f3a'
+const SERVER_409 = 'Server says: key required for the new provider.'
 const style = 'nextjs-portal { display: none !important }'
 // Committed PNGs: one phone and the desktop in English, the phone in French.
 const SHOT_DIR = '../docs/pr-screenshots/openrouter-api-key'
@@ -18,6 +19,7 @@ async function open(page: Page, baseURL: string, lang: 'en' | 'fr', putStatus = 
     const req = r.request()
     if (req.method() === 'PUT') {
       bodies.push(req.postData() ?? '')
+      if (putStatus === 409) return r.fulfill({ status: 409, json: { error: SERVER_409 } })
       if (putStatus !== 200) return r.fulfill({ status: putStatus, json: { error: 'nope' } })
       const b = req.postDataJSON()
       return r.fulfill({
@@ -86,6 +88,41 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.getByRole('alert').filter({ hasText: lang === 'en' ? 'Could not save' : "Impossible d'enregistrer" })).toBeVisible()
       await expectNoHorizontalOverflow(page)
       await shot(page, info.project.name, lang, '5-error')
+    })
+
+    test('blocks a provider switch without a new key and keeps the saved key', async ({ page, baseURL }, info) => {
+      const { bodies, form } = await open(page, baseURL!, lang)
+      const save = form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' })
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await save.click()
+      await expect(page.getByTestId('ai-key-status')).toContainText('9f3a')
+      expect(bodies).toHaveLength(1)
+
+      await page.locator('#ai-provider').selectOption('anthropic')
+      const warning = page.getByTestId('ai-switch-warning')
+      await expect(warning).toBeVisible()
+      await expect(warning).toContainText(lang === 'en' ? 'current key is kept' : 'clé actuelle est conservée')
+      await expect(save).toBeDisabled()
+      // The saved key and its hint are untouched and nothing was sent.
+      await expect(page.getByTestId('ai-key-status')).toContainText('9f3a')
+      await expect(page.locator('#ai-api-key')).toHaveAttribute('placeholder', '••••9f3a')
+      expect(bodies).toHaveLength(1)
+      await expectNoHorizontalOverflow(page)
+      await shot(page, info.project.name, lang, '6-switch-blocked')
+
+      // Entering a key for the new provider unblocks Save.
+      await page.locator('#ai-api-key').fill('sk-ant-e2e-new-key-1111')
+      await expect(save).toBeEnabled()
+      await expect(warning).toBeHidden()
+    })
+
+    test('shows the server message when the switch is refused with 409', async ({ page, baseURL }) => {
+      const { form } = await open(page, baseURL!, lang, 409)
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
+      await expect(page.getByRole('alert').filter({ hasText: SERVER_409 })).toBeVisible()
     })
   })
 }
