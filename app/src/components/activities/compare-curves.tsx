@@ -24,7 +24,7 @@ function fmtGap(v: number): string {
  * the reference below (above zero = slower). The two charts share a tooltip position. Data keys are
  * positional (s0..sN), never run ids. Every value comes from the server.
  */
-export function CompareCurves({ curves }: { curves: Curves }) {
+export function CompareCurves({ curves, referenceId }: { curves: Curves; referenceId?: string }) {
   const t = useT()
   const metrics = useMemo(() => (['pace', ...(curves.hasHr ? ['hr'] : []), ...(curves.hasAltitude ? ['altitude'] : [])] as Metric[]), [curves.hasHr, curves.hasAltitude])
   const [metric, setMetric] = useState<Metric>('pace')
@@ -142,6 +142,11 @@ export function CompareCurves({ curves }: { curves: Curves }) {
       <figure className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2 pb-2 pt-3" data-testid="compare-curve-gap">
         <figcaption className="px-1 pb-0.5 text-sm font-semibold">{t('compare.curves.gap')}</figcaption>
         <p className="px-1 pb-2 text-[11px] text-[var(--muted-foreground)]">{t('compare.curves.gapHint')}</p>
+        {referenceId && curves.runIds[0] !== referenceId && (
+          <p className="px-1 pb-2 text-[11px] text-[var(--muted-foreground)]" data-testid="compare-gap-note">
+            {t('compare.curves.gapNote', { run: curves.labels[0] })}
+          </p>
+        )}
         <div className="h-44 w-full min-w-0 overflow-hidden">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
             <LineChart data={rows} margin={margin} syncId="compare-curves">

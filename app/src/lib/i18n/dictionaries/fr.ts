@@ -879,6 +879,7 @@ export const fr: Dictionary = {
   'compare.curves.hrHint': 'Fréquence cardiaque en bpm le long de la sortie.',
   'compare.curves.altitudeHint': 'Altitude en {unit} le long de la sortie.',
   'compare.curves.gapHint': 'Écart de temps avec la référence à la même distance. Au-dessus de zéro : plus lent, en dessous : plus rapide.',
+  'compare.curves.gapNote': "La course de référence n'a pas de données de distance : l'écart est mesuré depuis {run}.",
   'compare.curves.distance': 'Distance ({unit})',
   'compare.curves.noValue': 'pas de valeur',
   'compare.curves.toggle': 'Afficher ou masquer {name}',

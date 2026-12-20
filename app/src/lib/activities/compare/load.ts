@@ -83,7 +83,8 @@ export async function listCandidates(
   userId: string,
   referenceId: string,
   tz: string,
-  limit = 50
+  limit = 50,
+  include: string[] = []
 ): Promise<{ ok: true; reference: CompareCandidate; candidates: CompareCandidate[] } | { ok: false; status: 404; error: string }> {
   const ref = await resolveRun(supabase, userId, { activityId: referenceId }, tz)
   if (!ref.ok) return { ok: false, status: 404, error: 'Run not found.' }
@@ -100,9 +101,11 @@ export async function listCandidates(
     similar: margin != null && ref.run.distanceM != null && r.distanceM != null && Math.abs(r.distanceM - ref.run.distanceM) <= margin,
   })
   const recent = await listRecentRuns(supabase, userId, tz, limit + 1)
-  return {
-    ok: true,
-    reference: toCandidate(ref.run),
-    candidates: recent.filter((r) => r.id !== ref.run.id).slice(0, limit).map(toCandidate),
-  }
+  const candidates = recent.filter((r) => r.id !== ref.run.id).slice(0, limit).map(toCandidate)
+  // Runs already chosen (editing a comparison) are listed even when older than the window, so they can be unticked.
+  const known = new Set([ref.run.id, ...candidates.map((c) => c.id)])
+  const extra = [...new Set(include)].filter((id) => !known.has(id) && UUID.test(id)).slice(0, MAX_COMPARE_RUNS)
+  const found = await Promise.all(extra.map((id) => resolveRun(supabase, userId, { activityId: id }, tz)))
+  for (const f of found) if (f.ok) candidates.push(toCandidate(f.run))
+  return { ok: true, reference: toCandidate(ref.run), candidates }
 }

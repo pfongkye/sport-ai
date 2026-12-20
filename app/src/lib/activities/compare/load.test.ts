@@ -51,6 +51,11 @@ describe('listCandidates', () => {
     expect(o.ok && o.reference.id).toBe(id(1))
   })
 
+  it('adds preselected runs that are outside the window, only when they are the athlete\'s', async () => {
+    const o = await listCandidates(setup(), 'u1', id(1), 'UTC', 1, [id(2), id(2), id(4), 'nope'])
+    expect(o.ok && o.candidates.map((c) => c.id)).toEqual([id(3), id(2)])
+  })
+
   it('is not found for a run of another athlete', async () => {
     expect(await listCandidates(setup(), 'u1', id(4), 'UTC')).toMatchObject({ ok: false, status: 404 })
   })

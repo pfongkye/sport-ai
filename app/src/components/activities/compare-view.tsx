@@ -17,7 +17,7 @@ import type { ComparePayload } from '@/lib/activities/compare/types'
 type Tab = 'summary' | 'splits' | 'laps' | 'fastest' | 'curves'
 const TABS: Tab[] = ['summary', 'splits', 'laps', 'fastest', 'curves']
 
-type State = { status: 'loading' } | { status: 'error'; notFound: boolean } | { status: 'ready'; data: ComparePayload }
+type State = { status: 'loading' } | { status: 'error'; notFound: boolean; key: string } | { status: 'ready'; data: ComparePayload; key: string }
 
 /** "1 km", "1 mi", "400 m": the segment lengths offered for the fastest stretch. */
 function lengthLabel(m: number): string {
@@ -37,12 +37,14 @@ function Empty({ text }: { text: string }) {
 export function CompareView({ ids }: { ids: string[] }) {
   const t = useT()
   const router = useRouter()
-  const [state, setState] = useState<State>({ status: 'loading' })
+  const [loaded, setState] = useState<State>({ status: 'loading' })
   const [tab, setTab] = useState<Tab>('summary')
   const [length, setLength] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const key = ids.join(',')
+  // A result for other ids (the picker changed the URL) counts as loading, so old data never shows under the new URL.
+  const state: State = loaded.status !== 'loading' && loaded.key !== key ? { status: 'loading' } : loaded
 
   useEffect(() => {
     let cancelled = false
@@ -50,10 +52,10 @@ export function CompareView({ ids }: { ids: string[] }) {
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
         const data = (await res.json()) as ComparePayload
-        if (!cancelled) setState({ status: 'ready', data })
+        if (!cancelled) setState({ status: 'ready', data, key })
       })
       .catch((e: Error) => {
-        if (!cancelled) setState({ status: 'error', notFound: e.message === '404' })
+        if (!cancelled) setState({ status: 'error', notFound: e.message === '404', key })
       })
     return () => {
       cancelled = true
@@ -190,7 +192,7 @@ export function CompareView({ ids }: { ids: string[] }) {
           ) : (
             <Empty text={t('compare.empty.fastest')} />
           ))}
-        {tab === 'curves' && (data.curves ? <CompareCurves curves={data.curves} /> : <Empty text={t('compare.empty.curves')} />)}
+        {tab === 'curves' && (data.curves ? <CompareCurves curves={data.curves} referenceId={reference} /> : <Empty text={t('compare.empty.curves')} />)}
       </div>
       {picker}
     </div>

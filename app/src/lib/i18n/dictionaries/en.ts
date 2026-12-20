@@ -870,6 +870,7 @@ export const en = {
   'compare.curves.hrHint': 'Heart rate in bpm along the run.',
   'compare.curves.altitudeHint': 'Elevation in {unit} along the run.',
   'compare.curves.gapHint': 'Time gap to the reference at the same distance. Above zero means slower, below zero faster.',
+  'compare.curves.gapNote': 'The reference run has no distance data, so the gap is measured from {run}.',
   'compare.curves.distance': 'Distance ({unit})',
   'compare.curves.noValue': 'no value',
   'compare.curves.toggle': 'Show or hide {name}',

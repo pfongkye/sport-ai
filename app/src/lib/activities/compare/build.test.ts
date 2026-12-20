@@ -97,6 +97,14 @@ describe('buildComparison', () => {
     expect(c.pace[0].at(-1)).not.toBeNull()
   })
 
+  it('curves: without a track on the reference, the gap starts from the first run with one', () => {
+    const noTrack = { run: rec('z', '2026-05-01', 3000, 600), series: null }
+    const c = buildComparison([noTrack, fast(), slow()], opts).curves!
+    expect(c.runIds).toEqual(['a', 'b'])
+    expect(c.gapS[0][0]).toBe(0)
+    expect(c.gapS[0].every((v) => v === 0)).toBe(true)
+  })
+
   it('curves use a coarser step on long runs (at most ~400 points)', () => {
     const long = { run: rec('a', '2026-05-01', 60000, 12000), series: series(5, 12000) }
     const c = buildComparison([long, { ...long, run: rec('b', '2026-05-02', 60000, 12000) }], opts).curves!

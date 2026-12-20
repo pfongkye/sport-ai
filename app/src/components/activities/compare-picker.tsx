@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, X } from 'lucide-react'
 import { http } from '@/lib/http'
@@ -13,7 +13,13 @@ import type { CompareCandidate } from '@/lib/activities/compare/load'
 /** The reference run takes one place, so this many other runs can be added. */
 export const MAX_OTHER_RUNS = MAX_COMPARE_RUNS - 1
 
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; reference: CompareCandidate; candidates: CompareCandidate[] }
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; reference: CompareCandidate; candidates: CompareCandidate[]; units: 'metric' | 'imperial' }
+
+/** Pace per mile as m:ss, from seconds per km. */
+function formatPacePerMile(secPerKm: number): string {
+  const s = Math.round(secPerKm * 1.609344)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} /mi`
+}
 
 /**
  * Choose the runs to compare with a reference run: similar distances first, a search on date or
@@ -37,14 +43,23 @@ export function ComparePicker({
   const [selected, setSelected] = useState<string[]>(initialSelected)
   const [query, setQuery] = useState('')
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  // Callers pass inline closures: keep the latest in a ref so the effects below run once.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+  const stableClose = useCallback(() => onCloseRef.current(), [])
+  const preselected = useRef(initialSelected)
 
   useEffect(() => {
     let cancelled = false
-    http(`/api/activities/compare/candidates?activityId=${encodeURIComponent(referenceId)}`)
+    const include = preselected.current.length ? `&include=${encodeURIComponent(preselected.current.join(','))}` : ''
+    http(`/api/activities/compare/candidates?activityId=${encodeURIComponent(referenceId)}${include}`)
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
-        const body = (await res.json()) as { reference: CompareCandidate; candidates: CompareCandidate[] }
-        if (!cancelled) setState({ status: 'ready', reference: body.reference, candidates: body.candidates })
+        const body = (await res.json()) as { reference: CompareCandidate; candidates: CompareCandidate[]; units?: 'metric' | 'imperial' }
+        if (!cancelled) setState({ status: 'ready', reference: body.reference, candidates: body.candidates, units: body.units ?? 'metric' })
       })
       .catch(() => {
         if (!cancelled) setState({ status: 'error' })
@@ -55,14 +70,39 @@ export function ComparePicker({
   }, [referenceId])
 
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeRef.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        stableClose()
+        return
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      // Keep Tab inside the dialog.
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')]
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (!dialogRef.current.contains(active)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault()
+        first.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [stableClose])
 
+  const units = state.status === 'ready' ? state.units : 'metric'
   const candidates = useMemo(() => (state.status === 'ready' ? state.candidates : []), [state])
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -82,8 +122,8 @@ export function ComparePicker({
     const on = selected.includes(c.id)
     const disabled = !on && full
     const bits = [
-      c.distanceM ? formatDistance(c.distanceM, 'metric', locale) : null,
-      c.avgPaceSPerKm ? `${formatPace(Math.round(c.avgPaceSPerKm))}` : null,
+      c.distanceM ? formatDistance(c.distanceM, units, locale) : null,
+      c.avgPaceSPerKm ? (units === 'imperial' ? formatPacePerMile(c.avgPaceSPerKm) : formatPace(Math.round(c.avgPaceSPerKm))) : null,
     ].filter(Boolean)
     return (
       <li key={c.id}>
@@ -129,6 +169,7 @@ export function ComparePicker({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('compare.picker.title')}
