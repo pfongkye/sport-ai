@@ -16,6 +16,10 @@ describe('modelSupportsVision', () => {
     expect(modelSupportsVision('mistral', 'mistral-large-latest')).toBe(false)
     expect(modelSupportsVision('mistral', 'pixtral-12b-2409')).toBe(true)
     expect(modelSupportsVision('mistral', 'mistral-small-2603')).toBe(true)
+    expect(modelSupportsVision('mistral', 'mistral-small-2506')).toBe(true)
+    expect(modelSupportsVision('mistral', 'mistral-small-2501')).toBe(false)
+    expect(modelSupportsVision('mistral', 'mistral-small-2409')).toBe(false)
+    expect(modelSupportsVision('openrouter', 'mistralai/mistral-small-2501')).toBe(false)
   })
   it('accepts suggested OpenRouter ids marked photos and rejects those marked no photos', () => {
     for (const id of [

@@ -56,7 +56,7 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
     case 'google':
       return /^gemini/.test(id)
     case 'mistral':
-      return /pixtral|mistral-(medium|small)-(3|4|latest|\d{4})|mistral-large-(2411|3)/.test(id)
+      return /pixtral|mistral-(medium|small)-(3|4|latest|2503|2505|2506|26\d\d)|mistral-large-(2411|3)/.test(id)
     case 'openrouter': {
       // Ids look like "vendor/model": judge the model part with the vendor's own rules.
       const [vendor, ...rest] = id.split('/')

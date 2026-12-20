@@ -3,7 +3,9 @@ import { classifySaveError, logSafe } from './settings-errors'
 
 describe('classifySaveError', () => {
   it.each([
-    [{ code: '23514' }, 'db_migration_missing'],
+    [{ code: '23514', message: 'violates check constraint "user_settings_ai_provider_check"' }, 'db_migration_missing'],
+    [{ code: '23514', message: 'violates check constraint "other_check"' }, 'db_error'],
+    [{ code: '23514' }, 'db_error'],
     [{ code: '42501' }, 'db_permission'],
     [{ code: '42703' }, 'db_schema'],
     [{ code: 'PGRST204' }, 'db_schema'],
