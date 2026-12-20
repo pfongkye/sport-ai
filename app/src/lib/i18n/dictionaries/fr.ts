@@ -52,6 +52,12 @@ export const fr: Dictionary = {
   'api.aiInvalidKey': "Clé API invalide. Elle doit faire de 8 à 512 caractères, sans espace.",
   'api.aiKeyRequiredOnSwitch': "Saisissez une clé API pour le nouveau fournisseur afin de changer. Votre clé actuelle est conservée.",
   'api.aiSaveFailed': "Impossible d'enregistrer vos réglages IA. Réessayez.",
+  'api.aiKeyRejected': "OpenRouter a refusé cette clé API. Vérifiez que vous l'avez copiée en entier et qu'elle est toujours active.",
+  'api.aiEncryptFailed': "Votre clé n'a pas pu être stockée de façon sécurisée. C'est un problème du serveur, pas de votre clé. Contactez l'administrateur.",
+  'api.aiMigrationMissing': "Le serveur n'est pas encore prêt pour ce fournisseur (mise à jour de la base manquante). Votre clé n'est pas en cause. Contactez l'administrateur.",
+  'api.aiDbPermission': "Le serveur n'a pas l'autorisation d'enregistrer les réglages IA. Votre clé n'est pas en cause. Contactez l'administrateur.",
+  'api.aiDbSchema': "La base de données du serveur n'est pas à jour pour les réglages IA. Votre clé n'est pas en cause. Contactez l'administrateur.",
+  'api.aiSettingsRowMissing': "Votre profil de réglages est introuvable. Déconnectez-vous puis reconnectez-vous, ou contactez l'administrateur.",
   'settings.ai.title': "Fournisseur IA",
   'settings.ai.help': "Utilisez votre propre clé pour le coach, l'analyste, les plans et l'analyse des repas. Votre clé est stockée chiffrée et n'est envoyée qu'au fournisseur choisi.",
   'settings.ai.provider': "Fournisseur",
@@ -69,7 +75,9 @@ export const fr: Dictionary = {
   'settings.ai.remove': "Supprimer la clé",
   'settings.ai.saved': "Réglages IA enregistrés.",
   'settings.ai.removed': "Clé supprimée. La clé par défaut de l'application est utilisée.",
-  'settings.ai.error': "Impossible d'enregistrer vos réglages IA. Vérifiez la clé et réessayez.",
+  'settings.ai.error': "Impossible d'enregistrer vos réglages IA. Réessayez.",
+  'settings.ai.networkError': "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+  'settings.ai.savedUnverified': "Réglages IA enregistrés, mais OpenRouter n'a pas pu être joint pour vérifier la clé.",
   'settings.ai.loadError': "Impossible de charger vos réglages IA.",
 
   // Coach / chat

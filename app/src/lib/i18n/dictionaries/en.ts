@@ -54,6 +54,12 @@ export const en = {
   'api.aiInvalidKey': "Invalid API key. It must be 8 to 512 characters with no spaces.",
   'api.aiKeyRequiredOnSwitch': "Enter an API key for the new provider to switch. Your current key is kept.",
   'api.aiSaveFailed': "Could not save your AI settings. Try again.",
+  'api.aiKeyRejected': "OpenRouter rejected this API key. Check that you copied it in full and that it is still active.",
+  'api.aiEncryptFailed': "Your key could not be stored securely. This is a server problem, not your key. Contact the administrator.",
+  'api.aiMigrationMissing': "The server is not ready for this provider yet (database update missing). This is not caused by your key. Contact the administrator.",
+  'api.aiDbPermission': "The server is not allowed to save AI settings. This is not caused by your key. Contact the administrator.",
+  'api.aiDbSchema': "The server database is out of date for AI settings. This is not caused by your key. Contact the administrator.",
+  'api.aiSettingsRowMissing': "Your settings profile was not found. Sign out and back in, or contact the administrator.",
   'settings.ai.title': "AI provider",
   'settings.ai.help': "Use your own key for the coach, analyst, plan and meal analysis. Your key is stored encrypted and is only sent to the provider you choose.",
   'settings.ai.provider': "Provider",
@@ -71,7 +77,9 @@ export const en = {
   'settings.ai.remove': "Remove key",
   'settings.ai.saved': "AI settings saved.",
   'settings.ai.removed': "Key removed. The app default is used.",
-  'settings.ai.error': "Could not save your AI settings. Check the key and try again.",
+  'settings.ai.error': "Could not save your AI settings. Try again.",
+  'settings.ai.networkError': "Could not reach the server. Check your connection and try again.",
+  'settings.ai.savedUnverified': "AI settings saved, but OpenRouter could not be reached to check the key.",
   'settings.ai.loadError': "Could not load your AI settings.",
 
   // Coach / chat
