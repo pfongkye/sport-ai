@@ -412,6 +412,17 @@ VM `sportai-supabase`, zone `europe-west1-b` (override with `VM_NAME` / `GCP_ZON
   and does nothing once those files are recorded. Use it for the first run only.
 - If you applied a new file by hand first (for example 022), use `baseline_through=022`
   on the first run. Otherwise use `021` and 022 is listed as pending.
+- **Baselined by mistake?** `baseline_through` records files without running them. If it was
+  set higher than what was really applied (for example `025` when 024 and 025 were never run),
+  those files stay marked applied and never run. Fix it in three runs of the same workflow:
+  1. `check_baselined=true`: read-only. For 024 and 025 it prints `objects OK` or `objects MISSING`
+     (probes in `deploy/gcp/lib/check_baselined.sql`). It prints names and status only.
+  2. `unbaseline=024,025` with `dry_run=true`, then `dry_run=false`. This deletes only rows whose
+     `applied_by` starts with `baseline:`. Really applied rows are never removed (shown as `SKIP`).
+     Do not un-baseline 001 to 022 that were applied by hand.
+  3. A normal run (`dry_run=true`, then `false`): the files are now `PENDING` and run.
+  Re-running is safe for 024 and 025: both are idempotent, and each file runs in one transaction
+  with its bookkeeping row, so a failed run leaves nothing half applied.
 - Selection logic is unit tested: `bash deploy/gcp/test_migrate.sh`.
 
 Run by hand from Cloud Shell (same behaviour):
@@ -421,6 +432,9 @@ export GCP_PROJECT="your-gcp-project-id"
 deploy/gcp/migrate.sh --dry-run --baseline-through 021   # list only
 deploy/gcp/migrate.sh --baseline-through 021             # first real run
 deploy/gcp/migrate.sh                                    # later runs
+deploy/gcp/migrate.sh --check                            # read-only: do baselined files really exist?
+deploy/gcp/migrate.sh --dry-run --unbaseline 024,025     # list what would be un-baselined
+deploy/gcp/migrate.sh --unbaseline 024,025               # remove the baseline rows, then run normally
 ```
 
 ### One-time setup

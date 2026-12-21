@@ -15,6 +15,15 @@ on:
         type: string
         required: false
         default: ""
+      check_baselined:
+        description: "Read-only. Report whether baselined files (024, 025) really exist in the database. Run alone."
+        type: boolean
+        default: false
+      unbaseline:
+        description: "Comma-separated numbers (e.g. 024,025). Remove their BASELINE record (never executed) so the next run applies them. Run alone, dry_run first."
+        type: string
+        required: false
+        default: ""
 
 concurrency:
   group: migrate-db
@@ -40,6 +49,8 @@ jobs:
       # Inputs go through env, never interpolated into scripts. migrate.sh validates them.
       INPUT_DRY_RUN: ${{ inputs.dry_run }}
       INPUT_BASELINE: ${{ inputs.baseline_through }}
+      INPUT_CHECK: ${{ inputs.check_baselined }}
+      INPUT_UNBASELINE: ${{ inputs.unbaseline }}
       MIGRATE_ACTOR: ${{ github.actor }}
 
     steps:
@@ -79,4 +90,6 @@ jobs:
           args=()
           if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ -n "$INPUT_BASELINE" ]; then args+=(--baseline-through "$INPUT_BASELINE"); fi
+          if [ "$INPUT_CHECK" = "true" ]; then args+=(--check); fi
+          if [ -n "$INPUT_UNBASELINE" ]; then args+=(--unbaseline "$INPUT_UNBASELINE"); fi
           bash deploy/gcp/migrate.sh "${args[@]}"
