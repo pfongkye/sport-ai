@@ -15,6 +15,21 @@ describe('modelSupportsVision', () => {
     expect(modelSupportsVision('google', 'gemini-1.5-flash')).toBe(true)
     expect(modelSupportsVision('mistral', 'mistral-large-latest')).toBe(false)
     expect(modelSupportsVision('mistral', 'pixtral-12b-2409')).toBe(true)
+    expect(modelSupportsVision('mistral', 'mistral-small-2603')).toBe(true)
+    expect(modelSupportsVision('mistral', 'mistral-small-2506')).toBe(true)
+    expect(modelSupportsVision('mistral', 'mistral-small-2501')).toBe(false)
+    expect(modelSupportsVision('mistral', 'mistral-small-2409')).toBe(false)
+    expect(modelSupportsVision('openrouter', 'mistralai/mistral-small-2501')).toBe(false)
+  })
+  it('accepts suggested OpenRouter ids marked photos and rejects those marked no photos', () => {
+    for (const id of [
+      'mistralai/mistral-small-2603', 'openai/gpt-5.4-nano', 'openai/gpt-5-mini', 'google/gemini-3.1-flash-lite',
+      'google/gemini-3.5-flash-lite', 'qwen/qwen3.8-flash', 'z-ai/glm-5.3-flash', 'qwen/qwen3-vl-235b-a22b-instruct',
+      'meta-llama/llama-4-maverick', 'moonshotai/kimi-k2.6', 'anthropic/claude-haiku-4.5', 'openai/gpt-5.4-mini',
+      'openai/gpt-4o-mini', 'qwen/qwen3.6-flash', 'z-ai/glm-4.6v',
+    ]) expect(modelSupportsVision('openrouter', id), id).toBe(true)
+    for (const id of ['deepseek/deepseek-v4-flash', 'openai/gpt-oss-120b', 'meta-llama/llama-3.3-70b-instruct', 'moonshotai/kimi-k2', 'z-ai/glm-4.6', 'qwen/qwen3-235b-a22b'])
+      expect(modelSupportsVision('openrouter', id), id).toBe(false)
   })
 })
 

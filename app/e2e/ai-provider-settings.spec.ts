@@ -9,7 +9,11 @@ const style = 'nextjs-portal { display: none !important }'
 // Committed PNGs: one phone and the desktop in English, the phone in French.
 const SHOT_DIR = '../docs/pr-screenshots/openrouter-api-key'
 
-async function open(page: Page, baseURL: string, lang: 'en' | 'fr', putStatus = 200) {
+type PutMock = number | { status: number; json?: unknown; body?: string; verified?: boolean }
+
+async function open(page: Page, baseURL: string, lang: 'en' | 'fr', putMock: PutMock = 200) {
+  const mock = typeof putMock === 'number' ? { status: putMock } : putMock
+  const putStatus = mock.status
   const context = page.context()
   await signIn(context, baseURL, `e2e-ai-settings-${lang}`)
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
@@ -20,10 +24,17 @@ async function open(page: Page, baseURL: string, lang: 'en' | 'fr', putStatus = 
     if (req.method() === 'PUT') {
       bodies.push(req.postData() ?? '')
       if (putStatus === 409) return r.fulfill({ status: 409, json: { error: SERVER_409 } })
-      if (putStatus !== 200) return r.fulfill({ status: putStatus, json: { error: 'nope' } })
+      if (mock.body !== undefined) return r.fulfill({ status: putStatus, contentType: 'text/html', body: mock.body })
+      if (putStatus !== 200) return r.fulfill({ status: putStatus, json: mock.json ?? { error: 'nope' } })
       const b = req.postDataJSON()
       return r.fulfill({
-        json: { provider: b.provider, model: b.model, hasKey: !!b.apiKey, keyHint: b.apiKey ? b.apiKey.slice(-4) : null },
+        json: {
+          provider: b.provider,
+          model: b.model,
+          hasKey: !!b.apiKey,
+          keyHint: b.apiKey ? b.apiKey.slice(-4) : null,
+          ...(mock.verified === undefined ? {} : { verified: mock.verified }),
+        },
       })
     }
     if (req.method() === 'DELETE') {
@@ -56,7 +67,7 @@ for (const lang of ['en', 'fr'] as const) {
       await shot(page, project, lang, '1-default')
 
       await page.locator('#ai-provider').selectOption('openrouter')
-      await expect(page.locator('#ai-model')).toHaveValue('openai/gpt-4o-mini')
+      await expect(page.locator('#ai-model')).toHaveValue('mistralai/mistral-small-2603')
       await expect(page.getByRole('link', { name: /openrouter\.ai\/keys/ })).toBeVisible()
       await page.locator('#ai-model').fill('anthropic/claude-3.5-sonnet')
       await page.locator('#ai-api-key').fill(SECRET)
@@ -80,14 +91,66 @@ for (const lang of ['en', 'fr'] as const) {
       await shot(page, project, lang, '4-removed')
     })
 
-    test('shows an error when saving fails', async ({ page, baseURL }, info) => {
-      const { form } = await open(page, baseURL!, lang, 500)
+    test('shows the server message for a failed save, not the generic one', async ({ page, baseURL }, info) => {
+      const msg = lang === 'en' ? 'database update missing' : 'mise à jour de la base manquante'
+      const { form } = await open(page, baseURL!, lang, {
+        status: 500,
+        json: {
+          error:
+            lang === 'en'
+              ? 'The server is not ready for this provider yet (database update missing). This is not caused by your key.'
+              : "Le serveur n'est pas encore prêt pour ce fournisseur (mise à jour de la base manquante). Votre clé n'est pas en cause.",
+          code: 'db_migration_missing',
+        },
+      })
       await page.locator('#ai-provider').selectOption('openrouter')
       await page.locator('#ai-api-key').fill(SECRET)
       await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
-      await expect(page.getByRole('alert').filter({ hasText: lang === 'en' ? 'Could not save' : "Impossible d'enregistrer" })).toBeVisible()
+      await expect(page.getByRole('alert').filter({ hasText: msg })).toBeVisible()
       await expectNoHorizontalOverflow(page)
+      await shot(page, info.project.name, lang, '8-server-error')
+    })
+
+    test('shows the key rejected message', async ({ page, baseURL }, info) => {
+      const text = lang === 'en' ? 'OpenRouter rejected this API key.' : "OpenRouter a refusé cette clé API."
+      const { form } = await open(page, baseURL!, lang, { status: 400, json: { error: text, code: 'key_rejected' } })
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
+      await expect(page.getByRole('alert').filter({ hasText: text })).toBeVisible()
+      await expect(page.getByTestId('ai-key-status')).toContainText(lang === 'en' ? 'No key saved' : 'Aucune clé')
+      await shot(page, info.project.name, lang, '7-key-rejected')
+    })
+
+    test('falls back to the generic message for a non-JSON error, without blaming the key', async ({ page, baseURL }, info) => {
+      const { form } = await open(page, baseURL!, lang, { status: 502, body: '<html>Bad Gateway</html>' })
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
+      const alert = page.getByRole('alert').filter({ hasText: lang === 'en' ? 'Could not save' : "Impossible d'enregistrer" })
+      await expect(alert).toBeVisible()
+      await expect(alert).not.toContainText(lang === 'en' ? 'Check the key' : 'Vérifiez la clé')
       await shot(page, info.project.name, lang, '5-error')
+    })
+
+    test('shows a note when the key could not be verified', async ({ page, baseURL }, info) => {
+      const { form } = await open(page, baseURL!, lang, { status: 200, verified: false })
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
+      await expect(
+        page.getByRole('status').filter({ hasText: lang === 'en' ? 'could not be reached to check the key' : "n'a pas pu être joint" })
+      ).toBeVisible()
+      await shot(page, info.project.name, lang, '9-saved-unverified')
+    })
+
+    test('shows a network message when the request fails', async ({ page, baseURL }) => {
+      const { form } = await open(page, baseURL!, lang)
+      await page.route('**/api/settings/ai', (r) => (r.request().method() === 'PUT' ? r.abort() : r.fallback()))
+      await page.locator('#ai-provider').selectOption('openrouter')
+      await page.locator('#ai-api-key').fill(SECRET)
+      await form.getByRole('button', { name: lang === 'en' ? 'Save' : 'Enregistrer' }).click()
+      await expect(page.getByRole('alert').filter({ hasText: lang === 'en' ? 'Could not reach the server' : 'Impossible de joindre' })).toBeVisible()
     })
 
     test('blocks a provider switch without a new key and keeps the saved key', async ({ page, baseURL }, info) => {

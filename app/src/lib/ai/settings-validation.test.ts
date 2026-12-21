@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { keyHint, parseAISettingsInput } from './settings-validation'
 
 describe('parseAISettingsInput', () => {
-  it('accepts openrouter with a model and key, trimming the key', () => {
+  it('accepts openrouter with a model and key (also the older gpt-4o-mini id), trimming the key', () => {
     expect(parseAISettingsInput({ provider: 'openrouter', model: 'openai/gpt-4o-mini', apiKey: '  sk-or-v1-abcdef  ' })).toEqual({
       ok: true,
       provider: 'openrouter',
@@ -14,7 +14,7 @@ describe('parseAISettingsInput', () => {
     expect(parseAISettingsInput({ provider: 'openrouter', model: ' ', apiKey: '' })).toEqual({
       ok: true,
       provider: 'openrouter',
-      model: 'openai/gpt-4o-mini',
+      model: 'mistralai/mistral-small-2603',
       apiKey: undefined,
     })
   })

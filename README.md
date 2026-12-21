@@ -674,6 +674,40 @@ docker compose --env-file .env up -d
 
 ---
 
+### Saving an AI key fails
+
+The settings page shows the server's message, and the server logs `[settings/ai] ... {code, pg, message}` (never the key). Match the `code` to the cause:
+
+| code | cause | fix |
+|---|---|---|
+| `key_rejected` (400) | OpenRouter refused the key | paste a valid key |
+| `db_migration_missing` (500) | migration 025 not applied, the `ai_provider` CHECK rejects `openrouter` | apply `supabase/migrations/025_openrouter_provider.sql` |
+| `encryption_unavailable` / `encryption_failed` (500) | `app.encryption_key` unset, `encrypt_api_key` missing or not granted | see section 4 and `012_fix_crypto_search_path.sql` |
+| `db_permission`, `db_schema`, `db_error` (500) | missing grant, missing column, other database error | check the log line |
+| `settings_row_missing` (404) | no `user_settings` row for the user (PUT only; DELETE treats it as already removed) | insert it (the signup trigger from 007 creates it) |
+
+If OpenRouter cannot be reached the key is still saved and the page says it could not be verified.
+
+Diagnosis on the VM `sportai-supabase` (zone `europe-west1-b`), from `~/sportai/docker`:
+
+```bash
+# 1. constraint: expect ai_provider IN (... 'openrouter')
+docker exec -i sportai-db psql -U postgres -d postgres -c "select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid='public.user_settings'::regclass and contype='c';"
+# 2. function and grant
+docker exec -i sportai-db psql -U postgres -d postgres -c "\df+ public.encrypt_api_key"
+docker exec -i sportai-db psql -U postgres -d postgres -c "select has_function_privilege('service_role','public.encrypt_api_key(text)','execute');"
+# 3. database-level GUC (db_guc should be 1), then a functional test in a rolled back transaction
+docker exec -i sportai-db psql -U postgres -d postgres -c "select (select count(*) from pg_db_role_setting s join pg_database d on d.oid=s.setdatabase where d.datname='postgres' and s.setconfig::text like '%app.encryption_key%') as db_guc;"
+docker exec -i sportai-db psql -U postgres -d postgres -c "begin; set local role service_role; select length(public.encrypt_api_key('test-not-a-real-key')); rollback;"
+# 4. rows
+docker exec -i sportai-db psql -U postgres -d postgres -c "select count(*) from public.user_settings;"
+docker exec -i sportai-db psql -U postgres -d postgres -c "select count(*) from auth.users u where not exists (select 1 from public.user_settings s where s.user_id=u.id);"
+# 5. migration state, if the table exists
+docker exec -i sportai-db psql -U postgres -d postgres -c "select * from schema_migrations order by 1 desc limit 5;"
+# 6. app logs
+docker logs <app container> 2>&1 | grep 'settings/ai'
+```
+
 ### Browser shows "This site can't be reached — check if there is a typo in api-gw"
 
 **Cause**: A `NEXT_PUBLIC_SUPABASE_URL` pointing at the Docker-internal hostname
@@ -1058,28 +1092,48 @@ A planned session linked to an activity shows a circular indicator with the perc
 
 ## AI provider and your own API key
 
-Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `openai/gpt-4o-mini`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Switching provider while a key is saved needs a new key for the new provider: otherwise the save is refused (HTTP 409), nothing changes and the current key is kept; use Remove key first to go back to the app default. Without a saved key you can switch freely and the system key of that provider is used (OpenAI falls back to the system `OPENAI_API_KEY`). Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
+Settings > AI provider lets each athlete choose OpenAI, Anthropic, Google, Mistral or an AI gateway such as [OpenRouter](https://openrouter.ai/keys), set the model (OpenRouter ids look like `mistralai/mistral-small-2603`; default model `mistralai/mistral-small-2603`) and save their own API key. The key is stored encrypted (pgcrypto, `app.encryption_key`), is never returned to the browser (only the last 4 characters) and is only sent to the chosen provider. Removing it falls back to the app default. Switching provider while a key is saved needs a new key for the new provider: otherwise the save is refused (HTTP 409), nothing changes and the current key is kept; use Remove key first to go back to the app default. Without a saved key you can switch freely and the system key of that provider is used (OpenAI falls back to the system `OPENAI_API_KEY`). Optional `OPENROUTER_API_KEY` is a system fallback; a user key takes precedence. Memory embeddings use OpenAI only (the user's key only when their provider is OpenAI, else the system `OPENAI_API_KEY`, else skipped). Saving a new OpenRouter key first asks OpenRouter whether it accepts it (a refused key is not saved; if OpenRouter is unreachable the key is saved and flagged as not verified). Save failures show a specific message, see Troubleshooting, "Saving an AI key fails". Requires migration `025_openrouter_provider.sql` (manual, see AGENTS.md 111).
 
-#### Model recommendations per usage (OpenRouter, written 2026-12-20, unverified)
+#### Model suggestions and recommendations per usage (OpenRouter)
 
-`openrouter.ai` could not be reached when this was written, so **no prices are listed and the capabilities come from vendor documentation, not from a live check**. Open-weight models are usually much cheaper per token than closed ones, but only if the host you are routed to supports tool calling and JSON output. Check the live data first:
+The default is `mistralai/mistral-small-2603`; the previous default `openai/gpt-4o-mini` is still in the list and a saved choice of it keeps working (no row is migrated). Ids, prices and capabilities below were checked on 2026-12-20 against the [models.dev](https://github.com/anomalyco/models.dev) mirror of OpenRouter's catalogue (`providers/openrouter/models/<vendor>/<model>.toml`), **not on openrouter.ai: it could not be reached from the sandbox, so live prices are unverified, and so are the ids themselves (`mistral-small-2603`, `qwen3.8-flash`, `glm-5.3-flash`, `kimi-k2.6`). Run the curl check below before release: a wrong default breaks AI calls for new OpenRouter users even though saving works**. For comparison, `openai/gpt-4o-mini` is 0.15 / 0.60 in the mirror, the same as the OpenRouter page the athlete looked at, and the default costs the same. Prices are USD per 1M tokens and change often. Check the live data before relying on a model:
 
 ```bash
-curl -s https://openrouter.ai/api/v1/models | jq '.data[] | select(.id=="qwen/qwen3-235b-a22b") | {id, context_length, prompt: .pricing.prompt, completion: .pricing.completion, input: .architecture.input_modalities, params: .supported_parameters}'
+curl -s https://openrouter.ai/api/v1/models | jq '.data[] | select(.id=="mistralai/mistral-small-2603") | {id, context_length, prompt: .pricing.prompt, completion: .pricing.completion, input: .architecture.input_modalities, params: .supported_parameters}'
 ```
 
 `pricing.*` is USD per token. Require `tools` (agents) and `response_format` or `structured_outputs` (JSON features) in `supported_parameters`, and `image` in `input_modalities` for meal photos.
 
-| Usage (code) | Needs | Closed model | Open-weight model | Caveats |
-| --- | --- | --- | --- | --- |
-| Coach chat (`agents/coach.ts`) | streaming, reliable tool calling, long context | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `openai/gpt-oss-120b`, `moonshotai/kimi-k2` | Many tools with strict schemas: weaker models skip or mis-fill tool calls. Test with your own questions. |
-| Run analyst (`agents/analyst.ts`) | tool calling, long tool outputs | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `deepseek/deepseek-chat-v3.1` | Tables come from tool results, so wrong prose is the main risk, not wrong numbers. |
-| Nutritionist (`agents/nutrition.ts`) | tools, short answers | `openai/gpt-4o-mini` | `meta-llama/llama-3.3-70b-instruct`, `mistralai/mistral-small-3.2-24b-instruct` | Cards are deterministic; the model only writes a note. Cheapest place to try open weights. |
-| Plan generation (`workflows/generate-plan.ts`) | structured JSON (`generateObject`), long output | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet` | `qwen/qwen3-235b-a22b`, `deepseek/deepseek-chat-v3.1`, `z-ai/glm-4.6` | Invalid JSON fails the generation. Pick a model whose provider lists `structured_outputs`. |
-| Parse activity, summaries, recipe translation (`parse-activity.ts`, `chat-sessions/summarize.ts`, `translations-server.ts`) | JSON or plain text, short | `openai/gpt-4o-mini`, `google/gemini-2.0-flash-001` | `meta-llama/llama-3.3-70b-instruct`, `mistralai/mistral-small-3.2-24b-instruct`, `google/gemma-3-27b-it` | Low risk, best candidates for savings. |
-| Meal photo (`nutrition/meal-analysis.ts`) | vision + JSON | `openai/gpt-4o-mini`, `google/gemini-2.0-flash-001` | `qwen/qwen2.5-vl-72b-instruct`, `meta-llama/llama-4-maverick`, `google/gemma-3-27b-it` | Photos are only accepted when `modelSupportsVision` allows the id (`-vl` models, Llama 4, Gemma 3 4b/12b/27b, Mistral Small 3.x, Pixtral). Text-only models answer "no vision". |
+| Model id | Input / output | Photos | Notes |
+| --- | --- | --- | --- |
+| `mistralai/mistral-small-2603` (default) | 0.15 / 0.60 | yes | tools, structured output, 262K context |
+| `openai/gpt-5.4-nano` | 0.20 / 1.25 | yes | |
+| `openai/gpt-5-mini` | 0.25 / 2 | yes | |
+| `google/gemini-3.1-flash-lite` | 0.25 / 1.5 | yes | |
+| `google/gemini-3.5-flash-lite` | 0.30 / 2.5 | yes | |
+| `qwen/qwen3.8-flash` | 0.15 / 0.47 | yes | open-weight |
+| `z-ai/glm-5.3-flash` | 0.042 / 0.184 | yes | open-weight |
+| `deepseek/deepseek-v4-flash` | 0.09 / 0.18 | no | open-weight |
+| `openai/gpt-oss-120b` | 0.037 / 0.17 | no | open-weight |
+| `qwen/qwen3-vl-235b-a22b-instruct` | 0.21 / 1.9 | yes | open-weight |
+| `meta-llama/llama-4-maverick` | 0.35 / 1 | yes | open-weight |
+| `moonshotai/kimi-k2.6` | 0.65 / 3.41 | yes | open-weight |
+| `anthropic/claude-haiku-4.5` | 1 / 5 | yes | |
+| `openai/gpt-5.4-mini` | 0.75 / 4.5 | yes | |
+| `openai/gpt-4o-mini` | 0.15 / 0.60 | yes | older, still works |
 
-Not routable through OpenRouter in this app: memory embeddings (OpenAI only), recipe image generation (OpenAI or Google) and Whisper voice. They keep using the system keys. Model ids marked uncertain (verify they exist on OpenRouter): `deepseek/deepseek-chat-v3.1`, `z-ai/glm-4.6`, `qwen/qwen3-vl-*`. A suggestion in the settings list is not an endorsement: it only means the id was valid at the time of writing.
+All rows list structured output in the mirror; image input comes from the base model file for the models whose OpenRouter file has no modalities. Tool calling was read for the default only (not verified for the others). Models of the GPT-5 family and several others are reasoning models and may spend extra output tokens on thinking, which raises the real cost per answer; whether the default avoids this by default was not verified.
+
+| Usage (code) | Needs | Suggested | Caveats |
+| --- | --- | --- | --- |
+| Coach chat (`agents/coach.ts`) | streaming, reliable tool calling, long context | `anthropic/claude-haiku-4.5`, `openai/gpt-5.4-mini`, `moonshotai/kimi-k2.6` | Many tools with strict schemas: weaker models skip or mis-fill tool calls. Test with your own questions. |
+| Run analyst (`agents/analyst.ts`) | tool calling, long tool outputs | `openai/gpt-5.4-mini`, `moonshotai/kimi-k2.6`, `openai/gpt-oss-120b` | Tables come from tool results, so wrong prose is the main risk, not wrong numbers. |
+| Nutritionist (`agents/nutrition.ts`) | tools, short answers | `mistralai/mistral-small-2603` (default), `openai/gpt-5.4-nano` | Cards are deterministic; the model only writes a note. Cheapest place to try cheaper models. |
+| Plan generation (`workflows/generate-plan.ts`) | structured JSON (`generateObject`), long output | `openai/gpt-5.4-mini`, `anthropic/claude-haiku-4.5` | Invalid JSON fails the generation. Pick a model whose provider lists `structured_outputs`. |
+| Parse activity, summaries, recipe translation (`parse-activity.ts`, `chat-sessions/summarize.ts`, `translations-server.ts`) | JSON or plain text, short | `mistralai/mistral-small-2603`, `google/gemini-3.1-flash-lite`, `deepseek/deepseek-v4-flash` | Low risk, best candidates for savings. |
+| Meal photo (`nutrition/meal-analysis.ts`) | vision + JSON | `mistralai/mistral-small-2603`, `google/gemini-3.1-flash-lite`, `qwen/qwen3.8-flash` | Photos are only accepted when `modelSupportsVision` allows the id (`-vl` models, Llama 4, Gemma 3, Mistral Small, Qwen 3.5+, GLM flash and `v`, Kimi K2.5+, Gemini, GPT-4o/5, Claude). Text-only models answer "no vision". |
+
+The usage recommendations are judgement, not benchmarks. Not routable through OpenRouter in this app: memory embeddings (OpenAI only), recipe image generation (OpenAI or Google) and Whisper voice. They keep using the system keys. A suggestion in the settings list is not an endorsement: it only means the id existed in the mirror when written.
 
 ## End-to-end / screenshot tests (Playwright)
 

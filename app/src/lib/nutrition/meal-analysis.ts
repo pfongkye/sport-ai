@@ -56,7 +56,7 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
     case 'google':
       return /^gemini/.test(id)
     case 'mistral':
-      return /pixtral|mistral-(medium|small)-(3|latest)|mistral-large-(2411|3)/.test(id)
+      return /pixtral|mistral-(medium|small)-(3|4|latest|2503|2505|2506|26\d\d)|mistral-large-(2411|3)/.test(id)
     case 'openrouter': {
       // Ids look like "vendor/model": judge the model part with the vendor's own rules.
       const [vendor, ...rest] = id.split('/')
@@ -67,8 +67,12 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
       if (vendor === 'google') return /^gemini|^gemma-3-(4b|12b|27b)/.test(name)
       if (vendor === 'mistralai') return modelSupportsVision('mistral', name)
       // Open-weight families, conservative: vision-language variants and known multimodal releases only.
-      // Text-only models (llama-3.x, deepseek, gpt-oss, kimi, glm, qwen3 without -vl) stay false.
+      // Text-only models (llama-3.x, deepseek, gpt-oss, old kimi/glm, qwen3 without -vl) stay false.
       if (vendor === 'meta-llama') return /^llama-4/.test(name)
+      // Image input listed for these in the models.dev mirror of OpenRouter's catalogue.
+      if (vendor === 'qwen' && /^qwen3\.([5-9]|\d{2,})/.test(name)) return true
+      if (vendor === 'z-ai') return /^glm-(\d+(\.\d+)?v|5\.\d+-flash)/.test(name)
+      if (vendor === 'moonshotai') return /^kimi-k(2\.[5-9]|[3-9])/.test(name)
       return /(^|[-_/])vl([-_]|$)/.test(name)
     }
   }
