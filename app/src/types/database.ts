@@ -453,6 +453,49 @@ export type _Database = {
           updated_at?: string
         }
       }
+      weekly_agent_runs: {
+        Row: {
+          id: string
+          user_id: string
+          week_start: string
+          status: 'pending' | 'running' | 'succeeded' | 'failed' | 'gave_up'
+          attempts: number
+          next_attempt_at: string | null
+          last_error: string | null
+          preview: Json | null
+          seen_at: string | null
+          started_at: string | null
+          finished_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          week_start: string
+          status?: 'pending' | 'running' | 'succeeded' | 'failed' | 'gave_up'
+          attempts?: number
+          next_attempt_at?: string | null
+          last_error?: string | null
+          preview?: Json | null
+          seen_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          status?: 'pending' | 'running' | 'succeeded' | 'failed' | 'gave_up'
+          attempts?: number
+          next_attempt_at?: string | null
+          last_error?: string | null
+          preview?: Json | null
+          seen_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+          updated_at?: string
+        }
+      }
       user_settings: {
         Row: {
           user_id: string

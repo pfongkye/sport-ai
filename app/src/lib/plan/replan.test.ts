@@ -219,6 +219,22 @@ describe('previewReplan', () => {
     expect(p.source).toBe('fallback')
   })
 
+  it('rethrows the proposer failure when failOnProposerError is set (scheduled runs retry)', async () => {
+    stubWeather()
+    const { client } = setup()
+    const propose: ReplanProposer = async () => {
+      throw new Error('model down')
+    }
+    await expect(
+      previewReplan(
+        client,
+        'u1',
+        { weekStart: WEEK },
+        { propose, now: NOW, failOnProposerError: true }
+      )
+    ).rejects.toThrow('model down')
+  })
+
   it("stores mood, energy and soreness as today's check-in and lets a bad day cap intensity", async () => {
     stubWeather()
     const { client, tables } = setup()

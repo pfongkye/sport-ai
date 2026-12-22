@@ -33,4 +33,10 @@ SELECT '028_ai_model_habits.sql',
                 WHERE conrelid = 'public.user_settings'::regclass
                   AND conname = 'user_settings_ai_model_roles_check'
                   AND pg_get_constraintdef(oid) LIKE '%ai_model_habits%'))
+UNION ALL
+SELECT '029_weekly_agent_runs.sql',
+  (to_regclass('public.weekly_agent_runs') IS NOT NULL
+   AND (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'weekly_agent_runs'
+           AND column_name IN ('status', 'attempts', 'next_attempt_at', 'preview', 'seen_at')) = 5)
 ORDER BY 1;

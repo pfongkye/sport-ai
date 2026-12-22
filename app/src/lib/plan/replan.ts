@@ -183,6 +183,11 @@ export interface ReplanDeps {
   locale?: string | null
   now?: Date
   cookieTz?: string | null
+  /**
+   * Rethrow a proposer failure instead of using the fallback. The scheduled weekly run sets it so a
+   * failed model call counts as a failed attempt and is retried. Default false (interactive route).
+   */
+  failOnProposerError?: boolean
 }
 
 const HABIT_WINDOW_DAYS = 90
@@ -393,6 +398,7 @@ export async function previewReplan(
     try {
       proposal = await deps.propose(ctx, input, locale)
     } catch (err) {
+      if (deps.failOnProposerError) throw err
       console.error(
         '[plan/replan] proposer failed, using the deterministic fallback',
         err instanceof Error ? err.message : String(err)
