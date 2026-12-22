@@ -8,7 +8,7 @@ let fake: Fake
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user } }) },
-    from: (t: string) => fake.client.from(t),
+    from: (t: string) => (fake.client as unknown as { from: (t: string) => unknown }).from(t),
   }),
 }))
 vi.mock('@/lib/plan/session-guard', () => ({ getAthleteToday: async () => '2026-10-14' }))
