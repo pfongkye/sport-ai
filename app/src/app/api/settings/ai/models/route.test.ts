@@ -48,9 +48,9 @@ describe('/api/settings/ai/models', () => {
     expect((await put({})).status).toBe(401)
   })
 
-  it('GET returns the four roles, null when unset', async () => {
+  it('GET returns the five roles, null when unset', async () => {
     expect(await (await GET()).json()).toEqual({
-      models: { coach: null, analyst: null, nutrition: null, meal: 'google/gemini-3.5-flash-lite' },
+      models: { coach: null, analyst: null, nutrition: null, meal: 'google/gemini-3.5-flash-lite', habits: null },
     })
   })
 
@@ -62,6 +62,7 @@ describe('/api/settings/ai/models', () => {
       ai_model_analyst: null,
       ai_model_nutrition: null,
       ai_model_meal: 'anthropic/claude-haiku-4.5',
+      ai_model_habits: null,
     })
     expect((await res.json()).models.meal).toBe('anthropic/claude-haiku-4.5')
   })

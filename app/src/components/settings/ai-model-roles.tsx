@@ -17,6 +17,7 @@ const LABELS: Record<AIRole, { label: DictKey; hint: DictKey }> = {
   analyst: { label: 'settings.aiModels.analyst', hint: 'settings.aiModels.analystHint' },
   nutrition: { label: 'settings.aiModels.nutrition', hint: 'settings.aiModels.nutritionHint' },
   meal: { label: 'settings.aiModels.meal', hint: 'settings.aiModels.mealHint' },
+  habits: { label: 'settings.aiModels.habits', hint: 'settings.aiModels.habitsHint' },
 }
 
 /** Optional model per role. Empty means the default model. Same provider and API key as the section above. */

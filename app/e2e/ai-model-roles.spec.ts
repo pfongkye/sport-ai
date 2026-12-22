@@ -5,7 +5,7 @@ import { expectNoHorizontalOverflow } from './support/layout'
 
 const style = 'nextjs-portal { display: none !important }'
 const SHOT_DIR = '../docs/pr-screenshots/ai-model-per-role'
-const NONE = { coach: null, analyst: null, nutrition: null, meal: null }
+const NONE = { coach: null, analyst: null, nutrition: null, meal: null, habits: null }
 
 type Put = { status: number; json?: unknown }
 
@@ -46,7 +46,7 @@ for (const lang of ['en', 'fr'] as const) {
       const { bodies, form } = await open(page, baseURL!, lang)
       await expect(form).toBeVisible()
       await expectNoHorizontalOverflow(page)
-      for (const role of ['coach', 'analyst', 'nutrition', 'meal']) {
+      for (const role of ['coach', 'analyst', 'nutrition', 'meal', 'habits']) {
         await expect(page.locator(`#ai-role-${role}`)).toHaveValue('')
         await expect(page.locator(`#ai-role-${role}`)).toHaveAttribute(
           'placeholder',
@@ -73,6 +73,7 @@ for (const lang of ['en', 'fr'] as const) {
         meal: 'google/gemini-3.5-flash-lite',
         analyst: null,
         nutrition: null,
+        habits: null,
       })
       await expect(page.locator('#ai-role-coach')).toHaveValue('openai/gpt-5-mini')
       await expectNoHorizontalOverflow(page)

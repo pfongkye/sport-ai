@@ -56,8 +56,8 @@ export const AVAILABLE_MODELS: Record<AIProvider, { id: string; label: string }[
   ],
 }
 
-/** The four places a model is chosen. Each can override the provider's model (same provider, same key). */
-export const AI_ROLES = ['coach', 'analyst', 'nutrition', 'meal'] as const
+/** The places a model is chosen. Each can override the provider's model (same provider, same key). */
+export const AI_ROLES = ['coach', 'analyst', 'nutrition', 'meal', 'habits'] as const
 export type AIRole = (typeof AI_ROLES)[number]
 
 /** `user_settings` column holding the optional override of each role (NULL = use the default model). */
@@ -66,6 +66,7 @@ export const ROLE_COLUMNS = {
   analyst: 'ai_model_analyst',
   nutrition: 'ai_model_nutrition',
   meal: 'ai_model_meal',
+  habits: 'ai_model_habits',
 } as const satisfies Record<AIRole, string>
 
 type RoleSettings = Partial<{
@@ -75,6 +76,7 @@ type RoleSettings = Partial<{
   ai_model_analyst: string | null
   ai_model_nutrition: string | null
   ai_model_meal: string | null
+  ai_model_habits: string | null
 }>
 
 /**

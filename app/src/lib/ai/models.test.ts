@@ -17,6 +17,12 @@ describe('modelForRole', () => {
     expect(modelForRole(s, 'coach').modelId).toBe('mistralai/mistral-small-2603')
   })
 
+  it('has its own slot for the habits agent', () => {
+    const s = { ...base, ai_model_habits: 'openai/gpt-5-mini' }
+    expect(modelForRole(s, 'habits').modelId).toBe('openai/gpt-5-mini')
+    expect(modelForRole(base, 'habits').modelId).toBe(base.ai_model)
+  })
+
   it('treats a blank override as unset and falls back to the provider default without settings', () => {
     expect(modelForRole({ ...base, ai_model_coach: '  ' }, 'coach').modelId).toBe(base.ai_model)
     expect(modelForRole(null, 'analyst')).toEqual({ provider: 'openai', modelId: DEFAULT_MODELS.openai })

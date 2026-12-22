@@ -462,6 +462,7 @@ export type _Database = {
           ai_model_analyst: string | null
           ai_model_nutrition: string | null
           ai_model_meal: string | null
+          ai_model_habits: string | null
           ai_api_key_enc: string | null
           units: Units
           language: string
@@ -476,6 +477,7 @@ export type _Database = {
           ai_model_analyst?: string | null
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
+          ai_model_habits?: string | null
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -489,6 +491,7 @@ export type _Database = {
           ai_model_analyst?: string | null
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
+          ai_model_habits?: string | null
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -674,6 +677,7 @@ export interface UserSettings {
   ai_model_analyst?: string | null
   ai_model_nutrition?: string | null
   ai_model_meal?: string | null
+  ai_model_habits?: string | null
   ai_api_key_enc: string | null
   units: Units
   language: string

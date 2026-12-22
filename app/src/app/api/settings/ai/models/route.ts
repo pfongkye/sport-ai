@@ -9,7 +9,7 @@ import { apiError } from '@/lib/i18n/api-error'
 export const runtime = 'nodejs'
 
 /**
- * Optional model per role (coach, analyst, nutritionist, meal photo analysis). A null role uses the
+ * Optional model per role (coach, analyst, nutritionist, meal photo analysis, habits). A null role uses the
  * athlete's model from /api/settings/ai. Overrides always run on the saved provider and key.
  */
 

@@ -25,4 +25,12 @@ SELECT '027_daily_checkins.sql',
    AND (SELECT count(*) FROM information_schema.columns
          WHERE table_schema = 'public' AND table_name = 'daily_checkins'
            AND column_name IN ('mood', 'energy', 'soreness', 'sleep_h', 'notes')) = 5)
+UNION ALL
+SELECT '028_ai_model_habits.sql',
+  (EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_settings' AND column_name = 'ai_model_habits')
+   AND EXISTS (SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'public.user_settings'::regclass
+                  AND conname = 'user_settings_ai_model_roles_check'
+                  AND pg_get_constraintdef(oid) LIKE '%ai_model_habits%'))
 ORDER BY 1;
