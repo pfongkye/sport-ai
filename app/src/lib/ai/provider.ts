@@ -18,9 +18,13 @@ export async function resolveUserAISettings(userId: string): Promise<{
 
   const base = 'ai_provider, ai_model, ai_api_key_enc, units, language, timezone, updated_at, user_id'
   const read = (columns: string) => supabase.from('user_settings').select(columns).eq('user_id', userId).single()
-  let { data, error } = await read(`${base}, ai_model_coach, ai_model_analyst, ai_model_nutrition, ai_model_meal`)
+  const missingColumn = (e: { code?: string } | null) => !!e && (e.code === '42703' || e.code === 'PGRST204')
+  const roles026 = 'ai_model_coach, ai_model_analyst, ai_model_nutrition, ai_model_meal'
+  let { data, error } = await read(`${base}, ${roles026}, ai_model_habits`)
+  // Migration 028 (habits model) not applied yet: keep the other role overrides.
+  if (missingColumn(error)) ({ data, error } = await read(`${base}, ${roles026}`))
   // Migration 026 (per-role models) not applied yet: keep everything else working without overrides.
-  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ data, error } = await read(base))
+  if (missingColumn(error)) ({ data, error } = await read(base))
   const settings = data as unknown as UserSettings | null
 
   if (error || !settings) {
@@ -44,6 +48,23 @@ export async function resolveUserAISettings(userId: string): Promise<{
   }
 
   return { settings, userApiKey }
+}
+
+const SYSTEM_KEY_ENV: Record<AIProvider, string> = {
+  openai: 'OPENAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  google: 'GOOGLE_GENERATIVE_AI_API_KEY',
+  mistral: 'MISTRAL_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+}
+
+/** True when a call to the provider can authenticate: the athlete's own key or the system key for that provider. */
+export function isAiConfigured(
+  provider: AIProvider,
+  userApiKey: string | null,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return Boolean(userApiKey || env[SYSTEM_KEY_ENV[provider]])
 }
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'

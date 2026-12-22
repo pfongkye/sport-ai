@@ -50,7 +50,7 @@ export type RoleModels = Record<AIRole, string | null>
 export type RoleModelsInput = { ok: true; models: RoleModels } | { ok: false; role: AIRole }
 
 /**
- * Validates the per-role overrides of a PUT body (`{coach, analyst, nutrition, meal}`). A missing,
+ * Validates the per-role overrides of a PUT body (`{coach, analyst, nutrition, meal, habits}`). A missing,
  * null or blank value means "no override" (the default model is used). An override has no provider
  * of its own: it runs on the saved provider, so a `vendor/model` id is only accepted for OpenRouter.
  */

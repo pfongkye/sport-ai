@@ -168,6 +168,7 @@ describe('/api/settings/ai', () => {
       ai_model_analyst: null,
       ai_model_nutrition: null,
       ai_model_meal: null,
+      ai_model_habits: null,
     })
     expect(await res.json()).toEqual({ provider: 'openai', model: 'gpt-4o', hasKey: false, keyHint: null })
   })

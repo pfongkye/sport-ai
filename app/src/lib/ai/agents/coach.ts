@@ -6,6 +6,7 @@ import { buildCoachTools } from '../tools'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import { buildNutritionAgent, askNutritionAgent } from './nutrition'
 import { buildAnalystAgent, askAnalystAgent } from './analyst'
+import { buildHabitsAgent, askHabitsAgent } from './habits'
 import { textWithTablesStream, type StreamChunk } from '../analyst/stream'
 import { buildCoachSystemPrompt } from '../prompts/coach'
 import { resolveModel, modelForRole } from '../provider'
@@ -66,9 +67,12 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
   // The run data analyst is built on first use too, so chats that never measure a run pay nothing.
   const runAnalyst = (question: string) =>
     askAnalystAgent(buildAnalystAgent({ supabase, userId, settings, userApiKey, timeZone, locale }), question)
+  // The habits agent is built on first use too.
+  const runHabits = (question: string) =>
+    askHabitsAgent(buildHabitsAgent({ supabase, userId, settings, userApiKey, timeZone }), question)
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const nowDate = new Date()
-  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst, settings?.units)
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst, settings?.units, runHabits)
 
   const activeRace = await loadActiveRace(supabase, userId)
 

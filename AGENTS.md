@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`026`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`027`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,16 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 114. Week replan and habits agent: migrations 027 and 028 apply MANUALLY, weather is indicative, replan is preview then apply
+
+- Migrations `027_daily_checkins.sql` and `028_ai_model_habits.sql` are applied MANUALLY before deploy (probe rows in `deploy/gcp/lib/check_baselined.sql`). Without 028, `resolveUserAISettings` drops only the habits override; saving models or switching provider writes `ai_model_habits` and fails until it is applied.
+- Fifth AI role `habits` (`lib/ai/agents/habits.ts`, prompt `lib/ai/prompts/habits.ts`, read-only tools `lib/ai/tools/habits.ts` with non-strict schemas per #36). The coach reaches it through the `askHabitsAgent` tool.
+- Replan is explicit only (button "Replan this week" in `components/plan/replan-panel.tsx`, never suggested automatically). `POST /api/plan/replan` returns a PREVIEW and changes no session (it only stores the optional mood/energy/soreness as today's `daily_checkins` row; all three or none). `POST /api/plan/replan/apply` re-validates what the browser sends and applies through `adjustUpcomingSessions`; `rest` skips the session with the same guarded update.
+- The model only proposes. `lib/plan/replan-rules.ts` enforces: editable upcoming sessions only, moves stay inside the week and the plan, no unavailable weekday, no two hard days back to back, week volume never above the plan, low form caps hard sessions (Tired: 1, Very Fatigued: 0). Without a configured AI (`isAiConfigured`) or on a bad answer, a deterministic fallback (weather moves) is used (`source: 'fallback'`), so there is no 503 AI_NOT_CONFIGURED. No time-of-day is stored or written to `ai_notes`.
+- Weather is Open-Meteo, indicative only (labeled so in the UI and prompts), never blocks a replan. The location comes from `getWeatherLocation()` (`lib/weather/location.ts`: home, else last activity start): the single seam to sync with the route plan later.
+- Sparse history: `patterns.reliable=false` means the agent and UI say habits are not reliable yet and lean on the existing plan.
+- Tests never call a model or the network: the proposer and weather provider are stubs. e2e `e2e/plan-replan.spec.ts` mocks both routes; screenshots in `docs/pr-screenshots/week-replan/`.
 
 ### 113. Per-role AI models: four nullable overrides, same provider and key
 

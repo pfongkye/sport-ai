@@ -41,7 +41,7 @@ describe('parseRoleModelsInput', () => {
   it('maps missing, null and blank to no override and trims ids', () => {
     expect(parseRoleModelsInput({ coach: ' openai/gpt-5-mini ', analyst: '', nutrition: null }, 'openrouter')).toEqual({
       ok: true,
-      models: { coach: 'openai/gpt-5-mini', analyst: null, nutrition: null, meal: null },
+      models: { coach: 'openai/gpt-5-mini', analyst: null, nutrition: null, meal: null, habits: null },
     })
   })
   it('rejects bad charset, length and non-strings, naming the role', () => {
