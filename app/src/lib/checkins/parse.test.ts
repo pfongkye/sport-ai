@@ -13,7 +13,10 @@ describe('parseCheckin', () => {
   it('allows tomorrow (time zone slack) but not later', () => {
     const b = { mood: 3, energy: 3, soreness: 3 }
     expect(parseCheckin({ ...b, date: '2026-05-14' }, today).ok).toBe(true)
-    expect(parseCheckin({ ...b, date: '2026-05-15' }, today)).toEqual({ ok: false, key: 'api.checkinDateInvalid' })
+    expect(parseCheckin({ ...b, date: '2026-05-15' }, today)).toEqual({
+      ok: false,
+      key: 'api.checkinDateInvalid',
+    })
   })
   it('rejects non-objects', () => {
     expect(parseCheckin(null, today)).toEqual({ ok: false, key: 'api.checkinInvalid' })

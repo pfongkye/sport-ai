@@ -33,7 +33,9 @@ export function computeFormScore(
   let score: number
   if (readiness) {
     score = readiness.score
-    reasons.push(`Training load: ${readiness.label.toLowerCase()} (readiness ${readiness.score}/100). ${readiness.message}`)
+    reasons.push(
+      `Training load: ${readiness.label.toLowerCase()} (readiness ${readiness.score}/100). ${readiness.message}`
+    )
   } else {
     score = NO_HISTORY_SCORE
     reasons.push('No recent training history, so form rests on the check-in only.')

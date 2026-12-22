@@ -68,13 +68,17 @@ describe('analyseHabits', () => {
     const acts: PatternActivity[] = []
     for (let w = 0; w < 12; w++) {
       const mon = addDays('2026-02-16', w * 7)
-      for (let i = 0; i < 3; i++) acts.push(act(addDays(mon, i * 2), '07:00', { distance_m: 4000 + w * 1000 }))
+      for (let i = 0; i < 3; i++)
+        acts.push(act(addDays(mon, i * 2), '07:00', { distance_m: 4000 + w * 1000 }))
     }
     expect(analyseHabits(acts, { tz: 'UTC', today }).weeklyVolume.trend).toBe('up')
   })
 
   it('is not reliable with sparse data and invents no habits', () => {
-    const p = analyseHabits([act('2026-05-05', '07:00'), act('2026-05-09', '07:00')], { tz: 'UTC', today })
+    const p = analyseHabits([act('2026-05-05', '07:00'), act('2026-05-09', '07:00')], {
+      tz: 'UTC',
+      today,
+    })
     expect(p.reliable).toBe(false)
     expect(p.reason).toMatch(/2 sessions/)
     expect(p.preferredLongRunDay).toBeNull()

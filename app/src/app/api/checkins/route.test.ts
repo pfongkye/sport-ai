@@ -37,14 +37,19 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => fakeClient()
 vi.mock('@/lib/plan/request-timezone', () => ({ readTzCookie: async () => 'UTC' }))
 vi.mock('@/lib/i18n/api-error', async () => {
   const { NextResponse } = await import('next/server')
-  return { apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }) }
+  return {
+    apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }),
+  }
 })
 
 import { GET, POST } from './route'
 
 const today = new Date().toISOString().slice(0, 10)
 const post = (body: unknown, raw = false) =>
-  new Request('http://x/api/checkins', { method: 'POST', body: raw ? (body as string) : JSON.stringify(body) })
+  new Request('http://x/api/checkins', {
+    method: 'POST',
+    body: raw ? (body as string) : JSON.stringify(body),
+  })
 const valid = { mood: 4, energy: 3, soreness: 2 }
 
 beforeEach(() => {
@@ -82,7 +87,13 @@ describe('POST /api/checkins', () => {
     const res = await POST(post({ ...valid, sleep_h: 7.25, notes: '  tired legs ' }))
     expect(res.status).toBe(200)
     expect(rows).toEqual([
-      expect.objectContaining({ user_id: 'u1', date: today, mood: 4, sleep_h: 7.3, notes: 'tired legs' }),
+      expect.objectContaining({
+        user_id: 'u1',
+        date: today,
+        mood: 4,
+        sleep_h: 7.3,
+        notes: 'tired legs',
+      }),
     ])
   })
 

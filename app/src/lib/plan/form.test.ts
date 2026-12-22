@@ -10,7 +10,15 @@ const readiness = (score: number): ReadinessResult => ({
   ctl: 1,
   tsb: 0,
 })
-const ci = (over: Partial<{ date: string; mood: number; energy: number; soreness: number; sleep_h: number | null }> = {}) => ({
+const ci = (
+  over: Partial<{
+    date: string
+    mood: number
+    energy: number
+    soreness: number
+    sleep_h: number | null
+  }> = {}
+) => ({
   date: '2026-05-10',
   mood: 3,
   energy: 3,
@@ -29,13 +37,21 @@ describe('computeFormScore', () => {
   })
 
   it('neutral or happy check-ins never raise the score', () => {
-    const f = computeFormScore(readiness(40), [ci({ mood: 5, energy: 5, soreness: 1, sleep_h: 9 })], today)
+    const f = computeFormScore(
+      readiness(40),
+      [ci({ mood: 5, energy: 5, soreness: 1, sleep_h: 9 })],
+      today
+    )
     expect(f.score).toBe(40)
     expect(f.label).toBe('Tired')
   })
 
   it('low mood, low energy and high soreness lower it with reasons', () => {
-    const f = computeFormScore(readiness(80), [ci({ mood: 1, energy: 2, soreness: 5, sleep_h: 5 })], today)
+    const f = computeFormScore(
+      readiness(80),
+      [ci({ mood: 1, energy: 2, soreness: 5, sleep_h: 5 })],
+      today
+    )
     expect(f.score).toBe(80 - 15 - 15 - 25 - 5)
     expect(f.label).toBe('Very Fatigued')
     expect(f.reasons.join(' ')).toMatch(/mood/i)
@@ -45,12 +61,18 @@ describe('computeFormScore', () => {
   })
 
   it('clamps at 0', () => {
-    expect(computeFormScore(readiness(20), [ci({ mood: 1, energy: 1, soreness: 5 })], today).score).toBe(0)
+    expect(
+      computeFormScore(readiness(20), [ci({ mood: 1, energy: 1, soreness: 5 })], today).score
+    ).toBe(0)
   })
 
   it('ignores stale and future check-ins, uses the latest recent one', () => {
-    expect(computeFormScore(readiness(80), [ci({ date: '2026-05-07', soreness: 5 })], today).score).toBe(80)
-    expect(computeFormScore(readiness(80), [ci({ date: '2026-05-11', soreness: 5 })], today).score).toBe(80)
+    expect(
+      computeFormScore(readiness(80), [ci({ date: '2026-05-07', soreness: 5 })], today).score
+    ).toBe(80)
+    expect(
+      computeFormScore(readiness(80), [ci({ date: '2026-05-11', soreness: 5 })], today).score
+    ).toBe(80)
     const f = computeFormScore(
       readiness(80),
       [ci({ date: '2026-05-09', soreness: 5 }), ci({ date: '2026-05-10', soreness: 1 })],

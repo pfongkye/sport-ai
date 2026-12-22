@@ -28,7 +28,8 @@ export function parseCheckin(body: unknown, today: string): ParseResult {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
 
   const date = b.date === undefined || b.date === null ? today : b.date
-  if (!isIsoDate(date) || date > addDays(today, 1)) return { ok: false, key: 'api.checkinDateInvalid' }
+  if (!isIsoDate(date) || date > addDays(today, 1))
+    return { ok: false, key: 'api.checkinDateInvalid' }
 
   const mood = score(b.mood)
   const energy = score(b.energy)
@@ -39,7 +40,12 @@ export function parseCheckin(body: unknown, today: string): ParseResult {
 
   let sleep_h: number | null = null
   if (b.sleep_h !== undefined && b.sleep_h !== null) {
-    if (typeof b.sleep_h !== 'number' || !Number.isFinite(b.sleep_h) || b.sleep_h < 0 || b.sleep_h > 24) {
+    if (
+      typeof b.sleep_h !== 'number' ||
+      !Number.isFinite(b.sleep_h) ||
+      b.sleep_h < 0 ||
+      b.sleep_h > 24
+    ) {
       return { ok: false, key: 'api.checkinSleepInvalid' }
     }
     sleep_h = Math.round(b.sleep_h * 10) / 10

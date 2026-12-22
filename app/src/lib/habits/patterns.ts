@@ -97,7 +97,8 @@ function median(values: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
-const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0)
+const mean = (values: number[]) =>
+  values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0
 const isRun = (sport: string) => sport === 'run'
 
 /**
@@ -134,7 +135,8 @@ export function analyseHabits(activities: PatternActivity[], opts: PatternOption
   }
 
   // Complete weeks: Monday on/after window start, ending on a Sunday before today's week.
-  const firstMonday = mondayOf(windowStart) < windowStart ? addDays(mondayOf(windowStart), 7) : windowStart
+  const firstMonday =
+    mondayOf(windowStart) < windowStart ? addDays(mondayOf(windowStart), 7) : windowStart
   const lastMonday = addDays(mondayOf(opts.today), -7)
   const weeks: string[] = []
   for (let w = firstMonday; w <= lastMonday; w = addDays(w, 7)) weeks.push(w)
@@ -195,7 +197,9 @@ export function analyseHabits(activities: PatternActivity[], opts: PatternOption
   for (const w of weeks) {
     const runs = inWeeks.filter((s) => s.week === w && isRun(s.sport) && s.distance)
     if (runs.length < 2) continue
-    longDays.push(runs.reduce((best, r) => ((r.distance ?? 0) > (best.distance ?? 0) ? r : best)).weekday)
+    longDays.push(
+      runs.reduce((best, r) => ((r.distance ?? 0) > (best.distance ?? 0) ? r : best)).weekday
+    )
   }
   if (longDays.length >= 3) {
     const counts = new Array<number>(7).fill(0)
@@ -210,7 +214,9 @@ export function analyseHabits(activities: PatternActivity[], opts: PatternOption
   const restDays: number[] = []
   if (weeks.length >= MIN_WEEKS_FOR_HABITS) {
     for (let d = 0; d < 7; d++) {
-      const weeksWith = weeks.filter((w) => inWeeks.some((s) => s.week === w && s.weekday === d)).length
+      const weeksWith = weeks.filter((w) =>
+        inWeeks.some((s) => s.week === w && s.weekday === d)
+      ).length
       if (weeksWith / weeks.length <= REST_DAY_MAX_SHARE) restDays.push(d)
     }
   }
