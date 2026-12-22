@@ -426,6 +426,10 @@ export type _Database = {
           user_id: string
           ai_provider: AIProvider
           ai_model: string
+          ai_model_coach: string | null
+          ai_model_analyst: string | null
+          ai_model_nutrition: string | null
+          ai_model_meal: string | null
           ai_api_key_enc: string | null
           units: Units
           language: string
@@ -436,6 +440,10 @@ export type _Database = {
           user_id: string
           ai_provider?: AIProvider
           ai_model?: string
+          ai_model_coach?: string | null
+          ai_model_analyst?: string | null
+          ai_model_nutrition?: string | null
+          ai_model_meal?: string | null
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -445,6 +453,10 @@ export type _Database = {
         Update: {
           ai_provider?: AIProvider
           ai_model?: string
+          ai_model_coach?: string | null
+          ai_model_analyst?: string | null
+          ai_model_nutrition?: string | null
+          ai_model_meal?: string | null
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -626,6 +638,10 @@ export interface UserSettings {
   user_id: string
   ai_provider: AIProvider
   ai_model: string
+  ai_model_coach?: string | null
+  ai_model_analyst?: string | null
+  ai_model_nutrition?: string | null
+  ai_model_meal?: string | null
   ai_api_key_enc: string | null
   units: Units
   language: string

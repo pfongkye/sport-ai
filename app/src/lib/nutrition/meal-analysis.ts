@@ -1,6 +1,6 @@
 import { generateObject } from 'ai'
 import { z } from 'zod'
-import { DEFAULT_MODELS, resolveModel, resolveUserAISettings } from '@/lib/ai/provider'
+import { modelForRole, resolveModel, resolveUserAISettings } from '@/lib/ai/provider'
 import type { AIProvider } from '@/types/database'
 import { DEFAULT_LOCALE, LANGUAGE_NAMES, isLocale, type Locale } from '@/lib/i18n/locales'
 import { computeMealItems, FOOD_PROMPT_NAMES, sanitizeLabel, type MealItem, type MealItemInput } from './food-composition'
@@ -145,11 +145,10 @@ export async function identifyMeal(input: MealInput, deps: IdentifyDeps): Promis
   return items
 }
 
-/** The user's provider/model (their key first, then the system key). */
+/** The user's provider and meal model (the "Meal photo analysis" override, else their model), their key first, then the system key. */
 export async function resolveMealModel(userId: string): Promise<Omit<IdentifyDeps, 'generate'>> {
   const { settings, userApiKey } = await resolveUserAISettings(userId)
-  const provider: AIProvider = settings?.ai_provider ?? 'openai'
-  const modelId = settings?.ai_model ?? DEFAULT_MODELS[provider]
+  const { provider, modelId } = modelForRole(settings, 'meal')
   return { provider, modelId, model: resolveModel(provider, modelId, userApiKey) }
 }
 

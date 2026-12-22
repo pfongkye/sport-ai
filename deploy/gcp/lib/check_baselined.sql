@@ -14,4 +14,9 @@ SELECT '025_openrouter_provider.sql',
   EXISTS (SELECT 1 FROM pg_constraint
            WHERE conrelid = 'public.user_settings'::regclass AND contype = 'c'
              AND pg_get_constraintdef(oid) LIKE '%openrouter%')
+UNION ALL
+SELECT '026_ai_model_per_role.sql',
+  (SELECT count(*) FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'user_settings'
+      AND column_name IN ('ai_model_coach', 'ai_model_analyst', 'ai_model_nutrition', 'ai_model_meal')) = 4
 ORDER BY 1;

@@ -1,10 +1,10 @@
 import { Agent } from '@mastra/core/agent'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, AIProvider, UserSettings } from '@/types/database'
+import type { Database, UserSettings } from '@/types/database'
 import { buildNutritionTools } from '../tools/nutrition'
 import { buildNutritionSystemPrompt } from '../prompts/nutrition'
 import type { RecipeCard } from '@/lib/nutrition/cards'
-import { resolveModel } from '../provider'
+import { resolveModel, modelForRole } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 
@@ -24,8 +24,7 @@ interface BuildNutritionAgentParams {
  */
 export function buildNutritionAgent(params: BuildNutritionAgentParams): Agent {
   const { supabase, userId, settings, userApiKey, timeZone } = params
-  const provider: AIProvider = settings?.ai_provider ?? 'openai'
-  const modelId = settings?.ai_model ?? 'gpt-4o'
+  const { provider, modelId } = modelForRole(settings, 'nutrition')
   const model = resolveModel(provider, modelId, userApiKey)
   const today = localDateInTz(
     new Date(),

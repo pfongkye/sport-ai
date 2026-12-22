@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`025`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`026`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,16 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 113. Per-role AI models: four nullable overrides, same provider and key
+
+Settings > "AI models by role" (`components/settings/ai-model-roles.tsx`, `GET|PUT /api/settings/ai/models`) lets the athlete pick a model for Coach, Analyst, Nutritionist and Meal photo analysis. Columns `user_settings.ai_model_coach|analyst|nutrition|meal` (migration 026, nullable, NULL or blank means the default `ai_model`, length 1-100 CHECK).
+- Resolution: `modelForRole(settings, role)` in `lib/ai/models.ts` (client-safe) gives `{provider, modelId}`; used by `buildCoachAgent`, `buildAnalystAgent`, `buildNutritionAgent` and `resolveMealModel`. Not per-role (still `ai_model`): plan generation, activity parsing, chat summaries, recipe translations.
+- Overrides have no provider or key of their own. `parseRoleModelsInput` checks charset and length, and refuses `vendor/model` ids unless the saved provider is openrouter. `PUT /api/settings/ai` clears all four overrides when the provider changes and `DELETE` clears them (they are ids of the old provider).
+- The Meal slot needs an image-capable model (`modelSupportsVision`, else `api.nutritionNoVision`); the UI hint says so and `suggestionsForRole` lists only ids flagged "photos" on OpenRouter.
+- No column grants to `authenticated` (025 made grants explicit): the columns are read and written only with the service role. `resolveUserAISettings` retries without them on Postgres 42703/PGRST204, so deploying the app before migration 026 keeps everything working with no overrides; saving overrides then answers `db_schema`.
+- Apply 026: the "Apply DB migrations" workflow (`migrate.yml`, `deploy/gcp/migrate.sh`) or `docker exec -i sportai-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/026_ai_model_per_role.sql`. Re-runnable. Never `baseline_through` it (records the file without running it, see 112); `check_baselined` probes it.
+- e2e gotcha: Playwright reuses whatever listens on port 3100/54321 (`reuseExistingServer`), possibly another checkout's dev server. Use `E2E_APP_PORT` and `STUB_SUPABASE_PORT` for a private pair. Tests: `e2e/ai-model-roles.spec.ts` (screenshots in `docs/pr-screenshots/ai-model-per-role/`), `models.test.ts`, `settings-validation.test.ts`, `api/settings/ai/models/route.test.ts`, `nutrition/meal-model.test.ts`.
 
 ### 112. Migration baselined by mistake: `baseline_through` marks a file applied WITHOUT running it
 

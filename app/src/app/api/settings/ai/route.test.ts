@@ -148,10 +148,27 @@ describe('/api/settings/ai', () => {
     expect(updates).toHaveLength(0)
   })
 
+  it('clears the per-role overrides when the provider changes, keeps them otherwise', async () => {
+    row = { ai_provider: 'openai', ai_model: 'gpt-4o', ai_api_key_enc: null }
+    await put({ provider: 'openrouter', model: 'openai/gpt-4o-mini' })
+    expect(updates[0]).toMatchObject({ ai_provider: 'openrouter', ai_model_coach: null, ai_model_meal: null })
+    updates.length = 0
+    await put({ provider: 'openrouter', model: 'openai/gpt-5-mini' })
+    expect(updates[0]).not.toHaveProperty('ai_model_coach')
+  })
+
   it('DELETE removes the key and resets to the default', async () => {
     row = { ai_provider: 'openrouter', ai_model: 'a/b', ai_api_key_enc: `enc(${SECRET})` }
     const res = await DELETE()
-    expect(updates[0]).toEqual({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: 'gpt-4o' })
+    expect(updates[0]).toEqual({
+      ai_api_key_enc: null,
+      ai_provider: 'openai',
+      ai_model: 'gpt-4o',
+      ai_model_coach: null,
+      ai_model_analyst: null,
+      ai_model_nutrition: null,
+      ai_model_meal: null,
+    })
     expect(await res.json()).toEqual({ provider: 'openai', model: 'gpt-4o', hasKey: false, keyHint: null })
   })
 

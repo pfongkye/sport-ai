@@ -5,7 +5,10 @@ import { keyHint, parseAISettingsInput } from '@/lib/ai/settings-validation'
 import { classifySaveError, logSafe, ROW_MISSING, type ClassifiedError } from '@/lib/ai/settings-errors'
 import { verifyOpenRouterKey } from '@/lib/ai/verify-openrouter-key'
 import { apiError } from '@/lib/i18n/api-error'
+import { ROLE_COLUMNS } from '@/lib/ai/models'
 import type { AIProvider } from '@/types/database'
+
+const CLEARED_ROLE_COLUMNS = Object.fromEntries(Object.values(ROLE_COLUMNS).map((c) => [c, null]))
 
 export const runtime = 'nodejs'
 
@@ -67,11 +70,10 @@ export async function PUT(request: Request) {
   // A saved key belongs to the saved provider and must never go to another vendor. Switching
   // provider with a saved key and no new key is refused (nothing is written, the key is kept).
   // With no saved key the system key of the chosen provider is used, so the switch is allowed.
-  if (!input.apiKey) {
-    const { settings: before } = await resolveUserAISettings(user.id)
-    if (before?.ai_api_key_enc && before.ai_provider !== input.provider) {
-      return apiError('api.aiKeyRequiredOnSwitch', 409)
-    }
+  const { settings: before } = await resolveUserAISettings(user.id)
+  const providerChanged = !!before && before.ai_provider !== input.provider
+  if (!input.apiKey && before?.ai_api_key_enc && providerChanged) {
+    return apiError('api.aiKeyRequiredOnSwitch', 409)
   }
 
   // Reject a key OpenRouter refuses before anything is written. If OpenRouter cannot be reached the
@@ -88,6 +90,8 @@ export async function PUT(request: Request) {
     ai_provider: input.provider,
     ai_model: input.model,
   }
+  // Per-role overrides are model ids of the previous provider: a new provider starts from its default.
+  if (providerChanged) Object.assign(update, CLEARED_ROLE_COLUMNS)
   if (input.apiKey) {
     const { data: enc, error: encError } = await admin.rpc('encrypt_api_key', { key_text: input.apiKey })
     if (encError || typeof enc !== 'string') {
@@ -119,7 +123,7 @@ export async function DELETE() {
   const admin = await createAdminClient()
   const { error } = await admin
     .from('user_settings')
-    .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai })
+    .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai, ...CLEARED_ROLE_COLUMNS })
     .eq('user_id', user.id)
     .select('user_id')
     .maybeSingle()

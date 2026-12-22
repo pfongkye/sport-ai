@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { keyHint, parseAISettingsInput } from './settings-validation'
+import { keyHint, parseAISettingsInput, parseRoleModelsInput } from './settings-validation'
 
 describe('parseAISettingsInput', () => {
   it('accepts openrouter with a model and key (also the older gpt-4o-mini id), trimming the key', () => {
@@ -34,5 +34,23 @@ describe('keyHint', () => {
   it('returns only the last 4 characters', () => {
     expect(keyHint('sk-or-v1-secretabcd')).toBe('abcd')
     expect(keyHint(null)).toBeNull()
+  })
+})
+
+describe('parseRoleModelsInput', () => {
+  it('maps missing, null and blank to no override and trims ids', () => {
+    expect(parseRoleModelsInput({ coach: ' openai/gpt-5-mini ', analyst: '', nutrition: null }, 'openrouter')).toEqual({
+      ok: true,
+      models: { coach: 'openai/gpt-5-mini', analyst: null, nutrition: null, meal: null },
+    })
+  })
+  it('rejects bad charset, length and non-strings, naming the role', () => {
+    expect(parseRoleModelsInput({ meal: 'a b' }, 'openrouter')).toEqual({ ok: false, role: 'meal' })
+    expect(parseRoleModelsInput({ coach: 'x'.repeat(101) }, 'openrouter')).toEqual({ ok: false, role: 'coach' })
+    expect(parseRoleModelsInput({ analyst: 5 }, 'openrouter')).toEqual({ ok: false, role: 'analyst' })
+  })
+  it('accepts vendor/model ids only for OpenRouter', () => {
+    expect(parseRoleModelsInput({ meal: 'google/gemini-3.5-flash-lite' }, 'openai')).toEqual({ ok: false, role: 'meal' })
+    expect(parseRoleModelsInput({ meal: 'gpt-4o-mini' }, 'openai')).toMatchObject({ ok: true })
   })
 })

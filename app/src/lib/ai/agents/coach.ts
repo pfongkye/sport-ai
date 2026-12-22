@@ -1,6 +1,6 @@
 import { Agent } from '@mastra/core/agent'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, AIProvider, Profile, UserSettings } from '@/types/database'
+import type { Database, Profile, UserSettings } from '@/types/database'
 import type { ReadinessResult } from '@/types/activity'
 import { buildCoachTools } from '../tools'
 import type { RecipeCard } from '@/lib/nutrition/cards'
@@ -8,7 +8,7 @@ import { buildNutritionAgent, askNutritionAgent } from './nutrition'
 import { buildAnalystAgent, askAnalystAgent } from './analyst'
 import { textWithTablesStream, type StreamChunk } from '../analyst/stream'
 import { buildCoachSystemPrompt } from '../prompts/coach'
-import { resolveModel } from '../provider'
+import { resolveModel, modelForRole } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { formatLocalDateTime } from '@/lib/activities/started-at'
@@ -53,8 +53,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
   const settings =
     savedSettings && !savedSettings.language && isLocale(locale) ? { ...savedSettings, language: locale } : savedSettings
 
-  const provider: AIProvider = settings?.ai_provider ?? 'openai'
-  const modelId = settings?.ai_model ?? 'gpt-4o'
+  const { provider, modelId } = modelForRole(settings, 'coach')
   const model = resolveModel(provider, modelId, userApiKey)
 
   // The NutritionAgent is built on first use so chats that never ask about food pay nothing.

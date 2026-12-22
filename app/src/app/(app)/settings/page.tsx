@@ -7,7 +7,9 @@ import { NutritionPreferences } from '@/components/settings/nutrition-preference
 import { userNutritionPreferences } from '@/lib/ai/data/nutrition'
 import { DEFAULT_PREFERENCES } from '@/lib/nutrition/types'
 import { AIProviderSettings } from '@/components/settings/ai-provider-settings'
+import { AIModelRoles } from '@/components/settings/ai-model-roles'
 import { resolveUserAISettings, DEFAULT_MODELS } from '@/lib/ai/provider'
+import { AI_ROLES, ROLE_COLUMNS } from '@/lib/ai/models'
 import { keyHint } from '@/lib/ai/settings-validation'
 import { getT } from '@/lib/i18n/server'
 
@@ -58,6 +60,10 @@ export default async function SettingsPage({
     keyHint: ai?.settings?.ai_api_key_enc ? keyHint(ai.userApiKey) : null,
   }
 
+  const roleModels = Object.fromEntries(
+    AI_ROLES.map((r) => [r, ai?.settings?.[ROLE_COLUMNS[r]] ?? null])
+  ) as Record<(typeof AI_ROLES)[number], string | null>
+
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
       <div>
@@ -86,6 +92,13 @@ export default async function SettingsPage({
           {t('settings.ai.title')}
         </h2>
         <AIProviderSettings initial={aiView} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+          {t('settings.aiModels.title')}
+        </h2>
+        <AIModelRoles key={`${aiProvider}:${aiView.model}`} initial={roleModels} provider={aiProvider} defaultModel={aiView.model} />
       </section>
 
       <section className="space-y-3">
