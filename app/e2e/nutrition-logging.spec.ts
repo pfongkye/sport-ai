@@ -75,8 +75,12 @@ test('empty state, then type a meal, edit it, confirm and see intake vs target',
 test('a photo is downscaled to JPEG and uploaded as multipart', async ({ page, context, baseURL }, testInfo) => {
   await open(page, context, baseURL!, testInfo.project.name)
   await page.goto('/nutrition')
-  const input = page.getByTestId('meal-photo-input')
-  await expect(input).toHaveAttribute('capture', 'environment')
+  // Camera input forces the camera on phones; the gallery input must not have capture.
+  await expect(page.getByTestId('meal-photo-camera')).toHaveAttribute('capture', 'environment')
+  const input = page.getByTestId('meal-photo-gallery')
+  await expect(input).not.toHaveAttribute('capture')
+  await expect(page.getByRole('button', { name: /Take a photo/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Choose from gallery/ })).toBeVisible()
 
   const [req] = await Promise.all([
     page.waitForRequest('**/api/nutrition/analyze'),
@@ -86,6 +90,22 @@ test('a photo is downscaled to JPEG and uploaded as multipart', async ({ page, c
   expect(req.postDataBuffer()!.toString('latin1')).toContain('image/jpeg')
   await expect(page.getByTestId('meal-review')).toBeVisible()
 })
+
+for (const lang of ['en', 'fr']) {
+  test(`photo capture card offers camera and gallery (${lang})`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    await open(page, context, baseURL!, project, lang)
+    await page.goto('/nutrition')
+    const logger = page.getByTestId('meal-logger')
+    const [take, choose] = lang === 'fr' ? ['Prendre une photo', 'Choisir dans la galerie'] : ['Take a photo', 'Choose from gallery']
+    await expect(logger.getByRole('button', { name: take })).toBeVisible()
+    await expect(logger.getByRole('button', { name: choose })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    if (project === 'mobile-390x844') {
+      await logger.screenshot({ path: `../docs/pr-screenshots/nutrition-photo-picker/${project}-${lang}-capture-card.png`, style })
+    }
+  })
+}
 
 test('analysis failure shows the translated server message and keeps the text', async ({ page, context, baseURL }, testInfo) => {
   const project = testInfo.project.name
