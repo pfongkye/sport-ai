@@ -44,7 +44,8 @@ const toDraft = (i: AnalyzedItem): DraftItem => ({
 export function MealLogger() {
   const t = useT()
   const locale = useLocale()
-  const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -123,6 +124,12 @@ export function MealLogger() {
     await analyze({ body: form }, 'photo')
   }
 
+  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) void onPhoto(file)
+  }
+
   async function confirm() {
     setError(null)
     setPhase('saving')
@@ -198,21 +205,29 @@ export function MealLogger() {
               <Button type="button" className="min-h-11" disabled={busy || !text.trim()} onClick={analyzeText}>
                 {t('nutrition.log.analyze')}
               </Button>
-              <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => fileRef.current?.click()}>
-                <span aria-hidden>📷</span> {t('nutrition.log.photo')}
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => cameraRef.current?.click()}>
+                <span aria-hidden>📷</span> {t('nutrition.log.photoTake')}
               </Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => galleryRef.current?.click()}>
+                <span aria-hidden>🖼️</span> {t('nutrition.log.photoChoose')}
+              </Button>
+              {/* capture forces the camera on phones, so the gallery needs its own input without it */}
               <input
-                ref={fileRef}
+                ref={cameraRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 capture="environment"
                 className="hidden"
-                data-testid="meal-photo-input"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void onPhoto(file)
-                }}
+                data-testid="meal-photo-camera"
+                onChange={onPick}
+              />
+              <input
+                ref={galleryRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                className="hidden"
+                data-testid="meal-photo-gallery"
+                onChange={onPick}
               />
             </div>
             <p className="text-xs text-[var(--muted-foreground)]">{t('nutrition.log.photoHelp')}</p>
