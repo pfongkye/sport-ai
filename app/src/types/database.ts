@@ -421,6 +421,38 @@ export type _Database = {
           created_at?: string
         }
       }
+      daily_checkins: {
+        Row: {
+          user_id: string
+          date: string
+          mood: number
+          energy: number
+          soreness: number
+          sleep_h: number | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          date: string
+          mood: number
+          energy: number
+          soreness: number
+          sleep_h?: number | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          mood?: number
+          energy?: number
+          soreness?: number
+          sleep_h?: number | null
+          notes?: string | null
+          updated_at?: string
+        }
+      }
       user_settings: {
         Row: {
           user_id: string

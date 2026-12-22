@@ -19,4 +19,10 @@ SELECT '026_ai_model_per_role.sql',
   (SELECT count(*) FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'user_settings'
       AND column_name IN ('ai_model_coach', 'ai_model_analyst', 'ai_model_nutrition', 'ai_model_meal')) = 4
+UNION ALL
+SELECT '027_daily_checkins.sql',
+  (to_regclass('public.daily_checkins') IS NOT NULL
+   AND (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'daily_checkins'
+           AND column_name IN ('mood', 'energy', 'soreness', 'sleep_h', 'notes')) = 5)
 ORDER BY 1;
