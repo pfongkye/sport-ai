@@ -307,7 +307,9 @@ On github.com, open the repo **`pfongkye/sport-ai`** →
 | `GCP_WIF_PROVIDER` | `projects/123456789/locations/global/workloadIdentityPools/github-actions/providers/github` | WIF provider resource name from setup step 6. Stored as a secret to keep the project number out of logs. |
 | `GCP_DEPLOY_SA` | `sportai-deployer@your-project.iam.gserviceaccount.com` | Deploy service-account email the workflow impersonates. |
 
-> **Do NOT put app runtime secrets in GitHub.** `OPENAI_API_KEY`,
+| `CRON_SECRET` | optional | `openssl rand -hex 32` | Bearer token the "Weekly habits tick" workflow sends to `/api/cron/weekly-habits`. Same value as the Secret Manager secret `CRON_SECRET` (see "Weekly recommendation tick"). |
+
+> **Do NOT put app runtime secrets in GitHub** (the one exception is `CRON_SECRET`, which the tick workflow must send). `OPENAI_API_KEY`,
 > `SUPABASE_SERVICE_ROLE_KEY`, `ORS_API_KEY`, and `STRAVA_CLIENT_SECRET` live **only in GCP Secret
 > Manager** and are mounted into Cloud Run at deploy time via `--set-secrets`.
 > Duplicating them in GitHub would be redundant and a bigger leak surface.
@@ -323,6 +325,9 @@ On github.com, open the repo **`pfongkye/sport-ai`** →
 | `NEXT_PUBLIC_APP_URL` | **required** | `https://sportai-app-xxxx.europe-west1.run.app` | The Cloud Run app URL (auth redirects + Strava callback). Get it after the first deploy. |
 | `ALLOWED_EMAILS` | optional | `you@example.com,teammate@example.com` | Login allow-list (exact emails, comma-separated). **Leave unset to allow anyone with a Google login. If you set it, include your OWN email or you'll lock yourself out.** |
 | `STRAVA_CLIENT_ID` | optional | `123456` | Strava import client id (not sensitive). Only set it if you want Strava enabled — and make sure `STRAVA_CLIENT_SECRET` exists in Secret Manager. |
+
+| `APP_URL` | optional | `https://sportai-app-xxxx.europe-west1.run.app` | Base URL the weekly tick calls. Unset: the tick skips. |
+| `CRON_ENABLED` | optional | `true` | Mounts the Secret Manager secret `CRON_SECRET` into Cloud Run on deploy (must exist). Unset: the cron route answers 503. |
 
 > `ANON_KEY` and `GCP_WIF_PROVIDER` classification is deliberate:
 > - `ANON_KEY` is a **variable** — the anon key is public by design (it ships in the
@@ -382,6 +387,39 @@ The one intentional CI improvement: the script uses only `:latest`; CI tags and 
 
 > CI does not move `:latest`: re-pointing an existing tag needs `artifactregistry.tags.delete`
 > (repoAdmin), which the least-privilege `artifactregistry.writer` role lacks. Nothing deploys `:latest` from CI.
+
+---
+
+## Weekly recommendation tick
+
+The habits agent prepares a replan PREVIEW for each athlete every week (Monday 05:00 in the athlete's
+time zone). It never applies anything: the athlete sees "Your weekly recommendation is ready" on the
+Plan page and reviews it. Migration `029_weekly_agent_runs.sql` must be applied first (manual, see below).
+
+Why a GitHub Actions tick: Cloud Run may be scaled to zero or down for hours, so an in-app timer does not
+survive. The run state is in the database (`weekly_agent_runs`), and `.github/workflows/weekly-habits.yml`
+calls `POST /api/cron/weekly-habits` every hour (`7 * * * *`). That tick is the catch-up (a run missed
+because the app was down is done by the next tick, planning only the days left) and the retry clock
+(4 attempts in total: retries after 15 min, 1 h and 4 h, rounded up to the next hourly tick; after the 4th
+failure the rule-based fallback preview is stored).
+
+One-time setup:
+
+```bash
+openssl rand -hex 32                      # the secret value
+printf '%s' "<value>" | gcloud secrets create CRON_SECRET --data-file=- --replication-policy=automatic
+# existing secret: printf '%s' "<value>" | gcloud secrets versions add CRON_SECRET --data-file=-
+```
+
+1. Variable `CRON_ENABLED=true` (mounts the secret on the next CI deploy). The manual script
+   `04_deploy_app_cloudrun.sh` does the same when `CRON_SECRET` is exported.
+2. GitHub **secret** `CRON_SECRET` (same value) and **variable** `APP_URL` (the Cloud Run URL).
+3. Redeploy, then run the "Weekly habits tick" workflow once with *Run workflow*. The response is
+   `{processed, succeeded, failed, gaveUp, skipped}`. Missing token: 401. `CRON_SECRET` not mounted: 503.
+
+Alternative: Cloud Scheduler with an HTTP target `POST <APP_URL>/api/cron/weekly-habits`, header
+`Authorization: Bearer <value>`, schedule `7 * * * *`, attempt deadline 330 s. Use one trigger, not both
+(a second one is harmless because runs are claimed atomically, but pointless).
 
 ---
 
