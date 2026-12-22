@@ -3,13 +3,12 @@ import { makeFakeSupabase } from '@/lib/plan/__fixtures__/fake-supabase'
 
 let user: { id: string } | null = { id: 'u1' }
 type Fake = ReturnType<typeof makeFakeSupabase>
-let client: Fake['client']
-let tables: Fake['tables']
+let fake: Fake
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user } }) },
-    from: (t: string) => (client as Fake['client']).from(t),
+    from: (t: string) => fake.client.from(t),
   }),
 }))
 vi.mock('@/lib/plan/session-guard', () => ({ getAthleteToday: async () => '2026-10-14' }))
@@ -20,7 +19,7 @@ const req = () => new Request('http://x/api/plan/replan/recommendation')
 
 beforeEach(() => {
   user = { id: 'u1' }
-  ;({ client, tables } = makeFakeSupabase({
+  fake = makeFakeSupabase({
     tables: {
       weekly_agent_runs: [
         {
@@ -39,7 +38,7 @@ beforeEach(() => {
         },
       ],
     },
-  }))
+  })
 })
 
 describe('GET /api/plan/replan/recommendation', () => {
@@ -64,7 +63,7 @@ describe('GET /api/plan/replan/recommendation', () => {
 
   it('POST marks only the own current-week run as seen', async () => {
     expect((await POST(req())).status).toBe(200)
-    const rows = tables.weekly_agent_runs as { user_id: string; seen_at: string | null }[]
+    const rows = fake.tables.weekly_agent_runs as { user_id: string; seen_at: string | null }[]
     expect(rows.find((r) => r.user_id === 'u1')!.seen_at).not.toBeNull()
     expect(rows.find((r) => r.user_id === 'u2')!.seen_at).toBeNull()
     expect((await (await GET(req())).json()).run.seen).toBe(true)
