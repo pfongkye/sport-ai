@@ -13,6 +13,7 @@ import type { ActivePlan } from '@/lib/plan/load-plan'
 import { GeneratePlanForm } from './generate-plan-form'
 import { PlanRecap } from './plan-recap'
 import { ActivityCard } from './activity-card'
+import { ReplanPanel } from './replan-panel'
 import { SessionCard } from './session-card'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { friendlyApiError } from '@/lib/i18n/friendly-error'
@@ -218,6 +219,14 @@ export function PlanView({ active, defaultGoal }: Props) {
               <ChevronIcon direction="right" />
             </Button>
           </div>
+
+          {addDays(week.weekStart, 6) >= today && (
+            <ReplanPanel key={week.weekStart} weekStart={week.weekStart} onDone={(m) => {
+                setAnnounce(m)
+                setNote(m)
+              }}
+            />
+          )}
 
           <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7 short-landscape:grid-cols-2">
             {week.days.map((day) => {
