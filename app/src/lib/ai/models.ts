@@ -55,3 +55,45 @@ export const AVAILABLE_MODELS: Record<AIProvider, { id: string; label: string }[
     { id: 'openai/gpt-4o-mini', label: 'GPT-4o Mini (older, still works)' },
   ],
 }
+
+/** The four places a model is chosen. Each can override the provider's model (same provider, same key). */
+export const AI_ROLES = ['coach', 'analyst', 'nutrition', 'meal'] as const
+export type AIRole = (typeof AI_ROLES)[number]
+
+/** `user_settings` column holding the optional override of each role (NULL = use the default model). */
+export const ROLE_COLUMNS = {
+  coach: 'ai_model_coach',
+  analyst: 'ai_model_analyst',
+  nutrition: 'ai_model_nutrition',
+  meal: 'ai_model_meal',
+} as const satisfies Record<AIRole, string>
+
+type RoleSettings = Partial<{
+  ai_provider: AIProvider | null
+  ai_model: string | null
+  ai_model_coach: string | null
+  ai_model_analyst: string | null
+  ai_model_nutrition: string | null
+  ai_model_meal: string | null
+}>
+
+/**
+ * Provider and model id for a role: the role override when set, else the athlete's model, else the
+ * provider default. Overrides always use the saved provider (and its key).
+ */
+export function modelForRole(
+  settings: RoleSettings | null | undefined,
+  role: AIRole
+): { provider: AIProvider; modelId: string } {
+  const provider: AIProvider = settings?.ai_provider ?? 'openai'
+  const override = settings?.[ROLE_COLUMNS[role]]?.trim()
+  return { provider, modelId: override || settings?.ai_model || DEFAULT_MODELS[provider] }
+}
+
+/** Suggestions for a role. Meal photos need image input, so on OpenRouter only the ids flagged "photos" are listed. */
+export function suggestionsForRole(provider: AIProvider, role: AIRole) {
+  const all = AVAILABLE_MODELS[provider]
+  return role === 'meal' && provider === 'openrouter'
+    ? all.filter((m) => m.label.includes('photos') && !m.label.includes('no photos'))
+    : all
+}

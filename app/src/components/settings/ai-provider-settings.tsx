@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,7 @@ const fieldClass =
 /** Provider, model and API key. The key is write-only: the server returns only whether one is saved and its last 4 characters. */
 export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
   const t = useT()
+  const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [provider, setProvider] = useState<AIProvider>(initial.provider)
   const [model, setModel] = useState(initial.model)
@@ -70,6 +72,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
       setProvider(next.provider)
       setModel(next.model)
       setApiKey('')
+      router.refresh() // the per-role models section depends on the provider (a provider change clears overrides)
       setMessage({ text: next.verified === false ? t('settings.ai.savedUnverified') : t('settings.ai.saved'), error: false })
     } catch {
       setMessage({ text: t('settings.ai.networkError'), error: true })
@@ -93,6 +96,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
       setProvider(next.provider)
       setModel(next.model)
       setApiKey('')
+      router.refresh()
       setMessage({ text: t('settings.ai.removed'), error: false })
     } catch {
       setMessage({ text: t('settings.ai.networkError'), error: true })

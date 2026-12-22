@@ -1,9 +1,9 @@
 import { Agent } from '@mastra/core/agent'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, AIProvider, UserSettings } from '@/types/database'
+import type { Database, UserSettings } from '@/types/database'
 import { buildAnalystTools } from '../tools/analyst'
 import { buildAnalystSystemPrompt } from '../prompts/analyst'
-import { resolveModel } from '../provider'
+import { resolveModel, modelForRole } from '../provider'
 import { localDateInTz } from '@/lib/plan/dates'
 import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { DEFAULT_LOCALE, isLocale } from '@/lib/i18n/locales'
@@ -33,8 +33,7 @@ export function buildAnalystAgent(params: BuildAnalystAgentParams): Agent {
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const units = settings?.units ?? 'metric'
 
-  const provider: AIProvider = settings?.ai_provider ?? 'openai'
-  const modelId = settings?.ai_model ?? 'gpt-4o'
+  const { provider, modelId } = modelForRole(settings, 'analyst')
 
   return new Agent({
     id: 'AnalystAgent',

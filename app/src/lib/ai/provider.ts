@@ -4,7 +4,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createAdminClient } from '@/lib/supabase/server'
 import type { AIProvider, UserSettings } from '@/types/database'
 
-export { DEFAULT_MODELS, AVAILABLE_MODELS } from './models'
+export { DEFAULT_MODELS, AVAILABLE_MODELS, modelForRole } from './models'
 
 /**
  * Fetches user AI settings and decrypts their API key server-side.
@@ -16,11 +16,12 @@ export async function resolveUserAISettings(userId: string): Promise<{
 }> {
   const supabase = await createAdminClient()
 
-  const { data: settings, error } = await supabase
-    .from('user_settings')
-    .select('ai_provider, ai_model, ai_api_key_enc, units, language, timezone, updated_at, user_id')
-    .eq('user_id', userId)
-    .single()
+  const base = 'ai_provider, ai_model, ai_api_key_enc, units, language, timezone, updated_at, user_id'
+  const read = (columns: string) => supabase.from('user_settings').select(columns).eq('user_id', userId).single()
+  let { data, error } = await read(`${base}, ai_model_coach, ai_model_analyst, ai_model_nutrition, ai_model_meal`)
+  // Migration 026 (per-role models) not applied yet: keep everything else working without overrides.
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ data, error } = await read(base))
+  const settings = data as unknown as UserSettings | null
 
   if (error || !settings) {
     return { settings: null, userApiKey: null }

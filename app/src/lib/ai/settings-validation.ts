@@ -1,5 +1,5 @@
 import type { AIProvider } from '@/types/database'
-import { DEFAULT_MODELS } from './models'
+import { AI_ROLES, DEFAULT_MODELS, type AIRole } from './models'
 
 export const AI_PROVIDERS: readonly AIProvider[] = ['openai', 'anthropic', 'google', 'mistral', 'openrouter']
 
@@ -44,4 +44,33 @@ export function parseAISettingsInput(body: unknown): AISettingsInput {
 /** Last 4 characters of a key, the only part ever sent back to the browser. */
 export function keyHint(key: string | null): string | null {
   return key ? key.slice(-4) : null
+}
+
+export type RoleModels = Record<AIRole, string | null>
+export type RoleModelsInput = { ok: true; models: RoleModels } | { ok: false; role: AIRole }
+
+/**
+ * Validates the per-role overrides of a PUT body (`{coach, analyst, nutrition, meal}`). A missing,
+ * null or blank value means "no override" (the default model is used). An override has no provider
+ * of its own: it runs on the saved provider, so a `vendor/model` id is only accepted for OpenRouter.
+ */
+export function parseRoleModelsInput(body: unknown, provider: AIProvider): RoleModelsInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const models = {} as RoleModels
+  for (const role of AI_ROLES) {
+    const raw = b[role]
+    if (raw === undefined || raw === null) {
+      models[role] = null
+      continue
+    }
+    if (typeof raw !== 'string') return { ok: false, role }
+    const id = raw.trim()
+    if (!id) {
+      models[role] = null
+      continue
+    }
+    if (!MODEL_RE.test(id) || (provider !== 'openrouter' && id.includes('/'))) return { ok: false, role }
+    models[role] = id
+  }
+  return { ok: true, models }
 }

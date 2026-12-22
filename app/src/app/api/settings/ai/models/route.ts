@@ -1,0 +1,71 @@
+import { NextResponse } from 'next/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { resolveUserAISettings } from '@/lib/ai/provider'
+import { AI_ROLES, ROLE_COLUMNS, type AIRole } from '@/lib/ai/models'
+import { parseRoleModelsInput, type RoleModels } from '@/lib/ai/settings-validation'
+import { classifySaveError, logSafe, ROW_MISSING, type ClassifiedError } from '@/lib/ai/settings-errors'
+import { apiError } from '@/lib/i18n/api-error'
+
+export const runtime = 'nodejs'
+
+/**
+ * Optional model per role (coach, analyst, nutritionist, meal photo analysis). A null role uses the
+ * athlete's model from /api/settings/ai. Overrides always run on the saved provider and key.
+ */
+
+async function currentUser() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  return user
+}
+
+type Row = Partial<Record<(typeof ROLE_COLUMNS)[AIRole], string | null>> | null | undefined
+
+function view(row: Row): RoleModels {
+  const out = {} as RoleModels
+  for (const role of AI_ROLES) out[role] = row?.[ROLE_COLUMNS[role]] ?? null
+  return out
+}
+
+function failure(c: ClassifiedError, error: { code?: string | null; message?: string | null } | null) {
+  console.error('[settings/ai/models] save failed', { code: c.code, pg: error?.code ?? null, message: logSafe(error?.message) })
+  return apiError(c.messageKey, c.status, { code: c.code })
+}
+
+export async function GET() {
+  const user = await currentUser()
+  if (!user) return apiError('api.unauthorized', 401)
+  const { settings } = await resolveUserAISettings(user.id)
+  return NextResponse.json({ models: view(settings) }, { headers: { 'Cache-Control': 'no-store' } })
+}
+
+export async function PUT(request: Request) {
+  const user = await currentUser()
+  if (!user) return apiError('api.unauthorized', 401)
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return apiError('api.invalidJson', 400)
+  }
+  const { settings } = await resolveUserAISettings(user.id)
+  const input = parseRoleModelsInput(body, settings?.ai_provider ?? 'openai')
+  if (!input.ok) return apiError('api.aiInvalidRoleModel', 400, { code: 'invalid_model', role: input.role })
+
+  const update = {} as Record<(typeof ROLE_COLUMNS)[AIRole], string | null>
+  for (const role of AI_ROLES) update[ROLE_COLUMNS[role]] = input.models[role]
+
+  const admin = await createAdminClient()
+  const { data: saved, error } = await admin
+    .from('user_settings')
+    .update(update)
+    .eq('user_id', user.id)
+    .select(Object.values(ROLE_COLUMNS).join(', '))
+    .maybeSingle()
+  if (error) return failure(classifySaveError(error, 'save'), error)
+  if (!saved) return failure(ROW_MISSING, { code: null, message: 'no user_settings row' })
+  return NextResponse.json({ models: view(saved as Row) }, { headers: { 'Cache-Control': 'no-store' } })
+}
