@@ -61,10 +61,21 @@ export function isOpen(row: Pick<RunRow, 'status'>): boolean {
   return row.status !== 'succeeded' && row.status !== 'gave_up'
 }
 
+/** A crashed run (lease expired) that already used every attempt: never rerun the agent. */
+export function isStaleAtCap(row: RunRow, now: Date): boolean {
+  return (
+    row.status === 'running' &&
+    row.attempts >= MAX_ATTEMPTS &&
+    !!row.started_at &&
+    Date.parse(row.started_at) <= now.getTime() - LEASE_MS
+  )
+}
+
 /** Whether a tick may start (or restart) this row now. */
 export function isClaimable(row: RunRow, now: Date): boolean {
   const t = now.getTime()
   if (row.status === 'running') {
+    if (row.attempts >= MAX_ATTEMPTS) return false
     return !!row.started_at && Date.parse(row.started_at) <= t - LEASE_MS
   }
   if (row.status !== 'pending' && row.status !== 'failed') return false

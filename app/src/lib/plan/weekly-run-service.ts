@@ -21,6 +21,7 @@ import {
   MAX_ATTEMPTS,
   currentWeekStart,
   isClaimable,
+  isStaleAtCap,
   isDue,
   nextAttemptAt,
   planCoversWeek,
@@ -38,7 +39,12 @@ export interface WeeklyRunDeps {
   now?: Date
   store?: RunStore
   /** Builds the preview. `propose` null means the deterministic fallback. */
-  preview?: (c: Candidate, weekStart: string, propose: ReplanProposer | null, now: Date) => Promise<ReplanPreview>
+  preview?: (
+    c: Candidate,
+    weekStart: string,
+    propose: ReplanProposer | null,
+    now: Date
+  ) => Promise<ReplanPreview>
   /** null = AI not configured for this athlete. Throws when the setup is broken. */
   buildProposer?: (userId: string, tz: string | null) => Promise<ReplanProposer | null>
   maxAthletes?: number
@@ -57,7 +63,9 @@ async function defaultBuildProposer(
   const { settings, userApiKey } = await resolveUserAISettings(userId)
   const { provider } = modelForRole(settings, 'habits')
   if (!isAiConfigured(provider, userApiKey)) return null
-  return agentProposer(buildHabitsAgent({ supabase: admin, userId, settings, userApiKey, timeZone: tz }))
+  return agentProposer(
+    buildHabitsAgent({ supabase: admin, userId, settings, userApiKey, timeZone: tz })
+  )
 }
 
 const errorText = (err: unknown) =>
@@ -103,6 +111,23 @@ export async function runWeeklyHabits(deps: WeeklyRunDeps = {}): Promise<WeeklyR
   for (const { c, weekStart } of due) {
     if (summary.processed >= maxAthletes || Date.now() > deadline) break
     let run: RunRecord | null | undefined = byKey.get(key(c.userId, weekStart))
+    if (run && isStaleAtCap(run, now)) {
+      // Crashed on the last attempt: do not call the agent again, store the fallback and stop.
+      try {
+        await giveUp(
+          c,
+          weekStart,
+          'Run interrupted on the last attempt',
+          now,
+          { store, preview },
+          summary
+        )
+      } catch (err) {
+        console.error('[weekly-habits] give-up failed', c.userId, errorText(err))
+        summary.skipped++
+      }
+      continue
+    }
     if (run && !isClaimable(run, now)) {
       summary.skipped++
       continue
@@ -151,25 +176,41 @@ async function execute(
       await d.store.finish(
         c.userId,
         weekStart,
-        { status: 'failed', next_attempt_at: retryAt.toISOString(), last_error: message, preview: null },
+        {
+          status: 'failed',
+          next_attempt_at: retryAt.toISOString(),
+          last_error: message,
+          preview: null,
+        },
         new Date()
       )
       summary.failed++
       return
     }
-    // Last attempt failed: store the deterministic suggestions so the athlete still gets something.
-    let fallback: ReplanPreview | null = null
-    try {
-      fallback = await d.preview(c, weekStart, null, now)
-    } catch (fbErr) {
-      console.error('[weekly-habits] fallback preview failed', errorText(fbErr))
-    }
-    await d.store.finish(
-      c.userId,
-      weekStart,
-      { status: 'gave_up', next_attempt_at: null, last_error: message, preview: fallback },
-      new Date()
-    )
-    summary.gaveUp++
+    await giveUp(c, weekStart, message, now, d, summary)
   }
+}
+
+async function giveUp(
+  c: Candidate,
+  weekStart: string,
+  message: string,
+  now: Date,
+  d: Required<Pick<WeeklyRunDeps, 'store' | 'preview'>>,
+  summary: WeeklyRunSummary
+) {
+  // Store the deterministic suggestions so the athlete still gets something.
+  let fallback: ReplanPreview | null = null
+  try {
+    fallback = await d.preview(c, weekStart, null, now)
+  } catch (fbErr) {
+    console.error('[weekly-habits] fallback preview failed', errorText(fbErr))
+  }
+  await d.store.finish(
+    c.userId,
+    weekStart,
+    { status: 'gave_up', next_attempt_at: null, last_error: message, preview: fallback },
+    new Date()
+  )
+  summary.gaveUp++
 }

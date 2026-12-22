@@ -43,7 +43,9 @@ CREATE POLICY "weekly_agent_runs: users can mark own seen"
 -- Explicit grants (column privileges are explicit since 025). No anon access, no insert or delete
 -- for the athlete, and the only column the athlete may change is seen_at.
 REVOKE ALL ON public.weekly_agent_runs FROM anon, authenticated;
-GRANT SELECT ON public.weekly_agent_runs TO authenticated;
+-- last_error (provider error text) is deliberately not readable by the athlete.
+GRANT SELECT (id, user_id, week_start, status, attempts, next_attempt_at, preview, seen_at, started_at, finished_at, created_at, updated_at)
+  ON public.weekly_agent_runs TO authenticated;
 GRANT UPDATE (seen_at) ON public.weekly_agent_runs TO authenticated;
 GRANT ALL ON public.weekly_agent_runs TO service_role;
 

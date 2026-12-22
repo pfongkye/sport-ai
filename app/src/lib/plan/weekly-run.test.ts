@@ -4,6 +4,7 @@ import {
   MAX_ATTEMPTS,
   currentWeekStart,
   isClaimable,
+  isStaleAtCap,
   isDue,
   nextAttemptAt,
   planCoversWeek,
@@ -78,10 +79,16 @@ describe('plan eligibility and claimability', () => {
   it('claims pending rows, and failed rows only once the backoff passed', () => {
     expect(isClaimable(row(), now)).toBe(true)
     expect(
-      isClaimable(row({ status: 'failed', attempts: 1, next_attempt_at: '2026-10-12T05:15:00Z' }), now)
+      isClaimable(
+        row({ status: 'failed', attempts: 1, next_attempt_at: '2026-10-12T05:15:00Z' }),
+        now
+      )
     ).toBe(false)
     expect(
-      isClaimable(row({ status: 'failed', attempts: 1, next_attempt_at: '2026-10-12T05:05:00Z' }), now)
+      isClaimable(
+        row({ status: 'failed', attempts: 1, next_attempt_at: '2026-10-12T05:05:00Z' }),
+        now
+      )
     ).toBe(true)
   })
 
@@ -92,7 +99,19 @@ describe('plan eligibility and claimability', () => {
   })
 
   it('reclaims a running row only after the lease expired', () => {
-    expect(isClaimable(row({ status: 'running', started_at: '2026-10-12T05:05:00Z' }), now)).toBe(false)
-    expect(isClaimable(row({ status: 'running', started_at: '2026-10-12T04:55:00Z' }), now)).toBe(true)
+    expect(isClaimable(row({ status: 'running', started_at: '2026-10-12T05:05:00Z' }), now)).toBe(
+      false
+    )
+    expect(isClaimable(row({ status: 'running', started_at: '2026-10-12T04:55:00Z' }), now)).toBe(
+      true
+    )
+  })
+
+  it('does not reclaim a stale running row that used every attempt', () => {
+    const stale = row({ status: 'running', attempts: 4, started_at: '2026-10-12T04:55:00Z' })
+    expect(isClaimable(stale, now)).toBe(false)
+    expect(isStaleAtCap(stale, now)).toBe(true)
+    expect(isStaleAtCap({ ...stale, started_at: '2026-10-12T05:05:00Z' }, now)).toBe(false)
+    expect(isStaleAtCap({ ...stale, attempts: 2 }, now)).toBe(false)
   })
 })

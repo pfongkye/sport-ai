@@ -39,6 +39,7 @@ export interface RunStore {
   finish(userId: string, weekStart: string, patch: FinishPatch, now: Date): Promise<void>
 }
 
+const RUN_ID_CHUNK = 100
 const RUN_COLUMNS = 'user_id, week_start, status, attempts, next_attempt_at, started_at'
 
 export function supabaseRunStore(admin: SupabaseClient<Database>): RunStore {
@@ -77,20 +78,30 @@ export function supabaseRunStore(admin: SupabaseClient<Database>): RunStore {
 
     async getRuns(userIds, weekStarts) {
       if (!userIds.length) return []
-      const { data, error } = await admin
-        .from('weekly_agent_runs')
-        .select(RUN_COLUMNS)
-        .in('user_id', userIds)
-        .in('week_start', weekStarts)
-      if (error) throw new Error(`Failed to read runs: ${error.message}`)
-      return (data ?? []) as RunRecord[]
+      // Chunked: ids travel in the GET query string and a long list can exceed the gateway limit.
+      const out: RunRecord[] = []
+      for (let i = 0; i < userIds.length; i += RUN_ID_CHUNK) {
+        const { data, error } = await admin
+          .from('weekly_agent_runs')
+          .select(RUN_COLUMNS)
+          .in('user_id', userIds.slice(i, i + RUN_ID_CHUNK))
+          .in('week_start', weekStarts)
+        if (error) throw new Error(`Failed to read runs: ${error.message}`)
+        out.push(...((data ?? []) as RunRecord[]))
+      }
+      return out
     },
 
     async ensureRun(userId, weekStart, now) {
       const { error } = await admin
         .from('weekly_agent_runs')
         .upsert(
-          { user_id: userId, week_start: weekStart, status: 'pending', next_attempt_at: now.toISOString() },
+          {
+            user_id: userId,
+            week_start: weekStart,
+            status: 'pending',
+            next_attempt_at: now.toISOString(),
+          },
           { onConflict: 'user_id,week_start', ignoreDuplicates: true }
         )
       if (error) throw new Error(`Failed to create run: ${error.message}`)
