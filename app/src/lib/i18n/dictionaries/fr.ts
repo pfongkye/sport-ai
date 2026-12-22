@@ -810,6 +810,7 @@ export const fr: Dictionary = {
   'replan.button': "Replanifier cette semaine",
   'replan.title': "Replanifier cette semaine",
   'replan.intro': "Dites-nous comment vous vous sentez et nous proposerons des changements pour le reste de la semaine. Rien ne change tant que vous n'appliquez pas.",
+  'replan.preview.range': "Seuls les jours restants sont pris en compte : du {from} au {to}. Les jours déjà passés restent inchangés.",
   'replan.form.optional': "Facultatif. Renseignez les trois pour enregistrer un bilan.",
   'replan.form.mood': "Humeur",
   'replan.form.moodHint': "1 = bas, 5 = excellent",

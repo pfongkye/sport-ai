@@ -801,6 +801,7 @@ export const en = {
   'replan.button': "Replan this week",
   'replan.title': "Replan this week",
   'replan.intro': "Tell us how you feel and we will propose changes for the rest of the week. Nothing changes until you apply.",
+  'replan.preview.range': "Only the remaining days are considered: {from} to {to}. Days already done are left as they are.",
   'replan.form.optional': "Optional. Fill in all three to save a check-in.",
   'replan.form.mood': "Mood",
   'replan.form.moodHint': "1 = low, 5 = great",

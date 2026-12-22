@@ -221,3 +221,52 @@ describe('fallbackProposal', () => {
     expect(fallbackProposal({ ctx: ctx(), forecast: null, t })).toEqual([])
   })
 })
+
+describe('days already done', () => {
+  it('refuses to change or move onto a past day', () => {
+    const r = validateProposal(
+      [
+        { sessionId: 'past', change: 'swap_to_easy' },
+        { sessionId: 'easy', change: 'move', newDate: '2026-10-13' },
+      ],
+      ctx()
+    )
+    expect(r.accepted).toEqual([])
+    expect(r.rejected).toHaveLength(2)
+  })
+
+  it('still counts done sessions in the week volume cap', () => {
+    // Past and done sessions are in the baseline: moving keeps the total, so it passes.
+    const ok = validateProposal(
+      [{ sessionId: 'easy', change: 'move', newDate: '2026-10-14' }],
+      ctx()
+    )
+    expect(ok.accepted).toHaveLength(1)
+    // A done session cannot be shortened to free volume.
+    const bad = validateProposal([{ sessionId: 'done', change: 'shorten' }], ctx())
+    expect(bad.accepted).toEqual([])
+  })
+
+  it('fallback never proposes a move onto a past day', () => {
+    const wet = (date: string): DayForecast => ({
+      date,
+      tminC: 9,
+      tmaxC: 12,
+      precipMm: 20,
+      precipProbPct: 95,
+      windKph: 10,
+      weatherCode: 65,
+      slots: { morning: null, midday: null, evening: null },
+    })
+    const dry = { ...wet('2026-10-12'), precipMm: 0, precipProbPct: 0, weatherCode: 1 }
+    const forecast = [
+      dry,
+      { ...dry, date: '2026-10-13' },
+      wet('2026-10-14'),
+      wet('2026-10-15'),
+      { ...dry, date: '2026-10-16' },
+    ]
+    const items = fallbackProposal({ ctx: ctx(), forecast, t: makeT('en') })
+    for (const i of items) expect(i.newDate! >= TODAY).toBe(true)
+  })
+})

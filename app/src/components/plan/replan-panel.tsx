@@ -435,6 +435,12 @@ function PreviewBody({
   const count = preview.changes.filter((c) => picked.has(c.sessionId)).length
   return (
     <div className="space-y-3">
+      <p className="text-xs text-[var(--muted-foreground)]" data-testid="replan-range">
+        {t('replan.preview.range', {
+          from: dayLabel(preview.fromDate, locale),
+          to: dayLabel(preview.weekEnd, locale),
+        })}
+      </p>
       <p className="text-sm break-words text-[var(--foreground)]">{preview.summary}</p>
       <p className="text-xs text-[var(--muted-foreground)]">
         {t('replan.preview.form', {

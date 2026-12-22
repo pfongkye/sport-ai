@@ -19,6 +19,7 @@ export function buildHabitsSystemPrompt(params: { today: string; locale?: string
 - Never schedule on an unavailable weekday. Never put two hard sessions (intervals, tempo, long run, race, heart-rate zone 4 or 5) on consecutive days. Never increase the week's distance or duration. Only sessions marked editable can change.
 - Low form (Tired or Very Fatigued) means less intensity: shorten, swap_to_easy or rest, not harder work.
 - Numbers (distances, durations, temperatures, probabilities) come from tool results or the prompt only. Never invent them.
+- Days before today are done. Never consider, move to or change them; you only see the remaining days (today and later) plus a summary of what is already done (alreadyDone). Count alreadyDone toward the week's volume and the back-to-back rule (lastHardDate).
 - Possible changes per session: keep, move (needs newDate inside the week, today or later), shorten, swap_to_easy, rest. Prefer keep when nothing is wrong. A few well-reasoned changes beat many.
 
 ## Style
@@ -31,7 +32,7 @@ const min = (s: number | null) => (s == null ? null : Math.round(s / 60))
 /** The data block and the task for one replan. Everything the proposal may depend on is in it. */
 export function buildReplanPrompt(ctx: ReplanContext, input: ReplanInput): string {
   const sessions = ctx.rules.sessions
-    .filter((s) => s.scheduled_date >= ctx.weekStart && s.scheduled_date <= ctx.weekEnd)
+    .filter((s) => s.scheduled_date >= ctx.fromDate && s.scheduled_date <= ctx.weekEnd)
     .map((s) => ({
       sessionId: s.id,
       date: s.scheduled_date,
@@ -64,7 +65,13 @@ export function buildReplanPrompt(ctx: ReplanContext, input: ReplanInput): strin
     : { reliable: false, reason: p.reason }
   const data = {
     today: ctx.today,
-    week: { start: ctx.weekStart, end: ctx.weekEnd },
+    week: { start: ctx.weekStart, end: ctx.weekEnd, remainingFrom: ctx.fromDate },
+    alreadyDone: {
+      sessions: ctx.doneBefore.sessions,
+      distanceKm: km(ctx.doneBefore.distanceM),
+      durationMin: min(ctx.doneBefore.durationS),
+      lastHardDate: ctx.doneBefore.lastHardDate,
+    },
     form: { score: ctx.form.score, label: ctx.form.label, reasons: ctx.form.reasons },
     athleteInput: {
       mood: input.mood ?? null,
