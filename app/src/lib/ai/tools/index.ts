@@ -24,6 +24,7 @@ import { parseConstraints, hasConstraints } from '@/lib/plan/constraints'
 import { baselineReducedNote, formatRaceKm, formatTargetTime, RACE_DISTANCES, resolveLimits } from '@/lib/plan/race-goal'
 import { buildAskNutritionistTool } from './nutrition'
 import { buildAskRunAnalystTool } from './analyst-delegate'
+import { buildAskHabitsTool } from './habits'
 import type { AnalystAnswer } from '../agents/analyst'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import { suggestRoute as suggestRouteSvc, NO_LOCATION, type Terrain } from '@/lib/integrations/ors/suggest'
@@ -50,12 +51,17 @@ export function buildCoachTools(
   /** Runs the run data analyst sub-agent on a question (built by buildCoachAgent). Omit and the tool reports it is unavailable. */
   runAnalyst?: (question: string) => Promise<AnalystAnswer>,
   /** The athlete's units setting; paces and distances the tools return follow it. Default metric. */
-  units?: Units
+  units?: Units,
+  /** Runs the habits and recommendation agent on a question (built by buildCoachAgent). Omit and the tool reports it is unavailable. */
+  runHabits?: (question: string) => Promise<string | null>
 ) {
   const unitSystem: Units = units ?? 'metric'
   const numberLocale = isLocale(locale) ? locale : DEFAULT_LOCALE
   // ─── askRunAnalyst (delegates to the run data analyst) ────────────────────
   const askRunAnalyst = buildAskRunAnalystTool(runAnalyst)
+
+  // ─── askHabitsAgent (delegates to the HabitsAgent) ────────────────────────
+  const askHabitsAgent = buildAskHabitsTool(runHabits)
 
   // ─── askNutritionist (delegates to the NutritionAgent) ────────────────────
   const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent, locale)
@@ -818,6 +824,7 @@ export function buildCoachTools(
     adjustUpcomingSessions,
     askNutritionist,
     askRunAnalyst,
+    askHabitsAgent,
   }
 }
 

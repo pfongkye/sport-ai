@@ -29,6 +29,7 @@ const EXPECTED_TOOLS = [
   'adjustUpcomingSessions',
   'askNutritionist',
   'askRunAnalyst',
+  'askHabitsAgent',
 ] as const
 
 describe('buildCoachTools', () => {

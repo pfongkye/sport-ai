@@ -1,6 +1,6 @@
 /**
  * Tiny in-memory Supabase stand-in for unit tests (no network, no DB).
- * Supports the chain used by the plan code: select / insert / update / delete +
+ * Supports the chain used by the plan code: select / insert / upsert / update / delete +
  * eq / in / gte / lte / order / limit + single / maybeSingle / await.
  * `failOn` makes a given `table.op` return an error; `ownerId` simulates RLS
  * (rows whose user_id differs are invisible).
@@ -13,7 +13,7 @@ function getCol(r: Row, col: string): unknown {
   const obj = r[base] as Row | null | undefined
   return obj ? obj[key] : undefined
 }
-type Op = 'select' | 'insert' | 'update' | 'delete'
+type Op = 'select' | 'insert' | 'update' | 'delete' | 'upsert'
 
 export interface FakeOptions {
   tables?: Record<string, Row[]>
@@ -36,6 +36,7 @@ export function makeFakeSupabase(opts: FakeOptions = {}) {
     let orderBy: { col: string; asc: boolean } | null = null
     let limitN: number | null = null
     let returning = false
+    let conflictCols: string[] = []
 
     const visible = () =>
       tables[table].filter(
@@ -53,6 +54,17 @@ export function makeFakeSupabase(opts: FakeOptions = {}) {
         const inserted = rows.map((r) => ({ id: `id-${++idCounter}`, ...r }))
         tables[table].push(...inserted)
         return { data: inserted, error: null }
+      }
+      if (op === 'upsert') {
+        const rows = (Array.isArray(payload) ? payload : [payload]) as Row[]
+        const out = rows.map((r) => {
+          const existing = tables[table].find((e) => conflictCols.every((c) => e[c] === r[c]))
+          if (existing) return Object.assign(existing, r)
+          const inserted = { id: `id-${++idCounter}`, ...r }
+          tables[table].push(inserted)
+          return inserted
+        })
+        return { data: out, error: null }
       }
       if (op === 'update') {
         const hit = visible().filter(match)
@@ -81,6 +93,12 @@ export function makeFakeSupabase(opts: FakeOptions = {}) {
       insert(p: unknown) {
         op = 'insert'
         payload = p
+        return chain
+      },
+      upsert(p: unknown, o?: { onConflict?: string }) {
+        op = 'upsert'
+        payload = p
+        conflictCols = (o?.onConflict ?? 'id').split(',').map((c) => c.trim())
         return chain
       },
       update(p: unknown) {
