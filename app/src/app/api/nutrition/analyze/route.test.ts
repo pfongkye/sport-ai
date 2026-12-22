@@ -10,6 +10,8 @@ vi.mock('@/lib/supabase/server', () => ({
     auth: { getUser: async () => ({ data: { user: authUser } }) },
   }),
 }))
+let locale = 'en'
+vi.mock('@/lib/i18n/server', () => ({ getLocale: async () => locale }))
 vi.mock('@/lib/i18n/api-error', async () => {
   const { NextResponse } = await import('next/server')
   return { apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }) }
@@ -17,6 +19,7 @@ vi.mock('@/lib/i18n/api-error', async () => {
 // The model call is mocked; macros are still computed by the real food-composition code.
 let modelResult: unknown
 let modelId = 'gpt-4o'
+let lastSystem = ''
 vi.mock('@/lib/nutrition/meal-analysis', async (orig) => {
   const actual = await orig<typeof import('@/lib/nutrition/meal-analysis')>()
   return {
@@ -26,7 +29,8 @@ vi.mock('@/lib/nutrition/meal-analysis', async (orig) => {
         provider: 'openai',
         modelId,
         model: {},
-        generate: async () => {
+        generate: async (args: { system: string }) => {
+          lastSystem = args.system
           if (modelResult instanceof Error) throw modelResult
           return { object: modelResult }
         },
@@ -57,6 +61,7 @@ beforeEach(() => {
   authUser = { id: 'u1' }
   current = makeNutritionFake()
   modelId = 'gpt-4o'
+  locale = 'en'
   modelResult = { items: [{ name: 'cooked rice', grams: 200, confidence: 0.9, kcal: 9999 }, { name: 'dragon stew', grams: 100, confidence: 0.3 }] }
   vi.spyOn(console, 'error').mockImplementation(() => {})
   delete process.env.NUTRITION_ANALYZE_DAILY_CAP
@@ -78,6 +83,22 @@ describe('POST /api/nutrition/analyze', () => {
     expect(body.totals).toMatchObject({ kcal: 260, unmatched: 1 })
     expect(JSON.stringify(body)).not.toContain('9999')
     expect(current.tables.nutrition_logs ?? []).toHaveLength(0)
+  })
+  it('asks for the label in the saved language and returns a sanitized label next to the English name', async () => {
+    locale = 'fr'
+    modelResult = {
+      items: [
+        { name: 'cordon bleu', label: 'cordon bleu de poulet', grams: 150, confidence: 0.8 },
+        { name: 'sausage', label: '  saucisse\u0000\u202e <b>x</b>  ', grams: 100, confidence: 0.8, kcal: 9999 },
+      ],
+    }
+    const body = await (await POST(json({ text: 'cordon bleu et saucisse' }))).json()
+    expect(lastSystem).toMatch(/in French/)
+    expect(body.items[0]).toMatchObject({ name: 'cordon bleu', label: 'cordon bleu de poulet', food_id: 'cordon_bleu', matched: true })
+    expect(body.items[0].macros.kcal).toBe(345)
+    expect(body.items[1].label).toBe('saucisse <b>x</b>')
+    expect(body.items[1]).toMatchObject({ name: 'sausage', food_id: 'pork_sausage', matched: true })
+    expect(JSON.stringify(body)).not.toContain('9999')
   })
   it('accepts a multipart photo', async () => {
     const res = await POST(multipart({ image: jpeg() }))

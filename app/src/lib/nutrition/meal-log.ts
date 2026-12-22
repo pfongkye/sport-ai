@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import type { Database, MealType, NutritionLog, NutritionLogSource } from '@/types/database'
-import { computeMealItems, sumMacros, type MealItem } from './food-composition'
+import { computeMealItems, sanitizeLabel, sumMacros, type MealItem } from './food-composition'
 
 type Client = SupabaseClient<Database>
 
@@ -44,6 +44,8 @@ export const confirmItemSchema = z.object({
   name: z.string().trim().min(1).max(80),
   grams: z.number().min(1).max(5000),
   confidence: z.number().min(0).max(1).optional(),
+  /** Display text only (never matched, never used for macros). Sanitized; a bad or empty one is dropped. */
+  label: z.unknown().transform(sanitizeLabel).optional(),
 })
 export const confirmBodySchema = z.object({
   items: z.array(confirmItemSchema).min(1).max(20),
@@ -55,7 +57,7 @@ export const confirmBodySchema = z.object({
 export type ConfirmBody = z.infer<typeof confirmBodySchema>
 
 export interface SaveMealParams {
-  items: Array<{ name: string; grams: number; confidence?: number }>
+  items: Array<{ name: string; grams: number; confidence?: number; label?: string }>
   mealType?: MealType | null
   localDate: string
   source?: NutritionLogSource
@@ -72,7 +74,7 @@ export async function saveMealLog(
   p: SaveMealParams,
   now: Date = new Date()
 ): Promise<{ log: NutritionLog; items: MealItem[] }> {
-  const items = await computeMealItems(p.items.map(({ name, grams, confidence }) => ({ name, grams, confidence })))
+  const items = await computeMealItems(p.items.map(({ name, grams, confidence, label }) => ({ name, grams, confidence, label })))
   const totals = sumMacros(items)
   const { unmatched, ...macros } = totals
   void unmatched

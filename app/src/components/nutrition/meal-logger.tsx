@@ -21,6 +21,7 @@ interface DayLog {
 
 interface AnalyzedItem {
   name: string
+  label?: string
   grams: number
   confidence: number
   macros: DraftItem['macros']
@@ -31,6 +32,7 @@ let seq = 0
 const toDraft = (i: AnalyzedItem): DraftItem => ({
   key: `a-${++seq}`,
   name: i.name,
+  label: i.label,
   grams: i.grams,
   confidence: i.confidence,
   macros: i.macros,
@@ -139,7 +141,7 @@ export function MealLogger() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: items.map((i) => ({ name: i.name.trim(), grams: i.grams, confidence: i.confidence })),
+          items: items.map((i) => ({ name: i.name.trim(), label: i.label, grams: i.grams, confidence: i.confidence })),
           meal_type: mealType,
           source,
         }),

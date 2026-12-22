@@ -68,6 +68,26 @@ describe('POST /api/nutrition/log', () => {
     expect((row.macros as { kcal: number }).kcal).toBe(260)
     expect(JSON.stringify(row)).not.toContain('9999')
   })
+  it('stores a sanitized display label, never matches on it and ignores a label that is not text', async () => {
+    const res = await POST(
+      post({
+        items: [
+          { name: 'cordon bleu', label: 'cordon bleu\u0007 de poulet', grams: 100 },
+          { name: 'rice', label: 'dragon stew', grams: 100 },
+          { name: 'egg', label: 42, grams: 100 },
+          { name: 'cooked rice', label: 'x'.repeat(500), grams: 100 },
+        ],
+      })
+    )
+    expect(res.status).toBe(201)
+    const items = (await res.json()).items
+    expect(items[0]).toMatchObject({ name: 'cordon bleu', label: 'cordon bleu de poulet', food_id: 'cordon_bleu' })
+    // The label is display text: a different label does not change which food was matched.
+    expect(items[1]).toMatchObject({ label: 'dragon stew', food_id: 'rice_cooked', matched: true })
+    expect(items[2].label).toBeUndefined()
+    expect(items[3].label).toHaveLength(80)
+    expect((current.tables.nutrition_logs[0].items as Array<{ label?: string }>)[0].label).toBe('cordon bleu de poulet')
+  })
   it('400 on invalid bodies', async () => {
     for (const b of [{}, { items: [] }, { items: [{ name: 'rice', grams: 0 }] }, { items: [{ name: 'rice', grams: 10 }], meal_type: 'brunch' }, { items: [{ name: 'rice', grams: 10 }], date: 'tomorrow' }]) {
       expect((await POST(post(b))).status).toBe(400)

@@ -13,7 +13,10 @@ export const LOW_CONFIDENCE = 0.6
 
 export interface DraftItem {
   key: string
+  /** What the server matches on (English from the model). */
   name: string
+  /** Localized display text from the analysis; dropped as soon as the athlete edits the name. */
+  label?: string
   grams: number
   confidence: number
   /** Macros for `baseGrams` of this food as returned by the server; null when unknown or not yet calculated. */
@@ -112,8 +115,8 @@ export function MealItemsEditor({
               <div className="flex items-center gap-2">
                 <input
                   aria-label={t('nutrition.log.itemName', { n: idx + 1 })}
-                  value={item.name}
-                  onChange={(e) => patch(item.key, { name: e.target.value, fresh: true, matched: false })}
+                  value={item.label ?? item.name}
+                  onChange={(e) => patch(item.key, { name: e.target.value, label: undefined, fresh: true, matched: false })}
                   maxLength={80}
                   className="h-10 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm"
                 />
@@ -130,7 +133,7 @@ export function MealItemsEditor({
                 <span className="text-xs text-[var(--muted-foreground)]">{g}</span>
                 <button
                   type="button"
-                  aria-label={t('nutrition.log.remove', { name: item.name || String(idx + 1) })}
+                  aria-label={t('nutrition.log.remove', { name: item.label || item.name || String(idx + 1) })}
                   onClick={() => onChange(items.filter((i) => i.key !== item.key))}
                   className="flex size-10 shrink-0 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >

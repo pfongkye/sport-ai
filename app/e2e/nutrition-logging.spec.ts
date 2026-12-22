@@ -150,3 +150,53 @@ test('french: every label is translated and the flow works', async ({ page, cont
   const body = await page.locator('body').innerText()
   expect(body).not.toContain('nutrition.log.')
 })
+
+// Localized labels: the model names foods in English for matching and returns a label in the athlete's language.
+const LABELLED = [
+  { name: 'fried noodles', label: 'nouilles sautées', grams: 200, confidence: 0.9 },
+  { name: 'pork sausage', label: 'saucisse de porc', grams: 100, confidence: 0.9 },
+  { name: 'cordon bleu', label: 'cordon bleu de poulet', grams: 150, confidence: 0.9 },
+]
+const LABELS_SHOTS = 'docs/pr-screenshots/nutrition-meal-labels'
+
+for (const lang of ['fr', 'en'] as const) {
+  test(`${lang}: the item list shows the label, matching stays on the English name`, async ({ page, context, baseURL }, testInfo) => {
+    const project = testInfo.project.name
+    await open(page, context, baseURL!, project, lang)
+    const items = lang === 'fr' ? LABELLED : LABELLED.map(({ label, ...i }) => (void label, i))
+    await mockMealLogging(page, { analyzeItems: items })
+    await page.goto('/nutrition')
+    const logger = page.getByTestId('meal-logger')
+    await logger.getByLabel(lang === 'fr' ? 'Qu’avez-vous mangé ?' : 'What did you eat?').fill('nouilles sautées, saucisse, cordon bleu')
+    let saved: { items: Array<{ name: string; label?: string }> } | undefined
+    await page.route(/\/api\/nutrition\/log$/, (r) => {
+      if (r.request().method() === 'POST') saved = r.request().postDataJSON()
+      return r.fallback()
+    })
+    await logger.getByRole('button', { name: lang === 'fr' ? 'Analyser' : 'Analyze' }).click()
+    const review = page.getByTestId('meal-review')
+    await expect(review.getByTestId('meal-item')).toHaveCount(3)
+    const first = lang === 'fr' ? 'nouilles sautées' : 'fried noodles'
+    const food1 = lang === 'fr' ? 'Aliment 1' : 'Food 1'
+    await expect(review.getByLabel(food1, { exact: true })).toHaveValue(first)
+    await expect(review.getByTestId('unknown-food')).toHaveCount(0)
+    await expect(review.getByTestId('meal-total')).toContainText('995 kcal')
+    await expectNoHorizontalOverflow(page)
+    if (project === 'mobile-390x844') await review.screenshot({ path: `../${LABELS_SHOTS}/${project}-${lang}-items.png`, style })
+
+    // Editing the name drops the label and the typed text is what the server receives.
+    await review.getByLabel(food1, { exact: true }).fill('riz cuit')
+    await expect(review.getByLabel(food1, { exact: true })).toHaveValue('riz cuit')
+    await review.getByLabel(food1, { exact: true }).fill(first)
+    await review.getByRole('button', { name: lang === 'fr' ? 'Confirmer et enregistrer' : 'Confirm and save' }).click()
+    const list = logger.getByTestId('logged-meals')
+    await expect(list).toContainText(lang === 'fr' ? 'saucisse de porc, cordon bleu de poulet' : 'pork sausage, cordon bleu')
+    expect(saved?.items[1]).toMatchObject({ name: 'pork sausage' })
+    // The edited first item was renamed: it is sent without the old label.
+    expect(saved?.items[0].label).toBeUndefined()
+    expect(saved?.items[0].name).toBe(first)
+    if (lang === 'fr') expect(saved?.items[1].label).toBe('saucisse de porc')
+    else expect(saved?.items[1].label).toBeUndefined()
+    if (project === 'mobile-390x844') await page.screenshot({ path: `../${LABELS_SHOTS}/${project}-${lang}-logged.png`, style, fullPage: true })
+  })
+}

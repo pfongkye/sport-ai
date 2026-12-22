@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { identifyMeal, modelSupportsVision, analyzeMeal, MealAnalysisError, type IdentifyDeps } from './meal-analysis'
+import { identifyMeal, mealSystemPrompt, modelSupportsVision, analyzeMeal, MealAnalysisError, type IdentifyDeps } from './meal-analysis'
 
 const deps = (object: unknown, over: Partial<IdentifyDeps> = {}) => {
   const generate = vi.fn(async (args: Record<string, unknown>) => (void args, { object }))
@@ -66,6 +66,39 @@ describe('identifyMeal', () => {
     expect(err).toBeInstanceOf(MealAnalysisError)
     expect(err.code).toBe('model_failed')
     await expect(identifyMeal({}, deps({}).d)).rejects.toMatchObject({ code: 'nothing_found' })
+  })
+})
+
+describe('labels and prompt language', () => {
+  it('keeps a sanitized label next to the English name and drops an empty one', async () => {
+    const { d } = deps({
+      items: [
+        { name: 'cooked rice', label: ' riz\u0000 cuit ', grams: 150, confidence: 0.9 },
+        { name: 'egg', label: '\u0007', grams: 60, confidence: 0.9 },
+        { name: 'bacon', grams: 30, confidence: 0.9 },
+      ],
+    })
+    const out = await identifyMeal({ text: 'riz, oeuf, bacon', locale: 'fr' }, d)
+    expect(out).toEqual([
+      { name: 'cooked rice', label: 'riz cuit', grams: 150, confidence: 0.9 },
+      { name: 'egg', grams: 60, confidence: 0.9 },
+      { name: 'bacon', grams: 30, confidence: 0.9 },
+    ])
+  })
+  it('asks for English names and a label in the saved language, English by default', async () => {
+    const fr = mealSystemPrompt('fr')
+    expect(fr).toMatch(/label: .* in French/)
+    expect(fr).toMatch(/name: .* in English/)
+    expect(mealSystemPrompt('en')).toMatch(/label: .* in English/)
+    expect(mealSystemPrompt(undefined)).toMatch(/label: .* in English/)
+    expect(mealSystemPrompt('de')).toMatch(/label: .* in English/)
+    const { d, generate } = deps({ items: [{ name: 'egg', grams: 60, confidence: 1 }] })
+    await identifyMeal({ text: 'un oeuf', locale: 'fr' }, d)
+    expect((generate.mock.calls[0][0] as { system: string }).system).toBe(fr)
+  })
+  it('lists the table food names so the model reuses names the table can match', () => {
+    const p = mealSystemPrompt('fr')
+    for (const n of ['cooked rice', 'cordon bleu', 'pork sausage', 'egg noodles']) expect(p).toContain(n)
   })
 })
 

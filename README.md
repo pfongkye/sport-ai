@@ -82,7 +82,9 @@ OPENAI_API_KEY=sk-...
 # and is NOT yet implemented (no code references it). Leave unset until it lands.
 YOUTUBE_API_KEY=...         # console.cloud.google.com → YouTube Data API v3
 
-# Optional — USDA food database for nutrition macro lookup (free)
+# Optional — USDA FoodData Central (free key). Meal logging looks foods up in the built-in table first;
+# with this key, foods the table does not know (English name) fall back to USDA instead of "no nutrition data".
+# Without it they stay unmatched and the athlete enters or picks the food. Set it in app/.env.local or the app env_file.
 USDA_API_KEY=...            # https://fdc.nal.usda.gov/api-guide.html
 
 # Optional — mem0 for long-term coaching memory

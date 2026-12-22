@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { apiError } from '@/lib/i18n/api-error'
+import { getLocale } from '@/lib/i18n/server'
 import { sumMacros } from '@/lib/nutrition/food-composition'
 import { analyzeMeal, MealAnalysisError, type MealInput } from '@/lib/nutrition/meal-analysis'
 import { claimAnalysis } from '@/lib/nutrition/meal-log'
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
 
   try {
     if (!(await claimAnalysis(supabase, user.id))) return apiError('api.nutritionAnalyzeCapped', 429)
-    const items = await analyzeMeal(user.id, { text, image })
+    const items = await analyzeMeal(user.id, { text, image, locale: await getLocale() })
     return NextResponse.json({ source: image ? 'photo' : 'text', items, totals: sumMacros(items) })
   } catch (e) {
     if (e instanceof MealAnalysisError) {
