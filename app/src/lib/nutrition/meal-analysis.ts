@@ -2,7 +2,8 @@ import { generateObject } from 'ai'
 import { z } from 'zod'
 import { DEFAULT_MODELS, resolveModel, resolveUserAISettings } from '@/lib/ai/provider'
 import type { AIProvider } from '@/types/database'
-import { computeMealItems, type MealItem, type MealItemInput } from './food-composition'
+import { DEFAULT_LOCALE, LANGUAGE_NAMES, isLocale, type Locale } from '@/lib/i18n/locales'
+import { computeMealItems, FOOD_PROMPT_NAMES, sanitizeLabel, type MealItem, type MealItemInput } from './food-composition'
 
 /**
  * Meal identification. The model sees text or a photo and returns ONLY what was eaten and how many
@@ -13,6 +14,8 @@ export const identifiedItemSchema = z.object({
   name: z.string().min(1).max(80),
   grams: z.number().min(1).max(5000),
   confidence: z.number().min(0).max(1),
+  /** Display text in the athlete's language. Optional: a model that omits it just shows `name`. Sanitized after parsing. */
+  label: z.string().optional(),
 })
 export const identifiedMealSchema = z.object({
   items: z.array(identifiedItemSchema).max(20),
@@ -38,6 +41,8 @@ export interface MealImage {
 export interface MealInput {
   text?: string
   image?: MealImage
+  /** The athlete's language (user_settings.language). Only the display `label` follows it; default English. */
+  locale?: Locale | string | null
 }
 
 const ANALYZE_TIMEOUT_MS = 45_000
@@ -78,12 +83,17 @@ export function modelSupportsVision(provider: AIProvider, modelId: string): bool
   }
 }
 
-const SYSTEM = `You identify the food and drink in a meal so a program can look up its nutrition.
-Return every distinct food as {name, grams, confidence}.
-- name: a short generic food name in English (for example "cooked rice", "chicken breast", "olive oil"). No brands, no sentences.
-- grams: your best estimate of the edible weight eaten, in grams. When the athlete states a weight or quantity, convert it and use it.
+/** System prompt. `name` is what the program matches on (English); `label` is shown to the athlete in their language. */
+export function mealSystemPrompt(locale?: Locale | string | null): string {
+  const lang = LANGUAGE_NAMES[isLocale(locale) ? locale : DEFAULT_LOCALE]
+  return `You identify the food and drink in a meal so a program can look up its nutrition.
+Return every distinct food as {name, label, grams, confidence}.
+- name: a short generic food name in English, used for a table lookup. Always English, even when the athlete writes or speaks another language. No brands, no sentences. When the food is in this list, use that exact name: ${FOOD_PROMPT_NAMES.join(', ')}. Otherwise use the most common short English name (for example "sweet corn", "beef stew").
+- label: the same food as the athlete would say it in ${lang}, short, lowercase unless a proper noun (for example "riz cuit", "cordon bleu de poulet"). Display only.
+- grams: your best estimate of the edible weight eaten, in grams. When the athlete states a weight or quantity, convert it and use it. Name each dish the athlete lists; do not merge several foods into one item.
 - confidence: 0 to 1, how sure you are of the food and the weight. Use below 0.6 when the portion is a guess or the food is hard to see.
 Never output calories, macros or any nutrition value. Never invent foods that are not mentioned or visible.`
+}
 
 type GenerateFn = typeof generateObject
 
@@ -114,7 +124,7 @@ export async function identifyMeal(input: MealInput, deps: IdentifyDeps): Promis
     const res = await gen({
       model: deps.model,
       schema: identifiedMealSchema,
-      system: SYSTEM,
+      system: mealSystemPrompt(input.locale),
       messages: [{ role: 'user', content }],
       maxRetries: 1,
       abortSignal: AbortSignal.timeout(ANALYZE_TIMEOUT_MS),
@@ -127,7 +137,10 @@ export async function identifyMeal(input: MealInput, deps: IdentifyDeps): Promis
   // Re-parse so extra fields (a model volunteering kcal or macros) are stripped whatever the caller returned.
   const parsed = identifiedMealSchema.safeParse(raw)
   if (!parsed.success) throw new MealAnalysisError('model_failed', 'The model returned an invalid answer')
-  const items = parsed.data.items.map(({ name, grams, confidence }) => ({ name, grams, confidence }))
+  const items = parsed.data.items.map(({ name, grams, confidence, label }) => {
+    const shown = sanitizeLabel(label)
+    return shown ? { name, label: shown, grams, confidence } : { name, grams, confidence }
+  })
   if (items.length === 0) throw new MealAnalysisError('nothing_found', 'No food identified')
   return items
 }

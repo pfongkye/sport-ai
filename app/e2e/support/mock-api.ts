@@ -35,11 +35,14 @@ const FOODS: Record<string, { per100: [number, number, number, number, number] }
   'cooked rice': { per100: [130, 2.7, 28, 0.3, 0.4] },
   'riz cuit': { per100: [130, 2.7, 28, 0.3, 0.4] },
   egg: { per100: [143, 12.6, 0.7, 9.5, 0] },
+  'cordon bleu': { per100: [230, 15, 14, 13, 1] },
+  'pork sausage': { per100: [300, 15, 1.5, 26, 0] },
+  'fried noodles': { per100: [175, 5, 25, 6, 1.5] },
 }
 const DAILY = { kcal: 2800, protein_g: 140, carbs_g: 420, fat_g: 80, fiber_g: 30 }
 const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 }
 
-type MockLog = { id: string; meal_type: string | null; macros: typeof ZERO; items: Array<{ name: string }> }
+type MockLog = { id: string; meal_type: string | null; macros: typeof ZERO; items: Array<{ name: string; label?: string }> }
 
 function macrosFor(name: string, grams: number) {
   const f = FOODS[name.trim().toLowerCase()]
@@ -68,7 +71,7 @@ function progressFor(logs: MockLog[]) {
 export async function mockMealLogging(
   page: Page,
   opts: {
-    analyzeItems?: Array<{ name: string; grams: number; confidence: number }>
+    analyzeItems?: Array<{ name: string; label?: string; grams: number; confidence: number }>
     logs?: MockLog[]
     analyzeStatus?: number
   } = {}
@@ -91,13 +94,13 @@ export async function mockMealLogging(
   await page.route(/\/api\/nutrition\/log(\?.*)?$/, (r) => {
     const req = r.request()
     if (req.method() === 'POST') {
-      const body = req.postDataJSON() as { items: Array<{ name: string; grams: number }>; meal_type?: string | null }
+      const body = req.postDataJSON() as { items: Array<{ name: string; label?: string; grams: number }>; meal_type?: string | null }
       const macros = { ...ZERO }
       for (const i of body.items) {
         const m = macrosFor(i.name, i.grams)
         if (m) for (const k of Object.keys(ZERO) as Array<keyof typeof ZERO>) macros[k] += m[k]
       }
-      const log: MockLog = { id: `00000000-0000-4000-8000-${String(logs.length + 1).padStart(12, '0')}`, meal_type: body.meal_type ?? null, macros, items: body.items.map((i) => ({ name: i.name })) }
+      const log: MockLog = { id: `00000000-0000-4000-8000-${String(logs.length + 1).padStart(12, '0')}`, meal_type: body.meal_type ?? null, macros, items: body.items.map((i) => ({ name: i.name, label: i.label })) }
       logs.push(log)
       return r.fulfill({ status: 201, json: { log, items: body.items, totals: macros } })
     }

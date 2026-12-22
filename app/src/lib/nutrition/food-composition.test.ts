@@ -6,6 +6,7 @@ import {
   lookupUsda,
   matchFood,
   normalizeFoodName,
+  sanitizeLabel,
   sumMacros,
 } from './food-composition'
 
@@ -129,5 +130,92 @@ describe('USDA fallback', () => {
     expect(items.map((i) => i.food_id)).toEqual(['rice_cooked', 'usda:1', null])
     expect(items[1].macros?.kcal).toBe(50)
     expect(usda).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('French household foods', () => {
+  it.each([
+    ['cordon bleu', 'cordon_bleu'],
+    ['Cordon bleu poulet', 'cordon_bleu'],
+    ['pork sausage', 'pork_sausage'],
+    ['saucisse', 'pork_sausage'],
+    ['merguez', 'merguez'],
+    ['fried egg noodles', 'fried_noodles'],
+    ['egg noodles', 'egg_noodles_cooked'],
+    ['nouilles sautées', 'fried_noodles'],
+    ['crêpe', 'crepe'],
+    ['crêpes', 'crepe'],
+    ['nutella', 'nutella'],
+    ['faux-filet', 'beef_lean'],
+    ['frites', 'french_fries'],
+    ['baguette', 'bread_white'],
+    ['jambon', 'ham'],
+    ['jambon blanc', 'ham'],
+    ['fromage', 'cheese'],
+    ['yaourt', 'yogurt_plain'],
+    ['soda', 'cola'],
+    ['coca zéro', 'diet_soda'],
+    ['lardons', 'bacon'],
+    ['gratin dauphinois', 'potato_gratin'],
+    ['saucisson', 'dry_sausage'],
+    ['camembert', 'camembert'],
+    ['compote', 'apple_compote'],
+  ])('matches %s', (name, id) => {
+    expect(matchFood(name)?.id).toBe(id)
+  })
+  it('brings the 342 kcal "spaghetti, patates, cordon bleu" meal up to a realistic total', async () => {
+    const items = await computeMealItems(
+      [
+        { name: 'spaghetti', grams: 200 },
+        { name: 'potato', grams: 200 },
+        { name: 'cordon bleu', grams: 150 },
+      ],
+      async () => null
+    )
+    expect(items.every((i) => i.matched)).toBe(true)
+    // 316 + 174 + 345
+    expect(sumMacros(items)).toMatchObject({ kcal: 835, unmatched: 0 })
+  })
+  it('has no alias shared by two foods (the first would silently win)', () => {
+    const seen = new Map<string, string>()
+    const key = (n: string) => n.split(' ').map((t) => (t.length > 3 && /[sx]$/.test(t) ? t.slice(0, -1) : t)).join(' ')
+    for (const f of FOODS)
+      for (const n of f.names) {
+        const k = key(n)
+        const owner = seen.get(k)
+        if (k === 'raisin') continue // existing: French "raisin" (grape) vs English "raisins" (dried); grapes wins
+        expect(owner === undefined || owner === f.id, `${n} is in ${owner} and ${f.id}`).toBe(true)
+        seen.set(k, f.id)
+      }
+  })
+  it('has plausible per 100 g values (energy close to 4P + 4C + 9F, macros fit in 100 g)', () => {
+    expect(FOODS.length).toBeGreaterThanOrEqual(180)
+    const alcohol = new Set(['beer', 'wine', 'champagne', 'spirits'])
+    for (const { id, per100g: m } of FOODS) {
+      expect(m.protein_g + m.carbs_g + m.fat_g, `${id} macros exceed 100 g`).toBeLessThanOrEqual(100.5)
+      expect(m.fiber_g, `${id} fiber`).toBeLessThanOrEqual(m.carbs_g + 0.001 || 0)
+      if (alcohol.has(id)) continue
+      const atwater = 4 * m.protein_g + 4 * m.carbs_g + 9 * m.fat_g
+      expect(Math.abs(m.kcal - atwater), `${id}: ${m.kcal} kcal vs ${atwater}`).toBeLessThanOrEqual(Math.max(30, 0.25 * m.kcal))
+    }
+  })
+})
+
+describe('sanitizeLabel and labels on items', () => {
+  it('strips control and format characters, collapses spaces, caps at 80 and drops empties', () => {
+    expect(sanitizeLabel('  riz\u0000\u0007  cuit\n ')).toBe('riz cuit')
+    expect(sanitizeLabel('a\u202eb\u200bc')).toBe('a b c')
+    expect(sanitizeLabel('é'.repeat(200))).toHaveLength(80)
+    expect(sanitizeLabel('\u0000 ')).toBeUndefined()
+    expect(sanitizeLabel(12)).toBeUndefined()
+    expect(sanitizeLabel(undefined)).toBeUndefined()
+  })
+  it('carries the label but matches and computes on the name only', () => {
+    const a = computeItemMacros({ name: 'cooked rice', grams: 100, label: 'dragon stew' })
+    const b = computeItemMacros({ name: 'cooked rice', grams: 100 })
+    expect(a.label).toBe('dragon stew')
+    expect({ ...a, label: undefined }).toEqual({ ...b, label: undefined })
+    expect(b.label).toBeUndefined()
+    expect(computeItemMacros({ name: 'mystery', grams: 10, label: 'riz' })).toMatchObject({ label: 'riz', matched: false, macros: null })
   })
 })

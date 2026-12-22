@@ -75,7 +75,7 @@ export function buildNutritionTools(
   /** Language of the recipe cards (the user's `language` setting). Default: English. */
   locale?: string | null,
   /** Overrides the model-backed meal identification (tests). */
-  identifyText: IdentifyMealText = (text) => analyzeMeal(userId, { text })
+  identifyText: IdentifyMealText = (text) => analyzeMeal(userId, { text, locale })
 ) {
   const cardLocale = isLocale(locale) ? locale : undefined
   const getDayFuelingTarget = createTool({

@@ -95,7 +95,7 @@ export function LoggedMeals({
       </h3>
       <ul className="space-y-2" data-testid="logged-meals">
         {logs.map((l) => {
-          const items = Array.isArray(l.items) ? (l.items as Array<{ name: string }>) : []
+          const items = Array.isArray(l.items) ? (l.items as Array<{ name: string; label?: string }>) : []
           const label = l.meal_type
             ? t(`nutrition.log.mealType.${l.meal_type}` as DictKey)
             : t('nutrition.log.mealFallback')
@@ -110,7 +110,7 @@ export function LoggedMeals({
                   {label} · {kcal} {t('nutrition.unit.kcal')}
                 </p>
                 <p className="truncate text-xs text-[var(--muted-foreground)]">
-                  {items.map((i) => i.name).join(', ')}
+                  {items.map((i) => i.label ?? i.name).join(', ')}
                 </p>
               </div>
               <button
