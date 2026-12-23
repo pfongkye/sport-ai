@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { modelForRole, suggestionsForRole, DEFAULT_MODELS } from './models'
+import { modelForRole, modelLabel, rolesForFeatures, suggestionsForRole, DEFAULT_MODELS } from './models'
 
 describe('modelForRole', () => {
   const base = { ai_provider: 'openrouter' as const, ai_model: 'mistralai/mistral-small-2603' }
@@ -36,5 +36,23 @@ describe('suggestionsForRole', () => {
     expect(meal).toContain('anthropic/claude-haiku-4.5')
     expect(meal).not.toContain('deepseek/deepseek-v4-flash')
     expect(suggestionsForRole('openrouter', 'coach').map((m) => m.id)).toContain('deepseek/deepseek-v4-flash')
+  })
+})
+
+describe('rolesForFeatures', () => {
+  it('always has coach, analyst and habits; nutrition and meal need the nutrition feature', () => {
+    expect(rolesForFeatures({ routes: true, nutrition: false })).toEqual(['coach', 'analyst', 'habits'])
+    expect(rolesForFeatures({ routes: false, nutrition: true })).toEqual(['coach', 'analyst', 'nutrition', 'meal', 'habits'])
+    expect(rolesForFeatures({ routes: false, nutrition: false })).toEqual(['coach', 'analyst', 'habits'])
+  })
+})
+
+describe('modelLabel', () => {
+  it('drops the photo hints without meal analysis and keeps the other text', () => {
+    expect(modelLabel('Mistral Small 4 (default, photos)', false)).toBe('Mistral Small 4 (default)')
+    expect(modelLabel('GPT-5 Mini (photos)', false)).toBe('GPT-5 Mini')
+    expect(modelLabel('DeepSeek V4 Flash (open-weight, no photos)', false)).toBe('DeepSeek V4 Flash (open-weight)')
+    expect(modelLabel('GPT-4o Mini (older, still works)', false)).toBe('GPT-4o Mini (older, still works)')
+    expect(modelLabel('GPT-5 Mini (photos)', true)).toBe('GPT-5 Mini (photos)')
   })
 })

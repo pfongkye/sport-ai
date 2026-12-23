@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
 import { fuelingContext, skipRecipe } from '@/lib/nutrition/service'
@@ -21,6 +22,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   let body: { recipeId?: unknown; slot?: unknown }
   try {

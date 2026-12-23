@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-let authUser: { id: string } | null = { id: 'u1' }
+let authUser: { id: string; email?: string } | null = { id: 'u1', email: 'test@example.com' }
 let row: Record<string, unknown> = { ai_provider: 'openrouter', ai_model: 'x/y', ai_model_meal: 'google/gemini-3.5-flash-lite' }
 const updates: Record<string, unknown>[] = []
 let noRow = false
@@ -33,7 +33,7 @@ import { GET, PUT } from './route'
 const put = (body: unknown) => PUT(new Request('http://x', { method: 'PUT', body: JSON.stringify(body) }))
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   row = { ai_provider: 'openrouter', ai_model: 'x/y', ai_model_meal: 'google/gemini-3.5-flash-lite' }
   updates.length = 0
   noRow = false
@@ -84,5 +84,29 @@ describe('/api/settings/ai/models', () => {
     const res = await put({})
     expect(res.status).toBe(500)
     expect(await res.json()).toMatchObject({ code: 'db_schema' })
+  })
+
+  describe('without the nutrition feature', () => {
+    beforeEach(() => {
+      vi.stubEnv('FEATURE_NUTRITION_EMAILS', 'someone-else@example.com')
+    })
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('GET lists only coach, analyst and habits', async () => {
+      expect(await (await GET()).json()).toEqual({ models: { coach: null, analyst: null, habits: null } })
+    })
+
+    it('PUT writes only those columns and leaves saved nutrition and meal overrides alone', async () => {
+      const res = await put({ coach: 'openai/gpt-5-mini', nutrition: '', meal: null })
+      expect(res.status).toBe(200)
+      expect(updates[0]).toEqual({ ai_model_coach: 'openai/gpt-5-mini', ai_model_analyst: null, ai_model_habits: null })
+    })
+
+    it('PUT refuses a value for a nutrition or meal role (404) without writing', async () => {
+      const res = await put({ meal: 'openai/gpt-5-mini' })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toMatchObject({ code: 'role_unavailable', role: 'meal' })
+      expect(updates).toHaveLength(0)
+    })
   })
 })

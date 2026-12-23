@@ -1,4 +1,5 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { enabledFeatures } from '@/lib/features/server'
 import { buildCoachAgent, streamAgentText } from '@/lib/ai/agents/coach'
 import { resolveUserAISettings } from '@/lib/ai/provider'
 import { formatDistance, formatDuration, formatPace, SPORT_LABELS } from '@/lib/utils'
@@ -75,6 +76,7 @@ export async function POST(
       settings: aiSettings.settings,
       readiness: null,
       userApiKey: aiSettings.userApiKey,
+      features: enabledFeatures(user.email),
     })
   } catch {
     return new Response(

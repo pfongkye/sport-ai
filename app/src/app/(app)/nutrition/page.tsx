@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { requireFeaturePage } from '@/lib/features/guard'
 import { createClient } from '@/lib/supabase/server'
 import { getT } from '@/lib/i18n/server'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
@@ -29,6 +30,7 @@ export default async function NutritionPage() {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) redirect('/login')
+  requireFeaturePage('nutrition', user.email)
 
   let props: ComponentProps<typeof NutritionView> | null = null
   try {

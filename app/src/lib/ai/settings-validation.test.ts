@@ -54,3 +54,17 @@ describe('parseRoleModelsInput', () => {
     expect(parseRoleModelsInput({ meal: 'gpt-4o-mini' }, 'openai')).toMatchObject({ ok: true })
   })
 })
+
+describe('parseRoleModelsInput with limited roles', () => {
+  const roles = ['coach', 'analyst', 'habits'] as const
+  it('returns only the allowed roles', () => {
+    expect(parseRoleModelsInput({ coach: 'gpt-4o' }, 'openai', roles)).toEqual({
+      ok: true,
+      models: { coach: 'gpt-4o', analyst: null, habits: null },
+    })
+  })
+  it('ignores blank values for a disabled role and refuses a real one', () => {
+    expect(parseRoleModelsInput({ meal: '  ', nutrition: null }, 'openai', roles)).toMatchObject({ ok: true })
+    expect(parseRoleModelsInput({ meal: 'gpt-4o' }, 'openai', roles)).toEqual({ ok: false, role: 'meal' })
+  })
+})

@@ -15,6 +15,7 @@ import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { formatLocalDateTime } from '@/lib/activities/started-at'
 import { loadActiveRace } from '@/lib/plan/active-race'
 import { isLocale } from '@/lib/i18n/locales'
+import { NO_FEATURES, type EnabledFeatures } from '@/lib/features/types'
 
 interface BuildCoachAgentParams {
   supabase: SupabaseClient<Database>
@@ -30,6 +31,8 @@ interface BuildCoachAgentParams {
   timeZone?: string | null
   /** Request locale (cookie / Accept-Language) used when the user has no saved language. */
   locale?: string | null
+  /** Optional modules this athlete has (lib/features). Omitted means none: fail closed. */
+  features?: EnabledFeatures
 }
 
 /**
@@ -50,6 +53,7 @@ interface BuildCoachAgentParams {
  */
 export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Agent> {
   const { supabase, userId, profile, settings: savedSettings, readiness, userApiKey, admin, timeZone, locale } = params
+  const features = params.features ?? NO_FEATURES
   // Nutrition cards and replies follow the saved language, else the request locale.
   const settings =
     savedSettings && !savedSettings.language && isLocale(locale) ? { ...savedSettings, language: locale } : savedSettings
@@ -58,6 +62,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
   const model = resolveModel(provider, modelId, userApiKey)
 
   // The NutritionAgent is built on first use so chats that never ask about food pay nothing.
+  // Not built at all when the athlete has no nutrition feature.
   const runNutritionAgent = (question: string, shownCards: RecipeCard[]) =>
     askNutritionAgent(
       buildNutritionAgent({ supabase, userId, settings, userApiKey, timeZone }),
@@ -72,7 +77,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
     askHabitsAgent(buildHabitsAgent({ supabase, userId, settings, userApiKey, timeZone }), question)
   const tz = resolveAthleteTimeZone({ cookieTz: timeZone, settingsTz: settings?.timezone })
   const nowDate = new Date()
-  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst, settings?.units, runHabits)
+  const tools = buildCoachTools(supabase, userId, admin, tz, runNutritionAgent, settings?.language ?? locale, runAnalyst, settings?.units, runHabits, features)
 
   const activeRace = await loadActiveRace(supabase, userId)
 
@@ -83,6 +88,7 @@ export async function buildCoachAgent(params: BuildCoachAgentParams): Promise<Ag
     readiness,
     today: localDateInTz(nowDate, tz),
     now: { time: formatLocalDateTime(nowDate.toISOString(), tz).slice(11), timeZone: tz },
+    features,
   })
 
   return new Agent({

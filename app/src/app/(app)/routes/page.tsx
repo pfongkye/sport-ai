@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { getT } from '@/lib/i18n/server'
+import { requireFeaturePage } from '@/lib/features/guard'
 import { RouteSuggester } from '@/components/routes/route-suggester'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,6 +15,7 @@ export default async function RoutesPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser()
+  requireFeaturePage('routes', user?.email)
 
   const { data: profile } = user
     ? await supabase.from('profiles').select('home_lat, home_lng').eq('id', user.id).maybeSingle()

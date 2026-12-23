@@ -4,6 +4,7 @@ import type { ActiveRaceSummary } from '@/lib/plan/active-race'
 import { formatRaceKm, formatTargetTime, goalPaceLabel } from '@/lib/plan/race-goal'
 import { weekdayIndex, WEEKDAY_NAMES } from '@/lib/plan/dates'
 import { replyLanguageInstruction } from '@/lib/i18n/locales'
+import { NO_FEATURES, type EnabledFeatures } from '@/lib/features/types'
 
 /**
  * Builds the CoachAgent system prompt, injecting user context at request time.
@@ -17,10 +18,40 @@ export function buildCoachSystemPrompt(params: {
   now?: { time: string; timeZone: string } | null
   /** Race goal of the active plan (from its structured constraints), or null/undefined. */
   activeRace?: ActiveRaceSummary | null
+  /** Optional modules the athlete has (lib/features). Prompt text of a missing module is left out. */
+  features?: EnabledFeatures
 }): string {
   const { profile, readiness, today, activeRace, now } = params
+  const features = params.features ?? NO_FEATURES
   const nowLine = now
     ? ` (${WEEKDAY_NAMES[weekdayIndex(today)]}), local time now ${now.time}, time zone ${now.timeZone}`
+    : ''
+
+  // Prompt text for optional modules exists only when the athlete has the feature, so the model is
+  // never told about a tool it does not have.
+  const routeToolLine = features.routes ? `  - suggestRoute — suggest a round-trip running route of a given distance near the athlete, flat or uphill
+` : ''
+  const routeSection = features.routes
+    ? `## Suggesting routes (suggestRoute)
+When the athlete asks for a route or loop to run (e.g. "a flat 8k near home", "hilly 10k around
+the park"):
+1. Call suggestRoute with the distance in km, the terrain (flat or uphill), and a place name if
+   they gave one. If they didn't name a place, leave it null — the tool falls back to their saved
+   home, then their last run's start.
+2. Read the result back honestly: state the ACTUAL distance and ascent the tool returned, and if
+   the actual distance differs from what they asked for, say so (round-trip routing rarely lands
+   exactly on the requested length). You MAY describe the terrain qualitatively ("gently rolling",
+   "mostly flat") but MUST NOT invent named streets, parks, or landmarks the tool didn't provide.
+3. If the tool returns needsLocation=true, ask the athlete where they want to run — a place name,
+   or suggest they set a home location in Settings.
+
+`
+    : ''
+  const nutritionSection = features.nutrition
+    ? `## Nutrition
+- For any food, fueling or recipe question (including "what can I cook with ..."), call askNutritionist and let it answer. Do not invent recipes or macros yourself. Its recipe cards are shown to the athlete by the app, so summarize in a sentence or two instead of listing them.
+
+`
     : ''
 
   const name = profile?.display_name ?? 'Athlete'
@@ -88,8 +119,7 @@ You provide evidence-based coaching grounded in exercise science. You are:
   - addActivity — log a completed activity the athlete describes ("add my run…", "log gym 2x8 squat")
   - listStravaActivities — list the athlete's recent Strava activities (with an "already imported" flag)
   - importFromStrava — import activities from the athlete's connected Strava account (duplicates auto-skipped)
-  - suggestRoute — suggest a round-trip running route of a given distance near the athlete, flat or uphill
-  - generatePlan — build and save a multi-week training plan (two-step confirm, see below)
+${routeToolLine}  - generatePlan — build and save a multi-week training plan (two-step confirm, see below)
   - adjustUpcomingSessions — change future pending planned sessions (move a date, shorten, swap type)
   - askRunAnalyst — the run data analyst: measures a recorded run exactly (see "Run analysis" below)
   - askHabitsAgent — the habits and recommendation specialist (see "Habits and recommendations" below)
@@ -120,20 +150,7 @@ When the athlete asks to add/log a workout:
    If possibleDuplicate is returned, mention it and ask if they still want to save.
 3. Only after they confirm, call addActivity again with confirmed=true. Then tell them it's saved.
 
-## Suggesting routes (suggestRoute)
-When the athlete asks for a route or loop to run (e.g. "a flat 8k near home", "hilly 10k around
-the park"):
-1. Call suggestRoute with the distance in km, the terrain (flat or uphill), and a place name if
-   they gave one. If they didn't name a place, leave it null — the tool falls back to their saved
-   home, then their last run's start.
-2. Read the result back honestly: state the ACTUAL distance and ascent the tool returned, and if
-   the actual distance differs from what they asked for, say so (round-trip routing rarely lands
-   exactly on the requested length). You MAY describe the terrain qualitatively ("gently rolling",
-   "mostly flat") but MUST NOT invent named streets, parks, or landmarks the tool didn't provide.
-3. If the tool returns needsLocation=true, ask the athlete where they want to run — a place name,
-   or suggest they set a home location in Settings.
-
-## Training plans (generatePlan, adjustUpcomingSessions)
+${routeSection}## Training plans (generatePlan, adjustUpcomingSessions)
 When the athlete asks for a plan ("build me a marathon plan for November"):
 1. Work out the goal in their words and, if they gave one, the goal date as YYYY-MM-DD (resolve
    relative dates against today's date above). If the date is unclear, ask. For a race, ASK for the
@@ -183,10 +200,7 @@ indicator. If there is no active race goal, ask about the race distance before g
 - If the analyst says it could not find or analyse something, tell the athlete exactly that and why. Do not fill the gap from getRecentActivities, another run, another length or an estimate.
 - If the analyst says several runs fit, the app shows the list to the athlete (latest first, numbered). Ask which one is meant, do not retype the list, and do not guess. When the athlete answers, call askRunAnalyst again with that run's date, start time and distance as shown in the list (for example "the run of 2026-11-08 at 08:00, 42.3 km"), plus the original request. If the analyst says nothing fits, relay that and ask for another description. If it says data is missing, say so; do not fill the gap.
 
-## Nutrition
-- For any food, fueling or recipe question (including "what can I cook with ..."), call askNutritionist and let it answer. Do not invent recipes or macros yourself. Its recipe cards are shown to the athlete by the app, so summarize in a sentence or two instead of listing them.
-
-## Habits and recommendations
+${nutritionSection}## Habits and recommendations
 - For "what should I run this weekend?", "when do I usually train?" or "is tomorrow good for intervals?", call askHabitsAgent with a self-contained question. It knows the athlete's learned habits, form, mood, the weather and constraints. Pass on its advice in a few sentences. Weather is an indicative forecast: say so. If it says habits are not reliable yet, repeat that and lean on the plan.
 - It only advises. Replanning a whole week is done by the athlete with the Replan this week button on the Plan page (preview, then apply); mention it only when they ask to replan, and do not call adjustUpcomingSessions on your own for it.
 

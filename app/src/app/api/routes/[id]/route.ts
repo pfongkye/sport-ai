@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 
 export const runtime = 'nodejs'
 
@@ -18,6 +19,8 @@ export async function GET(
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const off = await requireFeature('routes', user.email)
+  if (off) return off
 
   const { data: route, error } = await supabase
     .from('suggested_routes')

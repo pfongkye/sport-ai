@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
+import type { EnabledFeatures, Feature } from '@/lib/features/types'
 
-const mobileNavItems: { href: string; label: DictKey; icon: React.ReactNode; primary?: boolean }[] = [
+const mobileNavItems: { href: string; label: DictKey; feature?: Feature; icon: React.ReactNode; primary?: boolean }[] = [
   {
     href: '/dashboard',
     label: 'nav.home',
@@ -38,6 +39,7 @@ const mobileNavItems: { href: string; label: DictKey; icon: React.ReactNode; pri
   },
   {
     href: '/routes',
+    feature: 'routes',
     label: 'nav.routes',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
@@ -61,6 +63,7 @@ const mobileNavItems: { href: string; label: DictKey; icon: React.ReactNode; pri
   },
   {
     href: '/nutrition',
+    feature: 'nutrition',
     label: 'nav.nutrition',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
@@ -74,7 +77,7 @@ const mobileNavItems: { href: string; label: DictKey; icon: React.ReactNode; pri
   },
 ]
 
-export function MobileNav() {
+export function MobileNav({ features }: { features: EnabledFeatures }) {
   const pathname = usePathname()
   const t = useT()
 
@@ -83,7 +86,7 @@ export function MobileNav() {
       className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center bg-[var(--card)] border-t border-[var(--border)] safe-area-pb"
       aria-label={t('nav.mobile')}
     >
-      {mobileNavItems.map((item) => {
+      {mobileNavItems.filter((item) => !item.feature || features[item.feature]).map((item) => {
         const active = pathname === item.href || pathname.startsWith(item.href + '/')
         if (item.primary) {
           return (

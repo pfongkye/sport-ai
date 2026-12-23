@@ -1,5 +1,6 @@
 import type { ModelMessage } from 'ai'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { enabledFeatures } from '@/lib/features/server'
 import { buildCoachAgent, streamAgentText } from '@/lib/ai/agents/coach'
 import { isLocale, LANG_COOKIE, localeFromAcceptLanguage } from '@/lib/i18n/locales'
 import { tzFromCookieHeader } from '@/lib/plan/timezone'
@@ -118,6 +119,7 @@ export async function POST(request: Request) {
       admin,
       timeZone: tzFromCookieHeader(request.headers.get('cookie')),
       locale: requestLocale(request),
+      features: enabledFeatures(user.email),
     })
   } catch (err) {
     console.error('[ai/chat] failed to build agent', err)

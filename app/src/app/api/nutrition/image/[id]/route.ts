@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { apiError } from '@/lib/i18n/api-error'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { RECIPE_IMAGE_BUCKET } from '@/lib/nutrition/images'
 
 export const runtime = 'nodejs'
@@ -19,6 +20,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
   if (!UUID.test(id)) return new NextResponse(null, { status: 404 })
 
   try {

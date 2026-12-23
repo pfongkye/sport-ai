@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildCoachTools } from './index'
+import { buildCoachTools as buildCoachToolsBase } from './index'
+import { ALL_FEATURES, NO_FEATURES, type EnabledFeatures } from '@/lib/features/types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { makeFakeSupabase } from '@/lib/plan/__fixtures__/fake-supabase'
@@ -10,6 +11,13 @@ import { makeFakeSupabase } from '@/lib/plan/__fixtures__/fake-supabase'
  * upgrade — if the `createTool` API changes shape, this breaks immediately
  * instead of silently dropping a tool the coach relies on.
  */
+
+/** Every optional module on, as before the feature toggle. Toggle cases call buildCoachToolsBase directly. */
+const buildCoachTools = (...a: Parameters<typeof buildCoachToolsBase>) => {
+  const args = [...a] as typeof a
+  args[9] = ALL_FEATURES
+  return buildCoachToolsBase(...args)
+}
 
 const stubSupabase = {} as unknown as SupabaseClient<Database>
 const stubAdmin = {} as unknown as SupabaseClient<Database>
@@ -360,5 +368,24 @@ describe('getRecentActivities returns values already formatted (a raw 325 s/km w
     const tools = buildCoachTools(f.client as unknown as SupabaseClient<Database>, 'user-1') as unknown as Record<string, { execute: (a: unknown) => Promise<{ activities: Record<string, unknown>[] }> }>
     const a = (await tools.getRecentActivities.execute({ limit: 1 })).activities[0]
     expect([a.distance, a.duration, a.avgPace]).toEqual([null, null, null])
+  })
+})
+
+describe('buildCoachTools feature toggle', () => {
+  const ALWAYS = EXPECTED_TOOLS.filter((t) => t !== 'suggestRoute' && t !== 'askNutritionist')
+  const names = (f?: EnabledFeatures) =>
+    Object.keys(buildCoachToolsBase(stubSupabase, 'user-1', stubAdmin, undefined, undefined, undefined, undefined, undefined, undefined, f)).sort()
+
+  it('offers neither the nutrition nor the route tool when features are omitted (fail closed)', () => {
+    expect(names()).toEqual([...ALWAYS].sort())
+  })
+  it('offers neither when both are off', () => {
+    expect(names(NO_FEATURES)).toEqual([...ALWAYS].sort())
+  })
+  it('adds only askNutritionist for nutrition', () => {
+    expect(names({ routes: false, nutrition: true })).toEqual([...ALWAYS, 'askNutritionist'].sort())
+  })
+  it('adds only suggestRoute for routes', () => {
+    expect(names({ routes: true, nutrition: false })).toEqual([...ALWAYS, 'suggestRoute'].sort())
   })
 })

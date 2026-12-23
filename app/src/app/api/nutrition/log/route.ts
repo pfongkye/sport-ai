@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
 import { isIsoDate } from '@/lib/plan/dates'
@@ -29,6 +30,8 @@ async function authed() {
 export async function POST(request: Request) {
   const { supabase, user } = await authed()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   let json: unknown
   try {
@@ -66,6 +69,8 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const { supabase, user } = await authed()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   const date = new URL(request.url).searchParams.get('date')
   if (date !== null && !isIsoDate(date)) return apiError('api.nutritionInvalid', 400)
@@ -90,6 +95,8 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   const { supabase, user } = await authed()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   const id = new URL(request.url).searchParams.get('id')
   if (!id || !UUID.test(id)) return apiError('api.nutritionInvalid', 400)

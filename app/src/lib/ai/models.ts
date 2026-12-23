@@ -1,4 +1,5 @@
 import type { AIProvider } from '@/types/database'
+import type { EnabledFeatures, Feature } from '@/lib/features/types'
 
 // Client-safe (no server imports): the settings UI imports this file.
 
@@ -60,6 +61,17 @@ export const AVAILABLE_MODELS: Record<AIProvider, { id: string; label: string }[
 export const AI_ROLES = ['coach', 'analyst', 'nutrition', 'meal', 'habits'] as const
 export type AIRole = (typeof AI_ROLES)[number]
 
+/** Roles that belong to an optional module. The others (coach, analyst, habits) are always available. */
+const ROLE_FEATURE: Partial<Record<AIRole, Feature>> = { nutrition: 'nutrition', meal: 'nutrition' }
+
+/** The roles an athlete can configure: the always-on ones plus those of the modules they have. */
+export function rolesForFeatures(features: EnabledFeatures): AIRole[] {
+  return AI_ROLES.filter((r) => {
+    const f = ROLE_FEATURE[r]
+    return !f || features[f]
+  })
+}
+
 /** `user_settings` column holding the optional override of each role (NULL = use the default model). */
 export const ROLE_COLUMNS = {
   coach: 'ai_model_coach',
@@ -98,4 +110,10 @@ export function suggestionsForRole(provider: AIProvider, role: AIRole) {
   return role === 'meal' && provider === 'openrouter'
     ? all.filter((m) => m.label.includes('photos') && !m.label.includes('no photos'))
     : all
+}
+
+/** Model label for the suggestions list. Without the meal feature the "photos" hints mean nothing, so they are dropped. */
+export function modelLabel(label: string, mealAnalysis: boolean): string {
+  if (mealAnalysis) return label
+  return label.replace(/\s*\((?:no )?photos\)/, '').replace(/,\s*(?:no )?photos\)/, ')')
 }
