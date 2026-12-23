@@ -323,6 +323,7 @@ On github.com, open the repo **`pfongkye/sport-ai`** →
 | `SUPABASE_DOMAIN` | **required** | `34-120-55-10.nip.io` | VM's nip.io Supabase host (no scheme). Becomes `NEXT_PUBLIC_SUPABASE_URL=https://<domain>` (build arg). |
 | `ANON_KEY` | **required** | `eyJhbGciOi...` | Prod Supabase **anon** key. Public by design (baked into the browser bundle); matches the VM `docker/.env`. A variable, not a secret. |
 | `NEXT_PUBLIC_APP_URL` | **required** | `https://sportai-app-xxxx.europe-west1.run.app` | The Cloud Run app URL (auth redirects + Strava callback). Get it after the first deploy. |
+| `FEATURE_ROUTES_EMAILS`, `FEATURE_NUTRITION_EMAILS` | optional | `you@example.com` | GitHub **variables**. Emails (comma-separated) allowed to use route suggestions / nutrition. **Unset = off for everyone**, so set your own email to keep using them after this deploy. Data stays in the database. |
 | `ALLOWED_EMAILS` | optional | `you@example.com,teammate@example.com` | Login allow-list (exact emails, comma-separated). **Leave unset to allow anyone with a Google login. If you set it, include your OWN email or you'll lock yourself out.** |
 | `STRAVA_CLIENT_ID` | optional | `123456` | Strava import client id (not sensitive). Only set it if you want Strava enabled — and make sure `STRAVA_CLIENT_SECRET` exists in Secret Manager. |
 

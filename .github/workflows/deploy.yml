@@ -68,6 +68,9 @@ jobs:
       ANON_KEY: ${{ vars.ANON_KEY }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       ALLOWED_EMAILS: ${{ vars.ALLOWED_EMAILS }}
+      # Feature toggle lists (exact emails). Unset = module off for everyone (fail closed).
+      FEATURE_ROUTES_EMAILS: ${{ vars.FEATURE_ROUTES_EMAILS }}
+      FEATURE_NUTRITION_EMAILS: ${{ vars.FEATURE_NUTRITION_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
       # Strava webhook (optional). ENABLED=true mounts the STRAVA_WEBHOOK_VERIFY_TOKEN
       # secret (must exist in Secret Manager). SUBSCRIPTION_ID is the id Strava returns
@@ -162,6 +165,18 @@ jobs:
             echo "allow-list ENABLED"
           else
             echo "allow-list DISABLED (ALLOWED_EMAILS unset)"
+          fi
+
+          # Feature toggles (routes, nutrition). Only set when non-empty; unset means off for everyone.
+          if [ -n "$FEATURE_ROUTES_EMAILS" ]; then
+            ENV_VARS="${ENV_VARS}|FEATURE_ROUTES_EMAILS=${FEATURE_ROUTES_EMAILS// /}"
+          else
+            echo "routes feature OFF for everyone (FEATURE_ROUTES_EMAILS unset)"
+          fi
+          if [ -n "$FEATURE_NUTRITION_EMAILS" ]; then
+            ENV_VARS="${ENV_VARS}|FEATURE_NUTRITION_EMAILS=${FEATURE_NUTRITION_EMAILS// /}"
+          else
+            echo "nutrition feature OFF for everyone (FEATURE_NUTRITION_EMAILS unset)"
           fi
 
           RUN_SECRETS="OPENAI_API_KEY=OPENAI_API_KEY:latest,SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,ORS_API_KEY=ORS_API_KEY:latest"

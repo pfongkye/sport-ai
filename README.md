@@ -399,6 +399,25 @@ disabled in the auth service by default — to enable it:
 > **Strava is NOT a login provider.** Strava is a per-user data integration for importing
 > activities — see [Connecting Strava](#connecting-strava-import-activities) below.
 
+### Feature toggles per email (routes, nutrition)
+
+Route suggestions and nutrition are only available to listed emails. Two server-only variables
+(same format as `ALLOWED_EMAILS`: comma/space separated, exact, case-insensitive):
+
+| Variable | Module |
+|----------|--------|
+| `FEATURE_ROUTES_EMAILS` | `/routes`, `/api/routes/*`, the coach `suggestRoute` tool |
+| `FEATURE_NUTRITION_EMAILS` | `/nutrition`, `/api/nutrition/*`, dietary preferences, the coach `askNutritionist` tool, the Nutritionist and Meal photo model roles |
+
+- **Unset or empty means off for everyone** (fail closed, unlike `ALLOWED_EMAILS`). Set your own email
+  after upgrading or the modules disappear.
+- For a non-listed athlete the pages and API answer 404, links and settings sections are hidden, the
+  coach has no such tool, and Settings > AI models lists only the roles that exist for them.
+- Turning a module off hides it only. Nothing is deleted: recipes, meal logs, preferences, saved routes
+  and per-role model overrides stay in the database and come back when the email is listed again.
+- The home location (Settings > Location) stays for everyone because the weekly replan weather uses it.
+- See [docs/shipping-less-client-code.md](docs/shipping-less-client-code.md) for what reaches the browser.
+
 ### Restricting who can sign in (access allow-list)
 
 Google OAuth has no per-user allow-list, so access control is enforced in the app. Set
