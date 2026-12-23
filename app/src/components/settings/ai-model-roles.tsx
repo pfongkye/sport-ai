@@ -6,11 +6,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { http } from '@/lib/http'
 import { useT } from '@/lib/i18n/client'
-import { AI_ROLES, DEFAULT_MODELS, suggestionsForRole, type AIRole } from '@/lib/ai/models'
+import { DEFAULT_MODELS, suggestionsForRole, type AIRole } from '@/lib/ai/models'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { AIProvider } from '@/types/database'
 
-export type RoleModelsView = Record<AIRole, string | null>
+export type RoleModelsView = Partial<Record<AIRole, string | null>>
 
 const LABELS: Record<AIRole, { label: DictKey; hint: DictKey }> = {
   coach: { label: 'settings.aiModels.coach', hint: 'settings.aiModels.coachHint' },
@@ -23,10 +23,13 @@ const LABELS: Record<AIRole, { label: DictKey; hint: DictKey }> = {
 /** Optional model per role. Empty means the default model. Same provider and API key as the section above. */
 export function AIModelRoles({
   initial,
+  roles,
   provider,
   defaultModel,
 }: {
   initial: RoleModelsView
+  /** Roles to show: the server passes only those of the modules this athlete has. */
+  roles: readonly AIRole[]
   provider: AIProvider
   /** The athlete's own model (what an empty field falls back to). */
   defaultModel?: string
@@ -71,7 +74,7 @@ export function AIModelRoles({
       <CardContent className="p-4">
         <form onSubmit={save} className="space-y-4" data-testid="ai-roles-form">
           <p className="text-xs text-[var(--muted-foreground)]">{t('settings.aiModels.help')}</p>
-          {AI_ROLES.map((role) => (
+          {roles.map((role) => (
             <div key={role} className="space-y-1.5">
               <label
                 htmlFor={`ai-role-${role}`}

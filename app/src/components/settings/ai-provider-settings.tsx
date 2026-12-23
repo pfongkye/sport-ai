@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { http } from '@/lib/http'
 import { useT } from '@/lib/i18n/client'
-import { AVAILABLE_MODELS, DEFAULT_MODELS } from '@/lib/ai/models'
+import { AVAILABLE_MODELS, DEFAULT_MODELS, modelLabel } from '@/lib/ai/models'
 import type { AIProvider } from '@/types/database'
 
 export interface AISettingsView {
@@ -31,7 +31,14 @@ const fieldClass =
   'w-full min-h-11 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
 
 /** Provider, model and API key. The key is write-only: the server returns only whether one is saved and its last 4 characters. */
-export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
+export function AIProviderSettings({
+  initial,
+  mealAnalysis,
+}: {
+  initial: AISettingsView
+  /** Whether this athlete has the nutrition feature: only then are meal analysis and photo hints shown. */
+  mealAnalysis: boolean
+}) {
   const t = useT()
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
@@ -111,7 +118,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
     <Card>
       <CardContent className="p-4">
         <form onSubmit={save} className="space-y-4" data-testid="ai-provider-form">
-          <p className="text-xs text-[var(--muted-foreground)]">{t('settings.ai.help')}</p>
+          <p className="text-xs text-[var(--muted-foreground)]">{t(mealAnalysis ? 'settings.ai.help' : 'settings.ai.helpNoMeal')}</p>
 
           <div className="space-y-1.5">
             <label htmlFor="ai-provider" className="text-sm font-medium text-[var(--foreground)]">
@@ -151,7 +158,7 @@ export function AIProviderSettings({ initial }: { initial: AISettingsView }) {
             <datalist id="ai-model-suggestions">
               {suggestions.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label}
+                  {modelLabel(m.label, mealAnalysis)}
                 </option>
               ))}
             </datalist>

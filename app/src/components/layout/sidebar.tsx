@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
+import type { EnabledFeatures, Feature } from '@/lib/features/types'
 
-const navItems: { href: string; label: DictKey; icon: React.ReactNode }[] = [
+const navItems: { href: string; label: DictKey; feature?: Feature; icon: React.ReactNode }[] = [
   {
     href: '/dashboard',
     label: 'nav.dashboard',
@@ -51,6 +52,7 @@ const navItems: { href: string; label: DictKey; icon: React.ReactNode }[] = [
   },
   {
     href: '/routes',
+    feature: 'routes',
     label: 'nav.routes',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
@@ -62,6 +64,7 @@ const navItems: { href: string; label: DictKey; icon: React.ReactNode }[] = [
   },
   {
     href: '/nutrition',
+    feature: 'nutrition',
     label: 'nav.nutrition',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
@@ -85,7 +88,7 @@ const navItems: { href: string; label: DictKey; icon: React.ReactNode }[] = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ features }: { features: EnabledFeatures }) {
   const pathname = usePathname()
   const t = useT()
 
@@ -101,7 +104,7 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 space-y-0.5" aria-label={t('nav.main')}>
-        {navItems.map((item) => {
+        {navItems.filter((item) => !item.feature || features[item.feature]).map((item) => {
           const active = pathname === item.href || pathname.startsWith(item.href + '/')
           return (
             <Link

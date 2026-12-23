@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const suggestRoute = vi.fn()
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'test@example.com' } } }) },
   }),
 }))
 vi.mock('@/lib/integrations/ors/suggest', async (orig) => ({

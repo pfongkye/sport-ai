@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { apiError } from '@/lib/i18n/api-error'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { suggestRoute, type SuggestRouteOptions, type Terrain } from '@/lib/integrations/ors/suggest'
 import { orsErrorResponse } from '@/lib/integrations/ors/errors'
 import { logSuggestFailure } from '@/lib/integrations/ors/log'
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const off = await requireFeature('routes', user.email)
+  if (off) return off
 
   let body: Record<string, unknown>
   try {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 import { likeRecipe, unlikeRecipe } from '@/lib/nutrition/service'
 
@@ -13,6 +14,8 @@ async function handle(request: Request, like: boolean) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   let body: { recipeId?: unknown }
   try {

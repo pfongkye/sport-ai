@@ -14,7 +14,6 @@ import { formatDistance, formatDuration } from '@/lib/utils'
 import { fmtPace } from '../analyst/tables'
 import { isLocale, DEFAULT_LOCALE } from '@/lib/i18n/locales'
 import type { Units } from '@/types/database'
-import { ORS_LOOP_TOO_FAR } from '@/lib/integrations/ors/client'
 import { generateTrainingPlan, PlanGenerationError } from '@/lib/ai/workflows/generate-plan'
 import { adjustUpcomingSessions as adjustUpcomingSessionsSvc } from '@/lib/plan/adjust'
 import { normalizeStartedAt, formatLocalDateTime, STARTED_AT_FORMAT_HINT } from '@/lib/activities/started-at'
@@ -27,7 +26,8 @@ import { buildAskRunAnalystTool } from './analyst-delegate'
 import { buildAskHabitsTool } from './habits'
 import type { AnalystAnswer } from '../agents/analyst'
 import type { RecipeCard } from '@/lib/nutrition/cards'
-import { suggestRoute as suggestRouteSvc, NO_LOCATION, type Terrain } from '@/lib/integrations/ors/suggest'
+import { buildSuggestRouteTool } from './routes'
+import type { EnabledFeatures } from '@/lib/features/types'
 
 /**
  * Factory — builds all typed Mastra tools with a scoped Supabase client.
@@ -53,7 +53,9 @@ export function buildCoachTools(
   /** The athlete's units setting; paces and distances the tools return follow it. Default metric. */
   units?: Units,
   /** Runs the habits and recommendation agent on a question (built by buildCoachAgent). Omit and the tool reports it is unavailable. */
-  runHabits?: (question: string) => Promise<string | null>
+  runHabits?: (question: string) => Promise<string | null>,
+  /** Which optional modules this athlete has (see lib/features). Omit for none: fail closed. */
+  features?: EnabledFeatures
 ) {
   const unitSystem: Units = units ?? 'metric'
   const numberLocale = isLocale(locale) ? locale : DEFAULT_LOCALE
@@ -63,8 +65,13 @@ export function buildCoachTools(
   // ─── askHabitsAgent (delegates to the HabitsAgent) ────────────────────────
   const askHabitsAgent = buildAskHabitsTool(runHabits)
 
-  // ─── askNutritionist (delegates to the NutritionAgent) ────────────────────
-  const askNutritionist = buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent, locale)
+  // ─── optional modules: only built (and so only offered to the model) when enabled ──
+  const optional = {
+    ...(features?.nutrition
+      ? { askNutritionist: buildAskNutritionistTool(supabase, userId, timeZone, runNutritionAgent, locale) }
+      : {}),
+    ...(features?.routes ? { suggestRoute: buildSuggestRouteTool(supabase, userId) } : {}),
+  }
 
   // ─── getRecentActivities ──────────────────────────────────────────────────
   const getRecentActivities = createTool({
@@ -516,91 +523,6 @@ export function buildCoachTools(
     },
   })
 
-  // ─── suggestRoute ───────────────────────────────────────────────────────
-  const suggestRoute = createTool({
-    id: 'suggestRoute',
-    description:
-      'Suggest a round-trip running route of roughly a given distance near the athlete, biased flat or uphill. ' +
-      'Use this when the athlete asks for a route/loop to run (e.g. "give me a flat 8k near home", "a hilly 10k around the park"). ' +
-      'Resolves the start automatically: a named place if given, else the athlete\'s saved home, else their last run\'s start. ' +
-      'Returns the actual vs requested distance, ascent, terrain and start label — read these back honestly. ' +
-      'If it returns needsLocation=true, ask the athlete where they want to run (a place name or to set their home in Settings).',
-    // gotcha #36: every model-facing optional field is .nullable().default(null),
-    // NEVER bare .optional() (strict function-calling still emits it as required,
-    // so omitting it fails validation and silently kills the turn). No
-    // .min/.max/.uuid — we clamp/validate inside execute(). z.enum is fine.
-    inputSchema: z.object({
-      distanceKm: z
-        .number()
-        .nullable()
-        .default(null)
-        .describe('Target round-trip distance in km; null = default ~8km. Clamped to 1..60.'),
-      terrain: z
-        .enum(['flat', 'uphill'])
-        .nullable()
-        .default(null)
-        .describe('Terrain preference; null = flat.'),
-      place: z
-        .string()
-        .nullable()
-        .default(null)
-        .describe('A named place to start from (geocoded); null uses the saved home or last run start.'),
-    }),
-    execute: async (inputData) => {
-      // Normalise null/defaults here (see schema note). Clamp distance 1..60.
-      const rawKm = typeof inputData.distanceKm === 'number' ? inputData.distanceKm : 8
-      const distanceKm = Math.min(Math.max(rawKm, 1), 60)
-      const terrain: Terrain = inputData.terrain === 'uphill' ? 'uphill' : 'flat'
-      const place =
-        typeof inputData.place === 'string' && inputData.place.trim() ? inputData.place.trim() : null
-
-      try {
-        // No browserCoord in chat — resolution falls back to place → home → last run.
-        const route = await suggestRouteSvc(supabase, userId, {
-          distanceKm,
-          terrain,
-          placeText: place,
-        })
-        return {
-          distance: formatDistance(route.distanceM),
-          requestedDistance: formatDistance(route.requestedDistanceM),
-          terrain: route.terrain,
-          ascent: `${route.ascentM} m`,
-          startLabel: route.start.label ?? 'your start point',
-          distanceWithinTolerance: route.distanceWithinTolerance !== false,
-          ...(route.distanceWithinTolerance === false
-            ? {
-                toleranceNote:
-                  'No loop landed within 10% of the requested distance. Say plainly that this is the closest loop found and give both distances.',
-              }
-            : {}),
-          note:
-            'Describe the distance, ascent and terrain honestly, including how the actual distance ' +
-            'compares to what was requested. Do NOT invent named streets or landmarks.',
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        if (msg === NO_LOCATION) {
-          return {
-            needsLocation: true,
-            message: 'Ask the athlete where they want to run.',
-          }
-        }
-        if (msg === ORS_LOOP_TOO_FAR) {
-          return {
-            error:
-              "Couldn't find a loop of about the requested distance from there (the area may be an island or have limited paths). Tell the athlete to try a different start point or distance.",
-          }
-        }
-        // ORS_* sentinels or any other failure — surface a plain message, never throw.
-        return {
-          error:
-            'I couldn\'t build a route right now. Tell the athlete to try a different distance or start point, or try again shortly.',
-        }
-      }
-    },
-  })
-
   // ─── generatePlan ───────────────────────────────────────────────────────
   const generatePlan = createTool({
     id: 'generatePlan',
@@ -819,12 +741,11 @@ export function buildCoachTools(
     addActivity,
     listStravaActivities,
     importFromStrava,
-    suggestRoute,
     generatePlan,
     adjustUpcomingSessions,
-    askNutritionist,
     askRunAnalyst,
     askHabitsAgent,
+    ...optional,
   }
 }
 

@@ -3,7 +3,7 @@ import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -33,7 +33,7 @@ const list = (ids: string) => GET(new Request(`http://x/api/nutrition/image?ids=
 const file = (id: string) => GET_FILE(new Request('http://x'), { params: Promise.resolve({ id }) })
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake()
   current.tables.recipes.find((r) => r.id === a)!.image_path = `${a}.png`
 })

@@ -3,7 +3,7 @@ import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -23,7 +23,7 @@ const req = (method: string, body: unknown, raw = false) =>
 const mine = () => current.tables.recipe_likes.filter((l) => l.user_id === 'u1')
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake({ recipe_likes: [{ user_id: 'u2', recipe_id: id }] })
 })
 

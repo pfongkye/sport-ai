@@ -4,7 +4,7 @@ import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 import { SEED_TRANSLATIONS_FR } from '@/lib/nutrition/seed-recipes-fr'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 let locale = 'en'
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -23,7 +23,7 @@ vi.mock('@/lib/i18n/api-error', async () => {
 import { GET } from './route'
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   locale = 'en'
   current = makeNutritionFake({
     recipe_likes: [

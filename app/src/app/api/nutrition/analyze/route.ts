@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 import { getLocale } from '@/lib/i18n/server'
 import { sumMacros } from '@/lib/nutrition/food-composition'
@@ -34,6 +35,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   let text: string | undefined
   let image: MealInput['image']

@@ -3,7 +3,7 @@ import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import type { IdentifyDeps } from '@/lib/nutrition/meal-analysis'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -58,7 +58,7 @@ const jpeg = (size = 10, type = 'image/jpeg', bytes = [0xff, 0xd8, 0xff]) => {
 }
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake()
   modelId = 'gpt-4o'
   locale = 'en'

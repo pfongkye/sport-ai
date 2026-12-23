@@ -14,11 +14,18 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Next resolves 'server-only' itself; under vitest it is an empty module.
+      'server-only': fileURLToPath(new URL('./src/test/server-only-stub.ts', import.meta.url)),
     },
   },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
     globals: false,
+    // Modules are on for the whole suite; the feature-toggle tests stub these per case.
+    env: {
+      FEATURE_ROUTES_EMAILS: 'test@example.com',
+      FEATURE_NUTRITION_EMAILS: 'test@example.com',
+    },
   },
 })

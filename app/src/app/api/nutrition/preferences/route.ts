@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 import { userNutritionPreferences } from '@/lib/ai/data/nutrition'
 import { parsePreferences, savePreferences } from '@/lib/nutrition/service'
@@ -13,6 +14,8 @@ export async function GET() {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
   try {
     return NextResponse.json({ preferences: await userNutritionPreferences(supabase, user.id) })
   } catch (e) {
@@ -31,6 +34,8 @@ export async function PUT(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   let body: unknown
   try {

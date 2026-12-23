@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -20,7 +20,7 @@ const put = (body: unknown, raw = false) =>
   new Request('http://x/api/nutrition/preferences', { method: 'PUT', body: raw ? (body as string) : JSON.stringify(body) })
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake({
     user_nutrition_preferences: [{ user_id: 'u2', diet: 'vegan', allergies: [], dislikes: [], cuisines: [] }],
   })

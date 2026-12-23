@@ -31,3 +31,23 @@ describe('buildCoachSystemPrompt run analysis', () => {
     expect(p).toContain('sorted from fastest to slowest')
   })
 })
+
+describe('buildCoachSystemPrompt feature toggle', () => {
+  const base = { activeRace: null, profile: null, settings: null, readiness: null, today: '2026-12-07' }
+  it('leaves out route and nutrition text by default (fail closed)', () => {
+    const p = buildCoachSystemPrompt(base)
+    expect(p).not.toMatch(/suggestRoute|askNutritionist|## Nutrition/)
+    expect(p).toContain('askRunAnalyst')
+    expect(p).toContain('## Training plans')
+  })
+  it('adds route text only with routes', () => {
+    const p = buildCoachSystemPrompt({ ...base, features: { routes: true, nutrition: false } })
+    expect(p).toContain('suggestRoute')
+    expect(p).not.toContain('askNutritionist')
+  })
+  it('adds nutrition text only with nutrition', () => {
+    const p = buildCoachSystemPrompt({ ...base, features: { routes: false, nutrition: true } })
+    expect(p).toContain('askNutritionist')
+    expect(p).not.toContain('suggestRoute')
+  })
+})

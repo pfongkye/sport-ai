@@ -9,7 +9,8 @@ import { DEFAULT_PREFERENCES } from '@/lib/nutrition/types'
 import { AIProviderSettings } from '@/components/settings/ai-provider-settings'
 import { AIModelRoles } from '@/components/settings/ai-model-roles'
 import { resolveUserAISettings, DEFAULT_MODELS } from '@/lib/ai/provider'
-import { AI_ROLES, ROLE_COLUMNS } from '@/lib/ai/models'
+import { ROLE_COLUMNS, rolesForFeatures } from '@/lib/ai/models'
+import { enabledFeatures } from '@/lib/features/server'
 import { keyHint } from '@/lib/ai/settings-validation'
 import { getT } from '@/lib/i18n/server'
 
@@ -46,7 +47,10 @@ export default async function SettingsPage({
         .maybeSingle()
     : { data: null }
 
-  const nutritionPrefs = user
+  const features = enabledFeatures(user?.email)
+  const roles = rolesForFeatures(features)
+
+  const nutritionPrefs = user && features.nutrition
     ? await userNutritionPreferences(supabase, user.id).catch(() => DEFAULT_PREFERENCES)
     : DEFAULT_PREFERENCES
 
@@ -60,9 +64,7 @@ export default async function SettingsPage({
     keyHint: ai?.settings?.ai_api_key_enc ? keyHint(ai.userApiKey) : null,
   }
 
-  const roleModels = Object.fromEntries(
-    AI_ROLES.map((r) => [r, ai?.settings?.[ROLE_COLUMNS[r]] ?? null])
-  ) as Record<(typeof AI_ROLES)[number], string | null>
+  const roleModels = Object.fromEntries(roles.map((r) => [r, ai?.settings?.[ROLE_COLUMNS[r]] ?? null]))
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
@@ -80,25 +82,27 @@ export default async function SettingsPage({
         <Preferences />
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
-          {t('nutrition.prefs.title')}
-        </h2>
-        <NutritionPreferences initial={nutritionPrefs} />
-      </section>
+      {features.nutrition && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+            {t('nutrition.prefs.title')}
+          </h2>
+          <NutritionPreferences initial={nutritionPrefs} />
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
           {t('settings.ai.title')}
         </h2>
-        <AIProviderSettings initial={aiView} />
+        <AIProviderSettings initial={aiView} mealAnalysis={features.nutrition} />
       </section>
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
           {t('settings.aiModels.title')}
         </h2>
-        <AIModelRoles key={`${aiProvider}:${aiView.model}`} initial={roleModels} provider={aiProvider} defaultModel={aiView.model} />
+        <AIModelRoles key={`${aiProvider}:${aiView.model}`} initial={roleModels} roles={roles} provider={aiProvider} defaultModel={aiView.model} />
       </section>
 
       <section className="space-y-3">

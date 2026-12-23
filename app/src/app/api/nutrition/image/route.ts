@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError } from '@/lib/i18n/api-error'
 
 export const runtime = 'nodejs'
@@ -18,6 +19,8 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
 
   const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').filter(Boolean)
   if (ids.length === 0 || ids.length > MAX_IDS || !ids.every((i) => UUID.test(i))) {

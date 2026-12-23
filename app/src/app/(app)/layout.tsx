@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/layout/sidebar'
 import { MobileHeader } from '@/components/layout/mobile-header'
 import { MobileNav } from '@/components/layout/mobile-nav'
+import { enabledFeatures } from '@/lib/features/server'
 import { TimezoneSync } from '@/components/layout/timezone-sync'
 
 /**
@@ -23,14 +24,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .eq('user_id', user.id)
     .maybeSingle()
 
+  // Plain booleans only: the email lists never reach a client component.
+  const features = enabledFeatures(user.email)
+
   return (
     <div className="flex min-h-screen bg-[var(--background)]">
-      <Sidebar />
+      <Sidebar features={features} />
       <main className="flex-1 flex flex-col min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
         <MobileHeader />
         {children}
       </main>
-      <MobileNav />
+      <MobileNav features={features} />
       <TimezoneSync settingsTimeZone={settings?.timezone ?? null} />
     </div>
   )

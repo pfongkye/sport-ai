@@ -3,7 +3,7 @@ import { makeNutritionFake } from '@/lib/nutrition/__fixtures__'
 import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -24,7 +24,7 @@ const req = (body: unknown, raw = false) =>
   new Request('http://x/api/nutrition/skip', { method: 'POST', body: raw ? (body as string) : JSON.stringify(body) })
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake()
 })
 

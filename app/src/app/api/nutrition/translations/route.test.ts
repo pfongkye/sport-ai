@@ -4,7 +4,7 @@ import { SEED_RECIPES } from '@/lib/nutrition/seed-recipes'
 import { SEED_TRANSLATIONS_FR } from '@/lib/nutrition/seed-recipes-fr'
 
 let current: ReturnType<typeof makeNutritionFake>
-let authUser: { id: string } | null = null
+let authUser: { id: string; email?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...(current.client as object),
@@ -25,7 +25,7 @@ const [a, b] = [SEED_RECIPES[0], SEED_RECIPES[1]]
 const req = (qs: string) => new Request(`http://localhost/api/nutrition/translations?${qs}`)
 
 beforeEach(() => {
-  authUser = { id: 'u1' }
+  authUser = { id: 'u1', email: 'test@example.com' }
   current = makeNutritionFake({
     recipe_translations: [{ ...SEED_TRANSLATIONS_FR[0], recipe_id: a.id, source: 'seed' }],
   })

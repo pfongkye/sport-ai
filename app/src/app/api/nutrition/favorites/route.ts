@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { requireFeature } from '@/lib/features/guard'
 import { apiError, apiLocale } from '@/lib/i18n/api-error'
 import { favoriteRecipes } from '@/lib/nutrition/service'
 import { localizeAndSchedule } from '@/lib/nutrition/translations-server'
@@ -13,6 +14,8 @@ export async function GET() {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return apiError('api.unauthorized', 401)
+  const off = await requireFeature('nutrition', user.email)
+  if (off) return off
   try {
     const { recipes, pending } = await localizeAndSchedule(
       supabase,

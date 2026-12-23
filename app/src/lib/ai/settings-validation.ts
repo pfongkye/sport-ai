@@ -46,7 +46,8 @@ export function keyHint(key: string | null): string | null {
   return key ? key.slice(-4) : null
 }
 
-export type RoleModels = Record<AIRole, string | null>
+/** Overrides for the roles the athlete can configure (see `rolesForFeatures`). */
+export type RoleModels = Partial<Record<AIRole, string | null>>
 export type RoleModelsInput = { ok: true; models: RoleModels } | { ok: false; role: AIRole }
 
 /**
@@ -54,10 +55,19 @@ export type RoleModelsInput = { ok: true; models: RoleModels } | { ok: false; ro
  * null or blank value means "no override" (the default model is used). An override has no provider
  * of its own: it runs on the saved provider, so a `vendor/model` id is only accepted for OpenRouter.
  */
-export function parseRoleModelsInput(body: unknown, provider: AIProvider): RoleModelsInput {
+export function parseRoleModelsInput(
+  body: unknown,
+  provider: AIProvider,
+  /** Only these roles are read. A role of a disabled module that carries a value is refused, a blank one is ignored. */
+  roles: readonly AIRole[] = AI_ROLES
+): RoleModelsInput {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
-  const models = {} as RoleModels
-  for (const role of AI_ROLES) {
+  const models: RoleModels = {}
+  for (const role of AI_ROLES.filter((r) => !roles.includes(r))) {
+    const raw = b[role]
+    if (typeof raw === 'string' ? raw.trim() : raw != null) return { ok: false, role }
+  }
+  for (const role of roles) {
     const raw = b[role]
     if (raw === undefined || raw === null) {
       models[role] = null

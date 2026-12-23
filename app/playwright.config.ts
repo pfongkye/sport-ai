@@ -66,6 +66,10 @@ export default defineConfig({
         SUPABASE_SERVICE_ROLE_KEY: 'e2e-service-key',
         NEXT_PUBLIC_APP_URL: baseURL,
         ALLOWED_EMAILS: '',
+        // Feature toggle (lib/features). The fixture user has both modules; `routesonly@` only routes;
+        // `nofeat@` (tokens `e2e-nofeat-*`) neither. Unset would mean off for everyone.
+        FEATURE_ROUTES_EMAILS: 'e2e@example.com, routesonly@example.com',
+        FEATURE_NUTRITION_EMAILS: 'e2e@example.com',
         NEXT_TELEMETRY_DISABLED: '1',
         // Never call an image provider from e2e, even when a system key is set in the shell.
         NUTRITION_IMAGES_DISABLED: '1',
