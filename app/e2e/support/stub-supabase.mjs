@@ -2,7 +2,8 @@
 // (server components, proxy.ts) can run without a real Supabase. Playwright's
 // page.route() cannot intercept server-side fetches, hence a real HTTP server.
 //
-//   GET /auth/v1/user      -> fixture user (any bearer token is accepted)
+//   GET /auth/v1/user      -> fixture user (any bearer token is accepted; `e2e-nofeat-` and
+//                             `e2e-routesonly-` tokens get another email, see feature-toggle.spec.ts)
 //   POST /auth/v1/logout   -> 204
 //   GET /rest/v1/<table>   -> rows from fixtures.TABLES (filters are ignored;
 //                             single/maybeSingle -> first row, `limit` honoured)
@@ -68,7 +69,13 @@ http
     const url = new URL(req.url, `http://localhost:${port}`)
     const p = url.pathname
     if (p === '/__health') return send(res, 200, { ok: true })
-    if (p === '/auth/v1/user') return send(res, 200, USER)
+    if (p === '/auth/v1/user') {
+      // Feature-toggle e2e: the token picks the email (the app reads the lists from FEATURE_*_EMAILS).
+      const token = (req.headers.authorization ?? '').replace(/^Bearer /i, '')
+      if (token.startsWith('e2e-nofeat-')) return send(res, 200, { ...USER, email: 'nofeat@example.com' })
+      if (token.startsWith('e2e-routesonly-')) return send(res, 200, { ...USER, email: 'routesonly@example.com' })
+      return send(res, 200, USER)
+    }
     if (p === '/auth/v1/logout') return send(res, 204)
     if (p === '/__e2e/reveal-activities' && req.method === 'POST') {
       // Test control: make the token's hidden activities visible (simulates a Strava import).
