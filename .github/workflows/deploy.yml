@@ -74,6 +74,9 @@ jobs:
       # when the subscription is created; once set, events from other ids are rejected.
       STRAVA_WEBHOOK_ENABLED: ${{ vars.STRAVA_WEBHOOK_ENABLED }}
       STRAVA_WEBHOOK_SUBSCRIPTION_ID: ${{ vars.STRAVA_WEBHOOK_SUBSCRIPTION_ID }}
+      # Weekly recommendation cron (optional). ENABLED=true mounts the CRON_SECRET secret
+      # (must exist in Secret Manager). Without it POST /api/cron/weekly-habits answers 503.
+      CRON_ENABLED: ${{ vars.CRON_ENABLED }}
       # ── GitHub SECRETS (Settings → Secrets and variables → Actions → Secrets)
       GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
       GCP_DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
@@ -174,6 +177,11 @@ jobs:
               fi
               echo "Strava webhook ENABLED"
             fi
+          fi
+
+          if [ "$CRON_ENABLED" = "true" ]; then
+            RUN_SECRETS="${RUN_SECRETS},CRON_SECRET=CRON_SECRET:latest"
+            echo "Weekly cron ENABLED"
           fi
 
           gcloud run deploy "$APP_SERVICE" \

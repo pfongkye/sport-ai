@@ -19,6 +19,7 @@ function previewFor(weekStart: string, lang: Lang, over: Record<string, unknown>
   return {
     weekStart,
     weekEnd: day(6),
+    fromDate: day(2),
     source: 'ai',
     summary: en
       ? 'Rain is forecast (indicative) on Wednesday, so the tempo moves to Friday. Your form is a bit low: the long run becomes easy.'
@@ -214,7 +215,16 @@ for (const lang of ['en', 'fr'] as const) {
       // Weather is always labeled indicative.
       await expect(page.getByTestId('replan-weather').first()).toContainText(L.indicative)
       await expect(page.getByTestId('replan-habits-note')).toBeVisible()
+      await expect(page.getByTestId('replan-range')).toContainText(
+        en ? 'Only the remaining days' : 'Seuls les jours restants'
+      )
       await shot(page, info.project.name, lang, '3-preview')
+      if (info.project.name === 'mobile-390x844') {
+        await page.getByTestId('replan-panel').screenshot({
+          path: `../docs/pr-screenshots/weekly-habits-schedule/mobile-390x844-${lang}-remaining-days.png`,
+          style,
+        })
+      }
 
       // Untick the second change: only the first is applied.
       await page.getByTestId('replan-change').nth(1).getByRole('checkbox').uncheck()

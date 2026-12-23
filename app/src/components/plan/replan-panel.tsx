@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { http } from '@/lib/http'
 import { Button } from '@/components/ui/button'
@@ -194,8 +194,39 @@ export function ReplanPanel({
   const [formError, setFormError] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [applying, setApplying] = useState(false)
+  // Weekly recommendation stored by the scheduled run (never applied automatically).
+  const [weekly, setWeekly] = useState<ReplanPreview | null>(null)
   const values = { mood, energy, soreness }
   const setters = { mood: setMood, energy: setEnergy, soreness: setSoreness }
+
+  useEffect(() => {
+    let cancelled = false
+    http('/api/plan/replan/recommendation')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          json: { run?: { weekStart: string; preview: ReplanPreview; seen: boolean } | null } | null
+        ) => {
+          const run = json?.run
+          if (cancelled || !run || run.seen || run.weekStart !== weekStart) return
+          if (!Array.isArray(run.preview?.changes) || run.preview.changes.length === 0) return
+          setWeekly(run.preview)
+        }
+      )
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [weekStart])
+
+  function reviewWeekly(p: ReplanPreview) {
+    setWeekly(null)
+    setPicked(new Set(p.changes.map((c) => c.sessionId)))
+    setPhase({ kind: 'preview', preview: p })
+    setOpen(true)
+    // Fire and forget: the banner must not come back on the next visit.
+    http('/api/plan/replan/recommendation', { method: 'POST' }).catch(() => {})
+  }
 
   function reset() {
     setOpen(false)
@@ -304,14 +335,37 @@ export function ReplanPanel({
 
   if (!open) {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        className="min-h-11 w-full sm:w-auto"
-        onClick={() => setOpen(true)}
-      >
-        {t('replan.button')}
-      </Button>
+      <div className="space-y-3">
+        {weekly && (
+          <div
+            role="status"
+            data-testid="weekly-recommendation"
+            className="space-y-2 rounded-lg border border-[var(--primary)] p-3"
+          >
+            <p className="text-sm font-semibold text-[var(--foreground)]">
+              {t('replan.weekly.ready')}
+            </p>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {t('replan.weekly.hint', { count: weekly.changes.length })}
+            </p>
+            <Button
+              type="button"
+              className="min-h-11 w-full sm:w-auto"
+              onClick={() => reviewWeekly(weekly)}
+            >
+              {t('replan.weekly.review')}
+            </Button>
+          </div>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 w-full sm:w-auto"
+          onClick={() => setOpen(true)}
+        >
+          {t('replan.button')}
+        </Button>
+      </div>
     )
   }
 
@@ -435,6 +489,12 @@ function PreviewBody({
   const count = preview.changes.filter((c) => picked.has(c.sessionId)).length
   return (
     <div className="space-y-3">
+      <p className="text-xs text-[var(--muted-foreground)]" data-testid="replan-range">
+        {t('replan.preview.range', {
+          from: dayLabel(preview.fromDate, locale),
+          to: dayLabel(preview.weekEnd, locale),
+        })}
+      </p>
       <p className="text-sm break-words text-[var(--foreground)]">{preview.summary}</p>
       <p className="text-xs text-[var(--muted-foreground)]">
         {t('replan.preview.form', {

@@ -98,7 +98,7 @@ export function buildHabitsTools(
   const getWeekSessions = createTool({
     id: 'getWeekSessions',
     description:
-      'The planned sessions of one week of the active plan (default: this week), with sessionId, date, type, targets, status, whether each is hard and whether it is editable (upcoming and pending).',
+      'The remaining planned sessions (today and later) of one week of the active plan (default: this week; days already behind us are left out), with sessionId, date, type, targets, status, whether each is hard and whether it is editable (upcoming and pending).',
     inputSchema: z.object({
       weekStart: z
         .string()
@@ -111,7 +111,8 @@ export function buildHabitsTools(
       const start = isIsoDate(input.weekStart) ? mondayOf(input.weekStart) : mondayOf(plan.today)
       const end = addDays(start, 6)
       const sessions = plan.sessions
-        .filter((s) => s.scheduled_date >= start && s.scheduled_date <= end)
+        .filter((s) => s.scheduled_date >= (start > plan.today ? start : plan.today))
+        .filter((s) => s.scheduled_date <= end)
         .map((s) => ({
           sessionId: s.id,
           date: s.scheduled_date,
@@ -129,7 +130,16 @@ export function buildHabitsTools(
             s.scheduled_date >= plan.today &&
             s.completed_activity_id == null,
         }))
-      return { hasPlan: true, weekStart: start, weekEnd: end, today: plan.today, sessions }
+      const remainingFrom = start > plan.today ? start : plan.today
+      return {
+        hasPlan: true,
+        weekStart: start,
+        weekEnd: end,
+        today: plan.today,
+        remainingFrom,
+        note: 'Days before today are done and are not listed. Never touch them.',
+        sessions,
+      }
     },
   })
 

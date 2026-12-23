@@ -30,6 +30,7 @@ import { adjustUpcomingSessions, type SessionAdjustment } from './adjust'
 import { applyEditableUpcoming } from './session-guard'
 import {
   fallbackProposal,
+  isHardSession,
   validateProposal,
   type RejectedItem,
   type ReplanChange,
@@ -112,6 +113,8 @@ export interface PreviewChange {
 export interface ReplanPreview {
   weekStart: string
   weekEnd: string
+  /** First day still open to changes: today when the week has started, else the Monday. Earlier days are done. */
+  fromDate: string
   source: 'ai' | 'fallback'
   summary: string
   form: { score: number; label: FormScore['label']; reasons: string[] }
@@ -129,10 +132,37 @@ export interface ReplanContext {
   today: string
   weekStart: string
   weekEnd: string
+  /** `max(weekStart, today)`. Days before it are done: never shown to the agent, never changed. */
+  fromDate: string
+  /** Sessions of the days before `fromDate` (volume and last hard day), context only. */
+  doneBefore: DoneSummary
   form: FormScore
   patterns: HabitPatterns
   forecast: DayForecast[] | null
   location: WeatherLocation | null
+}
+
+export interface DoneSummary {
+  sessions: number
+  distanceM: number
+  durationS: number
+  /** Latest hard session before `fromDate`, for the back-to-back rule. */
+  lastHardDate: string | null
+}
+
+/** Aggregate of the week's days already behind us (not skipped sessions). Never lists them one by one. */
+export function summariseDone(sessions: ReplanSession[], weekStart: string, fromDate: string) {
+  const out: DoneSummary = { sessions: 0, distanceM: 0, durationS: 0, lastHardDate: null }
+  for (const s of sessions) {
+    if (s.scheduled_date < weekStart || s.scheduled_date >= fromDate || s.status === 'skipped')
+      continue
+    out.sessions++
+    out.distanceM += s.target_distance_m ?? 0
+    out.durationS += s.target_duration_s ?? 0
+    if (isHardSession(s) && (!out.lastHardDate || s.scheduled_date > out.lastHardDate))
+      out.lastHardDate = s.scheduled_date
+  }
+  return out
 }
 
 export interface ReplanProposal {
@@ -153,6 +183,11 @@ export interface ReplanDeps {
   locale?: string | null
   now?: Date
   cookieTz?: string | null
+  /**
+   * Rethrow a proposer failure instead of using the fallback. The scheduled weekly run sets it so a
+   * failed model call counts as a failed attempt and is retried. Default false (interactive route).
+   */
+  failOnProposerError?: boolean
 }
 
 const HABIT_WINDOW_DAYS = 90
@@ -249,7 +284,8 @@ export async function buildReplanContext(
     }))
 
   const form = opts.form ?? (await loadForm(supabase, userId, todayLocal))
-  const forecastFrom = weekStart > todayLocal ? weekStart : todayLocal
+  const fromDate = weekStart > todayLocal ? weekStart : todayLocal
+  const forecastFrom = fromDate
   const [patterns, weather] = opts.full
     ? await Promise.all([
         loadHabitPatterns(supabase, userId, tz, todayLocal),
@@ -272,6 +308,8 @@ export async function buildReplanContext(
     today: todayLocal,
     weekStart,
     weekEnd,
+    fromDate,
+    doneBefore: summariseDone(sessions, weekStart, fromDate),
     form,
     patterns,
     forecast: weather.days,
@@ -360,6 +398,7 @@ export async function previewReplan(
     try {
       proposal = await deps.propose(ctx, input, locale)
     } catch (err) {
+      if (deps.failOnProposerError) throw err
       console.error(
         '[plan/replan] proposer failed, using the deterministic fallback',
         err instanceof Error ? err.message : String(err)
@@ -406,6 +445,7 @@ function toPreview(
   return {
     weekStart: ctx.weekStart,
     weekEnd: ctx.weekEnd,
+    fromDate: ctx.fromDate,
     source,
     summary,
     form: { score: ctx.form.score, label: ctx.form.label, reasons: ctx.form.reasons },

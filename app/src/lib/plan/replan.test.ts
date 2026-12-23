@@ -100,6 +100,62 @@ afterEach(() => {
   clearWeatherCache()
 })
 
+describe('previewReplan on a week already started', () => {
+  it('exposes fromDate = today (Wednesday), requests weather from today and gives the agent only remaining days', async () => {
+    const getDailyForecast = stubWeather()
+    const { client } = setup()
+    let seen: { fromDate: string; ids: string[]; done: unknown } | null = null
+    const propose: ReplanProposer = async (ctx) => {
+      const { buildReplanPrompt } = await import('@/lib/ai/prompts/habits')
+      const prompt = buildReplanPrompt(ctx, { weekStart: WEEK })
+      seen = {
+        fromDate: ctx.fromDate,
+        ids: ['past', PAST].filter((x) => prompt.includes(x)),
+        done: ctx.doneBefore,
+      }
+      return {
+        summary: null,
+        items: [
+          { sessionId: PAST, change: 'move', newDate: '2026-10-17' },
+          { sessionId: EASY, change: 'move', newDate: '2026-10-13' },
+        ],
+      }
+    }
+    const p = await previewReplan(client, 'u1', { weekStart: WEEK }, { propose, now: NOW })
+    expect(p.fromDate).toBe('2026-10-14')
+    expect(getDailyForecast).toHaveBeenCalledWith(
+      expect.objectContaining({ from: '2026-10-14', to: '2026-10-18' })
+    )
+    expect(seen!.fromDate).toBe('2026-10-14')
+    expect(seen!.ids).toEqual([])
+    expect(seen!.done).toMatchObject({ sessions: 1, distanceM: 8000, lastHardDate: null })
+    expect(p.changes.every((c) => c.fromDate >= '2026-10-14' && c.toDate >= '2026-10-14')).toBe(
+      true
+    )
+    expect(p.rejected.map((r) => r.sessionId).sort()).toEqual([EASY, PAST].sort())
+  })
+
+  it('on the Monday fromDate is the Monday and nothing is done yet', async () => {
+    stubWeather()
+    const { client } = setup()
+    const monday = new Date('2026-10-12T06:00:00Z')
+    const p = await previewReplan(client, 'u1', { weekStart: WEEK }, { propose: null, now: monday })
+    expect(p.fromDate).toBe('2026-10-12')
+  })
+
+  it('a future week starts on its Monday', async () => {
+    stubWeather()
+    const { client } = setup()
+    const p = await previewReplan(
+      client,
+      'u1',
+      { weekStart: '2026-10-19' },
+      { propose: null, now: NOW }
+    )
+    expect(p.fromDate).toBe('2026-10-19')
+  })
+})
+
 describe('previewReplan', () => {
   it('without AI uses the deterministic fallback, labels weather indicative and writes nothing to sessions', async () => {
     stubWeather(['2026-10-15'])
@@ -161,6 +217,22 @@ describe('previewReplan', () => {
     }
     const p = await previewReplan(client, 'u1', { weekStart: WEEK }, { propose, now: NOW })
     expect(p.source).toBe('fallback')
+  })
+
+  it('rethrows the proposer failure when failOnProposerError is set (scheduled runs retry)', async () => {
+    stubWeather()
+    const { client } = setup()
+    const propose: ReplanProposer = async () => {
+      throw new Error('model down')
+    }
+    await expect(
+      previewReplan(
+        client,
+        'u1',
+        { weekStart: WEEK },
+        { propose, now: NOW, failOnProposerError: true }
+      )
+    ).rejects.toThrow('model down')
   })
 
   it("stores mood, energy and soreness as today's check-in and lets a bad day cap intensity", async () => {

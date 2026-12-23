@@ -97,6 +97,17 @@ elif [[ -n "${STRAVA_WEBHOOK_VERIFY_TOKEN:-}" ]]; then
   echo "   WARNING: STRAVA_WEBHOOK_VERIFY_TOKEN set but Strava is not enabled, so webhook stays DISABLED."
 fi
 
+# Weekly recommendation cron (optional). Export CRON_SECRET (random string, `openssl rand -hex 32`) to
+# enable POST /api/cron/weekly-habits: stored in Secret Manager and mounted like STRAVA_WEBHOOK_VERIFY_TOKEN.
+# Without it the route answers 503 and never runs. The same value goes in the GitHub secret CRON_SECRET.
+CRON_ENABLED=0
+if [[ -n "${CRON_SECRET:-}" ]]; then
+  CRON_ENABLED=1
+  ensure_secret CRON_SECRET
+  printf '%s' "$CRON_SECRET" | gcloud secrets versions add CRON_SECRET --data-file=- >/dev/null
+  echo "   Weekly cron ENABLED (CRON_SECRET in Secret Manager)"
+fi
+
 echo "[04] Building + pushing image via Cloud Build (amd64/linux for Cloud Run)…"
 # Build on Cloud Build so the image is amd64/linux regardless of your laptop's
 # architecture (Apple Silicon builds arm64 locally, which Cloud Run rejects).
@@ -160,6 +171,9 @@ if [[ "$STRAVA_ENABLED" == "1" ]]; then
 fi
 if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" ]]; then
   RUN_SECRETS="${RUN_SECRETS},STRAVA_WEBHOOK_VERIFY_TOKEN=STRAVA_WEBHOOK_VERIFY_TOKEN:latest"
+fi
+if [[ "$CRON_ENABLED" == "1" ]]; then
+  RUN_SECRETS="${RUN_SECRETS},CRON_SECRET=CRON_SECRET:latest"
 fi
 
 gcloud run deploy "$APP_SERVICE" \
