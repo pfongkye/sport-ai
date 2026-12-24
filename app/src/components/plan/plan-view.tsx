@@ -268,6 +268,10 @@ export function PlanView({ active, defaultGoal }: Props) {
                             setAnnounce(m)
                             router.refresh()
                           }}
+                          onEdited={(m) => {
+                            setAnnounce(m)
+                            router.refresh()
+                          }}
                         />
                       )
                     )

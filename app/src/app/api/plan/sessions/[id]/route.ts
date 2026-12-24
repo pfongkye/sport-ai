@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { deleteSession } from '@/lib/plan/delete-session'
+import { editSession } from '@/lib/plan/edit-session'
+import { getAthleteToday } from '@/lib/plan/session-guard'
+import { tzFromCookieHeader } from '@/lib/plan/timezone'
 
 export const runtime = 'nodejs'
 
@@ -23,4 +26,40 @@ export async function DELETE(
   const result = await deleteSession(supabase, user.id, id)
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
   return NextResponse.json({ sessionId: result.sessionId, date: result.date })
+}
+
+/**
+ * PATCH /api/plan/sessions/[id]
+ * Body: any of { title, description, sportType }. A missing key stays as it is; null or blank
+ * clears a title or description; sportType is run, football, gym, cycle or other.
+ * Edits one UPCOMING session (pending or moved, not completed) owned by the caller: 400 for an
+ * invalid body, 404 for an unknown or someone else's id, 409 for a past, completed or skipped session.
+ */
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+
+  const { id } = await params
+  const today = await getAthleteToday(supabase, user.id, new Date(), tzFromCookieHeader(request.headers.get('cookie')))
+  const result = await editSession(supabase, user.id, id, body, today)
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+  return NextResponse.json({
+    sessionId: result.sessionId,
+    sportType: result.sportType,
+    title: result.title,
+    description: result.description,
+  })
 }

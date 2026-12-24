@@ -24,6 +24,14 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 118. Manual edit of a planned session: title lives in `session_type`, no migration, same guard as move
+
+- `PATCH /api/plan/sessions/[id]` (`lib/plan/edit-session.ts`) changes `sportType` (run, football, gym, cycle, other), `title` and `description` of one UPCOMING session (pending or moved, not completed; the shared `isEditableUpcoming` / `applyEditableUpcoming` guard, re-checked in the UPDATE). Past, completed and skipped sessions answer 409, unknown or foreign ids 404, an invalid body 400 (nothing is clamped: a title over 60 or a description over 500 characters is refused, same limits as the coach's `adjustUpcomingSessions`).
+- There is no `title` column: the title is `session_type`, which the card already shows as its heading and falls back to the sport name when empty. The plan logic reads that column (`isHardSession` matches words such as tempo or intervals, nutrition day type, the habits agent), so a custom title can change how a session is classified; `target_hr_zone` still counts.
+- A key that is absent stays as it is; null or blank clears a title or description. Date, status, targets and `ai_notes` are never touched, and changing the sport does not change the distance or duration target.
+- UI (`session-card.tsx`): Edit next to Move. The title field starts with the localized label the card shows, so the form sends only fields that changed. Sending the untouched label would overwrite a stored key such as `tempo` with the text "Tempo" (or the French label).
+- e2e: the stub (`e2e/support/stub-supabase.mjs`) remembers PATCHed columns per token and row; the spec token includes the full test path because en and fr tests share one stub state otherwise. The calendar shows one week, so the spec pages to the last week where the race day is always upcoming. Screenshots: `docs/pr-screenshots/edit-planned-session/`.
+
 ### 117. Recharts charts: no focus box after a tap, tooltip must close on a press outside
 
 - Symptom (Android Chrome): tapping a chart draws a thick rounded box around the plot, and the tooltip stays open when you tap elsewhere on the page.

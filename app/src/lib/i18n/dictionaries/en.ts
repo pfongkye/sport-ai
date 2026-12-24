@@ -346,6 +346,18 @@ export const en = {
   'plan.keep': 'Keep',
   'plan.deleteFailed': 'Could not delete the session.',
   'plan.deleted': '{type} on {day} deleted.',
+  'plan.edit': 'Edit',
+  'plan.editAria': 'Edit {type} on {day}',
+  'plan.editSport': 'Sport',
+  'plan.editTitle': 'Title',
+  'plan.editTitleHelp': 'Leave empty to use the sport name.',
+  'plan.editDescription': 'Description',
+  'plan.editCount': '{count} of {max} characters',
+  'plan.editSave': 'Save',
+  'plan.editSaving': 'Saving…',
+  'plan.editNothing': 'Change at least one field.',
+  'plan.editFailed': 'Could not save the session.',
+  'plan.edited': '{type} on {day} updated.',
 
   // Plan: generate form
   'plan.form.goal': 'Goal',
