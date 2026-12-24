@@ -349,6 +349,18 @@ export const fr: Dictionary = {
   'plan.keep': 'Garder',
   'plan.deleteFailed': 'Impossible de supprimer la séance.',
   'plan.deleted': '{type} du {day} supprimée.',
+  'plan.edit': 'Modifier',
+  'plan.editAria': 'Modifier {type} du {day}',
+  'plan.editSport': 'Sport',
+  'plan.editTitle': 'Titre',
+  'plan.editTitleHelp': 'Laissez vide pour utiliser le nom du sport.',
+  'plan.editDescription': 'Description',
+  'plan.editCount': '{count} caractères sur {max}',
+  'plan.editSave': 'Enregistrer',
+  'plan.editSaving': 'Enregistrement…',
+  'plan.editNothing': 'Modifiez au moins un champ.',
+  'plan.editFailed': "Impossible d'enregistrer la séance.",
+  'plan.edited': '{type} du {day} mis à jour.',
 
   // Plan: generate form
   'plan.form.goal': 'Objectif',

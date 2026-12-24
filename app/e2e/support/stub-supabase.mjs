@@ -8,6 +8,7 @@
 //   GET /rest/v1/<table>   -> rows from fixtures.TABLES (filters are ignored;
 //                             single/maybeSingle -> first row, `limit` honoured)
 //   DELETE /rest/v1/planned_sessions -> removes the matching fixture rows (per access token)
+//   PATCH /rest/v1/planned_sessions -> remembers the changed columns per row and access token (GET returns them merged)
 //   PATCH /rest/v1/user_settings {language} -> remembered per access token (GET returns it back)
 //   PATCH /rest/v1/profiles {primary_goal} -> remembered per access token (GET returns it back; null clears it)
 //   Tokens starting with `e2e-gps-` get a latlng stream on every activity (activity map);
@@ -91,7 +92,8 @@ http
       const plan = isPlanToken(token) ? planFixtures() : null
       const state = planState.get(token) ?? { deleted: new Set() }
       planState.set(token, state)
-      const liveSessions = () => (plan?.planned_sessions ?? []).filter((r) => !state.deleted.has(r.id))
+      const liveSessions = () =>
+        (plan?.planned_sessions ?? []).filter((r) => !state.deleted.has(r.id)).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
       if (req.method === 'DELETE' && table === 'planned_sessions') {
         const hit = applyFilters(liveSessions(), url.searchParams)
         hit.forEach((r) => state.deleted.add(r.id))
@@ -100,6 +102,27 @@ http
           return send(res, 406, { code: 'PGRST116', message: 'no rows', details: null, hint: null })
         }
         return send(res, 200, single ? hit[0] : hit)
+      }
+      if (req.method === 'PATCH' && table === 'planned_sessions' && plan) {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          let body = {}
+          try {
+            body = JSON.parse(raw || '{}')
+          } catch {
+            // ignore malformed bodies, like any other stubbed write
+          }
+          const hit = applyFilters(liveSessions(), url.searchParams)
+          state.patches ??= new Map()
+          hit.forEach((r) => state.patches.set(r.id, { ...(state.patches.get(r.id) ?? {}), ...body }))
+          const merged = hit.map((r) => ({ ...r, ...body }))
+          const single = (req.headers.accept || '').includes('vnd.pgrst.object')
+          if (single && !merged.length) return send(res, 406, { code: 'PGRST116', message: 'no rows', details: null, hint: null })
+          if (!(req.headers.prefer || '').includes('return=representation')) return send(res, 204)
+          send(res, 200, single ? merged[0] : merged)
+        })
+        return
       }
       if (req.method === 'PATCH' && table === 'user_settings') {
         let raw = ''
