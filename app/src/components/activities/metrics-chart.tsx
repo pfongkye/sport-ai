@@ -13,6 +13,7 @@ import {
   ReferenceDot,
 } from 'recharts'
 import { formatDuration, formatPace } from '@/lib/utils'
+import { useChartTooltipDismiss } from '@/hooks/use-chart-tooltip-dismiss'
 import { chartPlayhead, type PlayheadStore } from '../map/chart-playhead'
 
 const PLAYHEAD_COLOR = '#2563eb'
@@ -42,6 +43,7 @@ export function MetricsChart({ title, points, color, kind, unit, playhead }: Met
     const step = Math.max(1, Math.floor(points.length / 300))
     return points.flatMap((p, i) => (i % step === 0 && typeof p.v === 'number' ? [{ t: p.t, v: p.v }] : []))
   }, [points])
+  const { ref: tipRef, tooltipActive, handlers: tipHandlers } = useChartTooltipDismiss()
   const playheadT = useSyncExternalStore(playhead?.subscribe ?? noSubscribe, playhead?.get ?? noPlayhead, noPlayhead)
   const cursor = useMemo(() => chartPlayhead(data, playheadT), [data, playheadT])
 
@@ -72,6 +74,7 @@ export function MetricsChart({ title, points, color, kind, unit, playhead }: Met
           </p>
         )}
       </div>
+      <div ref={tipRef} {...tipHandlers}>
       <ResponsiveContainer width="100%" height={160}>
         <LineChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} />
@@ -91,6 +94,7 @@ export function MetricsChart({ title, points, color, kind, unit, playhead }: Met
             domain={['auto', 'auto']}
           />
           <Tooltip
+            active={tooltipActive}
             labelFormatter={(t) => `@ ${formatDuration(Number(t))}`}
             formatter={(v) => [formatY(Number(v)), title]}
             contentStyle={{
@@ -120,6 +124,7 @@ export function MetricsChart({ title, points, color, kind, unit, playhead }: Met
           />
         </LineChart>
       </ResponsiveContainer>
+      </div>
     </div>
   )
 }

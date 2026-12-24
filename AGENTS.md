@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 117. Recharts charts: no focus box after a tap, tooltip must close on a press outside
+
+- Symptom (Android Chrome): tapping a chart draws a thick rounded box around the plot, and the tooltip stays open when you tap elsewhere on the page.
+- Cause: Recharts 3 makes `svg.recharts-surface` focusable (`tabindex=0`, accessibility layer) and Chrome draws its `auto` focus ring on pointer focus. Recharts only closes the tooltip when the pointer leaves the chart, which a tap never does.
+- Fix: `globals.css` removes the outline for `:focus:not(:focus-visible)` on `.recharts-wrapper` and `.recharts-surface` and keeps a 2 px `--ring` outline for keyboard focus. `hooks/use-chart-tooltip-dismiss.ts` returns `ref`, `handlers` and `tooltipActive`: put the first two on the element that wraps the chart and pass `tooltipActive` to `<Tooltip active>`. A press outside or Escape hides the tooltip; touching the chart shows it again. Every new Recharts chart must use it. Destructure the hook result (the `react-hooks/refs` lint rule, see #108).
+- Test: `e2e/activity-compare.spec.ts` "chart: no focus box after a tap..." (screenshots in `docs/pr-screenshots/activity-compare/`).
+
 ### 116. Feature toggle per email (routes, nutrition): fail closed, data is kept, one seam per module
 
 - `FEATURE_ROUTES_EMAILS` and `FEATURE_NUTRITION_EMAILS` (server only, format of `ALLOWED_EMAILS`). UNSET OR EMPTY = OFF FOR EVERYONE, the opposite of `ALLOWED_EMAILS`. A deploy without them hides both modules. `lib/features/types.ts` is client-safe (names, booleans); `lib/features/server.ts` (`isFeatureEnabled`, `enabledFeatures`) and `guard.ts` (`requireFeature` for APIs, `requireFeaturePage`) import `server-only` and read the env on every call. Client components only get booleans (`EnabledFeatures`) as props, never the lists.
