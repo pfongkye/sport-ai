@@ -101,8 +101,8 @@ export function MobileNav({ features }: { features: EnabledFeatures }) {
                 className={cn(
                   'flex items-center justify-center w-12 h-12 rounded-full shadow-lg transition-colors',
                   active
-                    ? 'bg-[var(--primary)] text-white'
-                    : 'bg-[var(--primary)] text-white'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 )}
               >
                 {item.icon}

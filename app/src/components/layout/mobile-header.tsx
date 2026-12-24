@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { cn } from '@/lib/utils'
+import { BrandMark } from '@/components/layout/brand-logo'
 import { useT } from '@/lib/i18n/client'
 
 const itemClass =
@@ -20,9 +21,7 @@ export function MobileHeader() {
   return (
     <header className="md:hidden sticky top-0 z-40 flex items-center justify-between bg-[var(--card)] border-b border-[var(--border)] px-4 pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0">
       <Link href="/dashboard" className="flex items-center gap-2.5">
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--primary)] text-white text-sm font-bold shrink-0">
-          S
-        </div>
+        <BrandMark />
         <span className="font-semibold text-[var(--foreground)]">SportAI</span>
       </Link>
 

@@ -36,6 +36,12 @@ export const fr: Dictionary = {
   'settings.integrations': 'Intégrations',
   'settings.location': 'Lieu',
   'settings.preferences': 'Préférences',
+  'theme.title': 'Apparence',
+  'theme.label': "Thème",
+  'theme.light': 'Clair',
+  'theme.dark': 'Sombre',
+  'theme.system': 'Système',
+  'theme.help': 'Clair, sombre, ou selon votre appareil. Enregistré sur cet appareil uniquement.',
   'settings.language': 'Langue',
   'settings.languageHelp':
     "Utilisée pour l'application, les réponses du coach et les plans générés. Les messages et plans existants gardent la langue dans laquelle ils ont été écrits.",

@@ -4,28 +4,31 @@
 @custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px));
 
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
+  /* Light theme. Palette taken from the SportAI logo: deep navy, electric blue, orange. */
+  color-scheme: light;
+  --background: #f4f7fc;
+  --foreground: #0b1b3a;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #0b1b3a;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #f97316;
+  --popover-foreground: #0b1b3a;
+  --primary: #0b5fcc;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f1f5f9;
-  --accent-foreground: #0f172a;
-  --destructive: #ef4444;
+  --secondary: #e6edf7;
+  --secondary-foreground: #0b1b3a;
+  --muted: #e6edf7;
+  --muted-foreground: #46587a;
+  --accent: #e6edf7;
+  --accent-foreground: #0b1b3a;
+  --brand-orange: #b34700;
+  --destructive: #c62828;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #f97316;
+  --border: #cbd6e8;
+  --input: #6b7fa3;
+  --ring: #0b5fcc;
   --radius: 0.5rem;
 
-  /* Sport type colors */
+  /* Sport type colors (chart fills, not text) */
   --sport-run: #f97316;
   --sport-football: #22c55e;
   --sport-gym: #8b5cf6;
@@ -46,29 +49,33 @@
   --readiness-fatigued: #ef4444;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f172a;
-    --foreground: #f8fafc;
-    --card: #1e293b;
-    --card-foreground: #f8fafc;
-    --popover: #1e293b;
-    --popover-foreground: #f8fafc;
-    --primary: #f97316;
-    --primary-foreground: #ffffff;
-    --secondary: #1e293b;
-    --secondary-foreground: #f8fafc;
-    --muted: #1e293b;
-    --muted-foreground: #94a3b8;
-    --accent: #1e293b;
-    --accent-foreground: #f8fafc;
-    --destructive: #ef4444;
-    --destructive-foreground: #ffffff;
-    --border: #334155;
-    --input: #334155;
-    --ring: #f97316;
-  }
+/* Dark theme: set by the .dark class on <html> (see lib/theme.ts), not by the OS directly. */
+.dark {
+  color-scheme: dark;
+  --background: #08142b;
+  --foreground: #eef3fb;
+  --card: #0f2044;
+  --card-foreground: #eef3fb;
+  --popover: #0f2044;
+  --popover-foreground: #eef3fb;
+  --primary: #4da3ff;
+  --primary-foreground: #06142b;
+  --secondary: #16295a;
+  --secondary-foreground: #eef3fb;
+  --muted: #16295a;
+  --muted-foreground: #a8b8d6;
+  --accent: #16295a;
+  --accent-foreground: #eef3fb;
+  --brand-orange: #ff8a3d;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #06142b;
+  --border: #2a4170;
+  --input: #6f89ba;
+  --ring: #4da3ff;
 }
+
+/* Tailwind dark: utilities follow the .dark class so the in-app switch works. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -82,6 +89,7 @@
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-destructive: var(--destructive);
+  --color-brand-orange: var(--brand-orange);
   --radius-DEFAULT: var(--radius);
 }
 

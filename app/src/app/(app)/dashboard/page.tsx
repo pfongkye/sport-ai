@@ -139,7 +139,7 @@ export default async function DashboardPage() {
           </div>
           <Link
             href="/coach"
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] text-white px-4 py-2 text-sm font-medium hover:bg-[var(--primary)]/90 transition-colors"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] px-4 py-2 text-sm font-medium hover:bg-[var(--primary)]/90 transition-colors"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4" aria-hidden>
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
