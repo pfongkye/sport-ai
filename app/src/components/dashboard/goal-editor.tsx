@@ -84,7 +84,7 @@ export function GoalEditor({ goal }: { goal: string | null }) {
             type="button"
             onClick={() => void save()}
             disabled={saving}
-            className={`${buttonClass} bg-[var(--primary)] text-white`}
+            className={`${buttonClass} bg-[var(--primary)] text-[var(--primary-foreground)]`}
           >
             {saving ? t('dash.goalSaving') : t('dash.goalSave')}
           </button>

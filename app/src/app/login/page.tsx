@@ -26,7 +26,7 @@ export default async function LoginPage({
       <div className="w-full max-w-sm space-y-8">
         {/* Logo + heading */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[var(--primary)] text-white text-2xl font-bold shadow-lg mb-2">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-2xl font-bold shadow-lg mb-2">
             S
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">

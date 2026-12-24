@@ -30,7 +30,7 @@ export default async function OnboardingPage() {
     <main className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4 py-12">
       <div className="w-full max-w-lg space-y-8">
         <div className="space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--primary)] text-white text-xl font-bold shadow-md mb-1">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xl font-bold shadow-md mb-1">
             S
           </div>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('onboarding.title')}</h1>

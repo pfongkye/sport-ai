@@ -463,7 +463,7 @@ export function ChatInterface() {
                   'rounded-2xl px-4 py-2.5 text-sm',
                   hasWideTable(m.content) ? 'w-full max-w-full min-w-0' : 'max-w-[85%]',
                   m.role === 'user'
-                    ? 'bg-[var(--primary)] text-white'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'bg-[var(--muted)] text-[var(--foreground)]'
                 )}
               >
@@ -547,7 +547,7 @@ export function ChatInterface() {
           <button
             type="submit"
             disabled={streaming || !sessionId || !input.trim()}
-            className="shrink-0 flex items-center justify-center size-10 rounded-xl bg-[var(--primary)] text-white disabled:opacity-40 transition-opacity"
+            className="shrink-0 flex items-center justify-center size-10 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 transition-opacity"
             aria-label={t('coach.send')}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>

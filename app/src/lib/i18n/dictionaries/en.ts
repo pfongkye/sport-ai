@@ -38,6 +38,12 @@ export const en = {
   'settings.integrations': 'Integrations',
   'settings.location': 'Location',
   'settings.preferences': 'Preferences',
+  'theme.title': 'Appearance',
+  'theme.label': 'Theme',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.system': 'System',
+  'theme.help': 'Light, dark, or follow your device. Saved on this device only.',
   'settings.language': 'Language',
   'settings.languageHelp':
     'Used for the app, the coach replies and generated plans. Existing messages and plans keep the language they were written in.',

@@ -12,6 +12,7 @@ import { resolveUserAISettings, DEFAULT_MODELS } from '@/lib/ai/provider'
 import { ROLE_COLUMNS, rolesForFeatures } from '@/lib/ai/models'
 import { enabledFeatures } from '@/lib/features/server'
 import { keyHint } from '@/lib/ai/settings-validation'
+import { ThemeSelector } from '@/components/layout/theme-selector'
 import { getT } from '@/lib/i18n/server'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -74,6 +75,14 @@ export default async function SettingsPage({
           {t('settings.subtitle')}
         </p>
       </div>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+          {t('theme.title')}
+        </h2>
+        <ThemeSelector className="max-w-sm" />
+        <p className="text-xs text-[var(--muted-foreground)]">{t('theme.help')}</p>
+      </section>
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">

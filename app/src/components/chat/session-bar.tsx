@@ -31,7 +31,7 @@ export function SessionBar({ title, open, busy, canCreate, onToggle, onNew }: Se
         type="button"
         disabled={busy || !canCreate}
         onClick={onNew}
-        className="min-h-11 shrink-0 rounded-lg bg-[var(--primary)] px-3 text-sm font-medium text-white disabled:opacity-40"
+        className="min-h-11 shrink-0 rounded-lg bg-[var(--primary)] px-3 text-sm font-medium text-[var(--primary-foreground)] disabled:opacity-40"
       >
         {t('coach.newChat')}
       </button>
