@@ -399,7 +399,7 @@ Plan page and reviews it. Migration `029_weekly_agent_runs.sql` must be applied 
 
 Why a GitHub Actions tick: Cloud Run may be scaled to zero or down for hours, so an in-app timer does not
 survive. The run state is in the database (`weekly_agent_runs`), and `.github/workflows/weekly-habits.yml`
-calls `POST /api/cron/weekly-habits` every hour (`7 * * * *`). That tick is the catch-up (a run missed
+calls `POST /api/cron/weekly-habits` every hour from 10:00 to 22:00 Paris time (`7 8-21 * * *` UTC plus a Paris-hour guard). That tick is the catch-up (a run missed
 because the app was down is done by the next tick, planning only the days left) and the retry clock
 (4 attempts in total: retries after 15 min, 1 h and 4 h, rounded up to the next hourly tick; after the 4th
 failure the rule-based fallback preview is stored).
