@@ -86,3 +86,12 @@ test('favicon.ico is served as an icon (Next must be able to decode it)', async 
   expect(res.headers()['content-type']).toMatch(/image\/(x-icon|vnd\.microsoft\.icon)/)
   expect((await res.body()).length).toBeGreaterThan(100)
 })
+
+test('page head links the SVG icon and it is served', async ({ page, request }) => {
+  await page.goto('/dashboard')
+  const href = await page.locator('link[rel="icon"][type="image/svg+xml"]').first().getAttribute('href')
+  expect(href).toBeTruthy()
+  const res = await request.get(href!)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toContain('image/svg+xml')
+})
