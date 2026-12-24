@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { http } from '@/lib/http'
 import { isEditableUpcoming } from '@/lib/plan/session-guard'
 import { isDeletable } from '@/lib/plan/delete-session'
-import { MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH, SESSION_SPORTS, type SessionSport } from '@/lib/plan/edit-session'
 import type { PlanSessionRow } from '@/lib/plan/load-plan'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,6 +15,7 @@ import { friendlyApiError } from '@/lib/i18n/friendly-error'
 import { sessionTypeLabel, sportLabel } from '@/lib/i18n/labels'
 import { completionPercent, dayLabel, targetSummary } from './plan-format'
 import { CompletionRing } from './completion-ring'
+import { SessionEditForm } from './session-edit-form'
 
 const STATUS_KEY: Record<PlanSessionRow['status'], DictKey> = {
   pending: 'plan.status.pending',
@@ -57,12 +57,6 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
   const locale = useLocale()
   const inputId = useId()
   const errorId = useId()
-  const sportId = useId()
-  const titleId = useId()
-  const titleHelpId = useId()
-  const descId = useId()
-  const descCountId = useId()
-  const editErrorId = useId()
   const [moving, setMoving] = useState(false)
   const [date, setDate] = useState(session.scheduled_date)
   const [busy, setBusy] = useState(false)
@@ -70,11 +64,6 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
 
   const canMove = isEditableUpcoming(session, today)
   const [editing, setEditing] = useState(false)
-  const [editSport, setEditSport] = useState<SessionSport>(session.sport_type)
-  const [editTitle, setEditTitle] = useState('')
-  const [editDescription, setEditDescription] = useState('')
-  const [editBusy, setEditBusy] = useState(false)
-  const [editError, setEditError] = useState<string | null>(null)
   const canDelete = isDeletable(session)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -89,10 +78,6 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
     ? sessionTypeLabel(t, session.session_type)
     : sportLabel(t, session.sport_type)
   const targets = targetSummary(session, locale)
-  // The title field starts with what the card shows. Only a changed value is sent, so an untouched
-  // localized label ("Tempo") never overwrites the stored key ("tempo") the plan logic relies on.
-  const initialTitle = session.session_type ? typeLabel : ''
-  const initialDescription = session.description ?? ''
 
   async function submit() {
     if (!date || date === session.scheduled_date) {
@@ -118,48 +103,6 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
       setError(t('common.networkError'))
     } finally {
       setBusy(false)
-    }
-  }
-
-  function startEdit() {
-    setEditSport(session.sport_type)
-    setEditTitle(initialTitle)
-    setEditDescription(initialDescription)
-    setEditError(null)
-    setEditing(true)
-  }
-
-  async function saveEdit() {
-    const body: { sportType?: SessionSport; title?: string | null; description?: string | null } = {}
-    if (editSport !== session.sport_type) body.sportType = editSport
-    if (editTitle.trim() !== initialTitle.trim()) body.title = editTitle.trim() === '' ? null : editTitle.trim()
-    if (editDescription.trim() !== initialDescription.trim()) {
-      body.description = editDescription.trim() === '' ? null : editDescription.trim()
-    }
-    if (Object.keys(body).length === 0) {
-      setEditError(t('plan.editNothing'))
-      return
-    }
-    setEditBusy(true)
-    setEditError(null)
-    try {
-      const res = await http(`/api/plan/sessions/${session.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const json = (await res.json().catch(() => ({}))) as { error?: string; sportType?: string; title?: string | null }
-      if (!res.ok) {
-        setEditError(friendlyApiError(locale, res.status, json.error, 'plan.editFailed'))
-        return
-      }
-      const newLabel = json.title ? sessionTypeLabel(t, json.title) : sportLabel(t, json.sportType ?? editSport)
-      setEditing(false)
-      onEdited(t('plan.edited', { type: newLabel, day: dayLabel(session.scheduled_date, locale) }))
-    } catch {
-      setEditError(t('common.networkError'))
-    } finally {
-      setEditBusy(false)
     }
   }
 
@@ -221,7 +164,7 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
             type="button"
             variant="outline"
             className="min-h-11 flex-1"
-            onClick={startEdit}
+            onClick={() => setEditing(true)}
             aria-label={t('plan.editAria', { type: typeLabel, day: dayLabel(session.scheduled_date, locale) })}
           >
             {t('plan.edit')}
@@ -243,80 +186,15 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
       )}
 
       {canMove && editing && (
-        <form
-          className="space-y-3"
-          aria-label={t('plan.editAria', { type: typeLabel, day: dayLabel(session.scheduled_date, locale) })}
-          onSubmit={(e) => {
-            e.preventDefault()
-            void saveEdit()
+        <SessionEditForm
+          session={session}
+          typeLabel={typeLabel}
+          onCancel={() => setEditing(false)}
+          onSaved={(message) => {
+            setEditing(false)
+            onEdited(message)
           }}
-        >
-          <div className="space-y-1">
-            <label htmlFor={sportId} className="block text-xs font-medium text-[var(--foreground)]">
-              {t('plan.editSport')}
-            </label>
-            <select
-              id={sportId}
-              value={editSport}
-              onChange={(e) => setEditSport(e.target.value as SessionSport)}
-              className="h-11 w-full rounded-md border border-[var(--input)] bg-[var(--background)] px-3 text-base text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              {SESSION_SPORTS.map((sport) => (
-                <option key={sport} value={sport}>
-                  {SPORT_EMOJI[sport]} {sportLabel(t, sport)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor={titleId} className="block text-xs font-medium text-[var(--foreground)]">
-              {t('plan.editTitle')}
-            </label>
-            <input
-              id={titleId}
-              type="text"
-              value={editTitle}
-              maxLength={MAX_TITLE_LENGTH}
-              placeholder={sportLabel(t, editSport)}
-              onChange={(e) => setEditTitle(e.target.value)}
-              aria-describedby={titleHelpId}
-              className="h-11 w-full rounded-md border border-[var(--input)] bg-[var(--background)] px-3 text-base text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            />
-            <p id={titleHelpId} className="text-xs text-[var(--muted-foreground)]">
-              {t('plan.editTitleHelp')}
-            </p>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor={descId} className="block text-xs font-medium text-[var(--foreground)]">
-              {t('plan.editDescription')}
-            </label>
-            <textarea
-              id={descId}
-              rows={4}
-              value={editDescription}
-              maxLength={MAX_DESCRIPTION_LENGTH}
-              onChange={(e) => setEditDescription(e.target.value)}
-              aria-describedby={descCountId}
-              className="w-full rounded-md border border-[var(--input)] bg-[var(--background)] px-3 py-2 text-base text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            />
-            <p id={descCountId} className="text-xs text-[var(--muted-foreground)]">
-              {t('plan.editCount', { count: editDescription.length, max: MAX_DESCRIPTION_LENGTH })}
-            </p>
-          </div>
-          {editError && (
-            <p id={editErrorId} role="alert" className="text-xs text-[var(--destructive)]">
-              {editError}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button type="submit" className="min-h-11 flex-1" disabled={editBusy}>
-              {editBusy ? t('plan.editSaving') : t('plan.editSave')}
-            </Button>
-            <Button type="button" variant="ghost" className="min-h-11" disabled={editBusy} onClick={() => setEditing(false)}>
-              {t('plan.cancel')}
-            </Button>
-          </div>
-        </form>
+        />
       )}
 
       {canMove && moving && (

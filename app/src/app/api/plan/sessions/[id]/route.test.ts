@@ -52,7 +52,7 @@ describe('DELETE /api/plan/sessions/[id]', () => {
 
 describe('PATCH /api/plan/sessions/[id]', () => {
   const upcoming = (over: Record<string, unknown> = {}) =>
-    session({ scheduled_date: '2099-01-05', sport_type: 'run', session_type: 'tempo', description: 'Old', ...over })
+    session({ scheduled_date: '2099-01-05', sport_type: 'run', session_type: 'tempo', description: 'Old', target_distance_m: null, target_duration_s: null, target_hr_zone: null, ...over })
   const patch = (id: string, body: unknown) =>
     PATCH(new Request('http://x/api', { method: 'PATCH', body: typeof body === 'string' ? body : JSON.stringify(body) }), {
       params: Promise.resolve({ id }),
@@ -75,8 +75,24 @@ describe('PATCH /api/plan/sessions/[id]', () => {
   it('200 with the saved values: sport, title and description', async () => {
     const res = await patch('s1', { sportType: 'football', title: 'Five-a-side', description: 'With the team' })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team' })
+    expect(await res.json()).toEqual({
+      sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team',
+      targetDistanceM: null, targetDurationS: null, targetHrZone: null,
+    })
     expect(current!.tables.planned_sessions[0]).toMatchObject({ sport_type: 'football', session_type: 'Five-a-side', description: 'With the team' })
+  })
+
+  it('200 when changing the targets', async () => {
+    const res = await patch('s1', { targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: 3 })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: 3 })
+    expect(current!.tables.planned_sessions[0]).toMatchObject({ target_distance_m: 14000, target_duration_s: 4603, target_hr_zone: 3 })
+  })
+
+  it('400 for targets out of range', async () => {
+    expect((await patch('s1', { targetDistanceM: 0 })).status).toBe(400)
+    expect((await patch('s1', { targetDurationS: 100000 })).status).toBe(400)
+    expect((await patch('s1', { targetHrZone: 7 })).status).toBe(400)
   })
 
   it('400 for invalid JSON, an empty body and a bad sport', async () => {

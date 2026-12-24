@@ -358,6 +358,18 @@ export const en = {
   'plan.editNothing': 'Change at least one field.',
   'plan.editFailed': 'Could not save the session.',
   'plan.edited': '{type} on {day} updated.',
+  'plan.editTargets': 'Targets',
+  'plan.editDistance': 'Distance (km)',
+  'plan.editDuration': 'Duration',
+  'plan.editHours': 'Hours',
+  'plan.editMinutes': 'Minutes',
+  'plan.editSeconds': 'Seconds',
+  'plan.editPace': 'Pace: {pace}',
+  'plan.editPaceNone': 'Enter a distance and a duration to see the pace.',
+  'plan.editKeepPace': 'Keep the same pace: changing the distance updates the duration and the other way round.',
+  'plan.editZone': 'Heart rate zone',
+  'plan.editZoneNone': 'No zone',
+  'plan.editInvalidTargets': 'Enter a distance from 0.001 to 250 km and a duration from 1 second to under 24 hours (minutes and seconds 0 to 59).',
 
   // Plan: generate form
   'plan.form.goal': 'Goal',

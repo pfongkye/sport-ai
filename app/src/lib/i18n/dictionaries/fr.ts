@@ -361,6 +361,18 @@ export const fr: Dictionary = {
   'plan.editNothing': 'Modifiez au moins un champ.',
   'plan.editFailed': "Impossible d'enregistrer la séance.",
   'plan.edited': '{type} du {day} mis à jour.',
+  'plan.editTargets': 'Objectifs',
+  'plan.editDistance': 'Distance (km)',
+  'plan.editDuration': 'Durée',
+  'plan.editHours': 'Heures',
+  'plan.editMinutes': 'Minutes',
+  'plan.editSeconds': 'Secondes',
+  'plan.editPace': 'Allure : {pace}',
+  'plan.editPaceNone': "Saisissez une distance et une durée pour voir l'allure.",
+  'plan.editKeepPace': "Garder la même allure : modifier la distance met à jour la durée, et inversement.",
+  'plan.editZone': 'Zone de fréquence cardiaque',
+  'plan.editZoneNone': 'Aucune zone',
+  'plan.editInvalidTargets': "Saisissez une distance de 0,001 à 250 km et une durée d'au moins 1 seconde et de moins de 24 heures (minutes et secondes de 0 à 59).",
 
   // Plan: generate form
   'plan.form.goal': 'Objectif',
