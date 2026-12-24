@@ -12,7 +12,9 @@ name: Weekly habits tick
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    # GitHub cron is UTC. 08-21 UTC covers 10:00-22:00 Paris in both summer (UTC+2) and winter
+    # (UTC+1); the guard step below drops the one extra hour at each end.
+    - cron: "7 8-21 * * *"
   workflow_dispatch:
 
 permissions:
@@ -30,9 +32,15 @@ jobs:
       APP_URL: ${{ vars.APP_URL }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
-      - name: Skip if APP_URL or CRON_SECRET is not configured
+      - name: Skip if APP_URL or CRON_SECRET is not configured, or outside 10:00-22:00 Paris
         id: guard
         run: |
+          HOUR=$(TZ=Europe/Paris date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$((10#$HOUR))" -lt 10 ] || [ "$((10#$HOUR))" -ge 22 ]; }; then
+            echo "Paris hour $HOUR is outside 10:00-22:00: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "APP_URL variable or CRON_SECRET secret not set: skipping."
             echo "run=false" >> "$GITHUB_OUTPUT"
