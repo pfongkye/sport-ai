@@ -79,3 +79,10 @@ test('sidebar and header show the badge, not a letter tile', async ({ page }, te
   expect(await mark.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
   expect(testInfo.project.name).toBeTruthy()
 })
+
+test('favicon.ico is served as an icon (Next must be able to decode it)', async ({ request }) => {
+  const res = await request.get('/favicon.ico')
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toMatch(/image\/(x-icon|vnd\.microsoft\.icon)/)
+  expect((await res.body()).length).toBeGreaterThan(100)
+})
