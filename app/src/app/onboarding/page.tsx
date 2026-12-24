@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { OnboardingForm } from './onboarding-form'
 import { getT } from '@/lib/i18n/server'
+import { BrandLogo } from '@/components/layout/brand-logo'
 
 export async function generateMetadata() {
   const { t } = await getT()
@@ -30,9 +31,7 @@ export default async function OnboardingPage() {
     <main className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4 py-12">
       <div className="w-full max-w-lg space-y-8">
         <div className="space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xl font-bold shadow-md mb-1">
-            S
-          </div>
+          <BrandLogo size={112} className="mb-1" />
           <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('onboarding.title')}</h1>
           <p className="text-sm text-[var(--muted-foreground)]">
             {t('onboarding.subtitle')}

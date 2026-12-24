@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { BrandMark } from '@/components/layout/brand-logo'
 import { useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import { ThemeSelector } from '@/components/layout/theme-selector'
@@ -97,9 +98,7 @@ export function Sidebar({ features }: { features: EnabledFeatures }) {
     <aside className="hidden md:flex flex-col w-60 min-h-screen border-r border-[var(--border)] bg-[var(--card)] px-3 py-4 shrink-0">
       {/* Logo */}
       <Link href="/dashboard" className="flex items-center gap-2.5 px-3 py-2 mb-4">
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold shrink-0">
-          S
-        </div>
+        <BrandMark />
         <span className="font-semibold text-[var(--foreground)]">SportAI</span>
       </Link>
 

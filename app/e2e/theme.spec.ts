@@ -56,3 +56,26 @@ test('French labels', async ({ page, context, baseURL }, testInfo) => {
   await expect(group.getByRole('button', { name: 'Sombre' })).toBeVisible()
   await page.screenshot({ path: `e2e-screenshots/${testInfo.project.name}/theme-settings-fr.png`, style })
 })
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`login shows the logo (${scheme})`, async ({ page, context }, testInfo) => {
+    await context.clearCookies()
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto('/login')
+    await page.waitForLoadState('networkidle')
+    const logo = page.locator('main img[src*="logo.png"], main img[src*="logo"]').first()
+    await expect(logo).toBeVisible()
+    expect(await logo.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100)
+    await expectNoHorizontalOverflow(page)
+    await page.screenshot({ path: `e2e-screenshots/${testInfo.project.name}/theme-login-${scheme}.png`, style })
+  })
+}
+
+test('sidebar and header show the badge, not a letter tile', async ({ page }, testInfo) => {
+  await page.goto('/dashboard')
+  await page.waitForLoadState('networkidle')
+  const mark = page.locator('a[href="/dashboard"] img').filter({ visible: true }).first()
+  await expect(mark).toBeVisible()
+  expect(await mark.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+  expect(testInfo.project.name).toBeTruthy()
+})

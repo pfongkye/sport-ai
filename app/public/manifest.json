@@ -4,8 +4,8 @@
   "description": "Your AI-powered athletic coaching companion",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#f97316",
+  "background_color": "#08142b",
+  "theme_color": "#0b5fcc",
   "orientation": "portrait",
   "icons": [
     {
