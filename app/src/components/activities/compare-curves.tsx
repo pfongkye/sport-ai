@@ -5,6 +5,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n/client'
 import { fmtPaceValue } from '@/lib/ai/analyst/chart-math'
+import { useChartTooltipDismiss } from '@/hooks/use-chart-tooltip-dismiss'
 import { SERIES_COLORS } from '@/components/chat/analyst-chart'
 import type { CompareCurves as Curves } from '@/lib/activities/compare/types'
 
@@ -26,6 +27,8 @@ function fmtGap(v: number): string {
  */
 export function CompareCurves({ curves, referenceId }: { curves: Curves; referenceId?: string }) {
   const t = useT()
+  const { ref: mainRef, tooltipActive: mainActive, handlers: mainHandlers } = useChartTooltipDismiss()
+  const { ref: gapRef, tooltipActive: gapActive, handlers: gapHandlers } = useChartTooltipDismiss()
   const metrics = useMemo(() => (['pace', ...(curves.hasHr ? ['hr'] : []), ...(curves.hasAltitude ? ['altitude'] : [])] as Metric[]), [curves.hasHr, curves.hasAltitude])
   const [metric, setMetric] = useState<Metric>('pace')
   const [shown, setShown] = useState<Set<string>>(() => new Set(curves.keys))
@@ -112,7 +115,7 @@ export function CompareCurves({ curves, referenceId }: { curves: Curves; referen
 
       <figure className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2 pb-2 pt-3" data-testid="compare-curve-main" data-metric={metric}>
         <figcaption className="px-1 pb-2 text-[11px] text-[var(--muted-foreground)]">{hint}</figcaption>
-        <div className="h-60 w-full min-w-0 overflow-hidden">
+        <div className="h-60 w-full min-w-0 overflow-hidden" ref={mainRef} {...mainHandlers}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
             <LineChart data={rows} margin={margin} syncId="compare-curves">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -127,6 +130,7 @@ export function CompareCurves({ curves, referenceId }: { curves: Curves; referen
                 axisLine={false}
               />
               <Tooltip
+                active={mainActive}
                 contentStyle={TOOLTIP_STYLE}
                 labelFormatter={(l) => `${Number(l).toFixed(2)} ${curves.unit}`}
                 formatter={(v, name) => [v == null ? t('compare.curves.noValue') : fmt(Number(v)), String(name)]}
@@ -147,7 +151,7 @@ export function CompareCurves({ curves, referenceId }: { curves: Curves; referen
             {t('compare.curves.gapNote', { run: curves.labels[0] })}
           </p>
         )}
-        <div className="h-44 w-full min-w-0 overflow-hidden">
+        <div className="h-44 w-full min-w-0 overflow-hidden" ref={gapRef} {...gapHandlers}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
             <LineChart data={rows} margin={margin} syncId="compare-curves">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -155,6 +159,7 @@ export function CompareCurves({ curves, referenceId }: { curves: Curves; referen
               <YAxis domain={['auto', 'auto']} width={44} tickFormatter={fmtGap} tick={TICK} tickLine={false} axisLine={false} />
               <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
               <Tooltip
+                active={gapActive}
                 contentStyle={TOOLTIP_STYLE}
                 labelFormatter={(l) => `${Number(l).toFixed(2)} ${curves.unit}`}
                 formatter={(v, name) => [v == null ? t('compare.curves.noValue') : t('compare.curves.seconds', { value: fmtGap(Number(v)) }), String(name)]}

@@ -148,3 +148,18 @@ html {
 @utility safe-area-pb {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Recharts makes every chart focusable (tabindex 0). A tap focuses it and Chrome Android draws a
+   thick box around the plot. Hide that for pointer focus; keyboard focus keeps a visible ring. */
+.recharts-wrapper {
+  -webkit-tap-highlight-color: transparent;
+}
+.recharts-wrapper:focus:not(:focus-visible),
+.recharts-surface:focus:not(:focus-visible) {
+  outline: none;
+}
+.recharts-wrapper:focus-visible,
+.recharts-surface:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

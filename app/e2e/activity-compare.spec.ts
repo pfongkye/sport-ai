@@ -176,6 +176,50 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(view.getByTestId('compare-curve-main').locator('.recharts-line')).toHaveCount(2)
     })
 
+    test('chart: no focus box after a tap, the tooltip closes on a press outside, keyboard focus stays visible', async ({ page }, testInfo) => {
+      const project = testInfo.project.name
+      await page.goto(`/activities/compare?ids=${REF},${id(1)},${id(2)}`)
+      const view = page.getByTestId('compare-page')
+      await page.getByRole('tab').nth(1).click()
+      const chart = view.getByTestId('analyst-chart')
+      await expect(chart).toBeVisible()
+      await chart.scrollIntoViewIfNeeded()
+      const box = (await chart.boundingBox())!
+      const tooltip = chart.locator('.recharts-tooltip-wrapper')
+      const tooltipShown = () => tooltip.evaluate((el) => getComputedStyle(el).visibility === 'visible')
+
+      // Tap the plot: the tooltip opens and the chart shows no outline.
+      await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4)
+      await expect.poll(tooltipShown).toBe(true)
+      const outline = await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineStyle)
+      expect(outline).toBe('none')
+      await shot(page, project, locale, 'chart-tap')
+
+      // A press outside the chart closes the tooltip.
+      await page.getByTestId('compare-runs').click()
+      await expect.poll(tooltipShown).toBe(false)
+      await shot(page, project, locale, 'chart-tooltip-closed')
+
+      // Touching the chart again brings it back; Escape closes it.
+      await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4)
+      await expect.poll(tooltipShown).toBe(true)
+      await page.keyboard.press('Escape')
+      await expect.poll(tooltipShown).toBe(false)
+
+      // Keyboard focus keeps a visible ring.
+      await page.getByTestId('compare-runs').click()
+      await chart.locator('svg.recharts-surface').first().focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      const ring = await page.evaluate(() => {
+        const a = document.activeElement as Element
+        return { cls: a.getAttribute('class'), style: getComputedStyle(a).outlineStyle, fv: a.matches(':focus-visible') }
+      })
+      expect(ring.cls).toContain('recharts-surface')
+      expect(ring.fv).toBe(true)
+      expect(ring.style).not.toBe('none')
+    })
+
     test('runs can be added or removed from the comparison page', async ({ page }) => {
       await page.goto(`/activities/compare?ids=${REF},${id(1)},${id(2)}`)
       await page.waitForLoadState('networkidle')

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n/client'
 import type { AnalystChart } from '@/lib/ai/analyst/table-block'
 import { fmtPaceValue, paceDomain } from '@/lib/ai/analyst/chart-math'
+import { useChartTooltipDismiss } from '@/hooks/use-chart-tooltip-dismiss'
 
 /** Reference run first (orange, like the activity track), then blue, green, purple, red, teal. */
 export const SERIES_COLORS = ['#f97316', '#3b82f6', '#22c55e', '#a855f7', '#ef4444', '#14b8a6']
@@ -30,6 +31,7 @@ interface Props {
  */
 export function AnalystChartView({ chart, title, fill = false, rotated = false }: Props) {
   const t = useT()
+  const { ref: tipRef, tooltipActive, handlers: tipHandlers } = useChartTooltipDismiss()
   const [kind, setKind] = useState<AnalystChart['kind']>(chart.kind)
   const [shown, setShown] = useState<Set<string>>(() => new Set(chart.series.map((s) => s.key)))
   const last = chart.categories.length - 1
@@ -83,6 +85,7 @@ export function AnalystChartView({ chart, title, fill = false, rotated = false }
       />
       {!rotated && (
       <Tooltip
+        active={tooltipActive}
         cursor={{ fill: 'var(--muted)', opacity: 0.4 }}
         contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
         labelFormatter={(l) => `${chart.xLabel} ${l}`}
@@ -137,7 +140,7 @@ export function AnalystChartView({ chart, title, fill = false, rotated = false }
         {t(kind === 'line' ? 'analyst.chart.faster' : 'analyst.chart.shorterFaster', { unit })}
       </p>
       {/* Fixed height (or, in full screen, the flex space left), clipped width and a debounced observer: the chart cannot resize itself into a loop. */}
-      <div className={cn('relative w-full min-w-0 overflow-hidden', fill ? 'min-h-0 flex-1' : 'h-60')} data-testid="analyst-chart" data-kind={kind}>
+      <div className={cn('relative w-full min-w-0 overflow-hidden', fill ? 'min-h-0 flex-1' : 'h-60')} data-testid="analyst-chart" data-kind={kind} ref={tipRef} {...tipHandlers}>
         <div className="absolute inset-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
           {kind === 'bar' ? (
