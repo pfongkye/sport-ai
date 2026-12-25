@@ -149,13 +149,17 @@ html {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Recharts makes every chart focusable (tabindex 0). A tap focuses it and Chrome Android draws a
-   thick box around the plot. Hide that for pointer focus; keyboard focus keeps a visible ring. */
+/* Recharts makes every chart focusable: the svg has tabindex 0 and its internal layer groups
+   (g.recharts-zIndex-layer_*) have tabindex -1. A tap focuses one of those groups and Chrome
+   draws its auto focus ring (white on the dark theme) around the plot area. Hide the ring for
+   pointer focus on any element inside a chart, and always on the tabindex -1 groups (they are
+   never reached with Tab). Keyboard focus on the svg keeps a visible ring. */
 .recharts-wrapper {
   -webkit-tap-highlight-color: transparent;
 }
 .recharts-wrapper:focus:not(:focus-visible),
-.recharts-surface:focus:not(:focus-visible) {
+.recharts-wrapper :focus:not(:focus-visible),
+.recharts-wrapper [tabindex='-1']:focus {
   outline: none;
 }
 .recharts-wrapper:focus-visible,
