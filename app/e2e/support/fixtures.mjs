@@ -197,6 +197,13 @@ export const gpsStreams = (stepSeconds = 50) => [
 export const GPS_STREAMS = gpsStreams()
 export const GPS_STREAMS_SHORT = gpsStreams(10)
 export const GPS_STREAMS_LONG = gpsStreams(180)
+// `e2e-gps-stops-`: the same run with a pace that varies (4:40 to 5:30 /km) and two stops (huge paces,
+// like a watch paused at a traffic light), for the pace filter of the activity chart.
+export const GPS_STREAMS_STOPS = gpsStreams().map((s) =>
+  s.stream_type !== 'pace'
+    ? s
+    : { ...s, data: s.data.map((d, i) => ({ ...d, v: i === 20 || i === 21 ? 10000 : i === 40 ? 2500 : 280 + ((i * 7) % 50) })) }
+)
 
 // Browser-side /api/* responses (used by page.route in e2e/support/mock-api.ts).
 export const SUGGESTED_ROUTE = {
