@@ -422,6 +422,13 @@ Alternative: Cloud Scheduler with an HTTP target `POST <APP_URL>/api/cron/weekly
 `Authorization: Bearer <value>`, schedule `7 * * * *`, attempt deadline 330 s. Use one trigger, not both
 (a second one is harmless because runs are claimed atomically, but pointless).
 
+If the tick stops running:
+
+- Symptom: no runs in the Actions tab, no "Your weekly recommendation is ready" banners.
+- Cause: GitHub auto-disables scheduled workflows after 60 days without repo activity on public repos, and may delay or drop scheduled runs under load.
+- Fix: Actions, "Weekly habits tick", *Enable workflow* (or push any commit), or switch to the Cloud Scheduler alternative above.
+- If `APP_URL` or `CRON_SECRET` is missing, the run stays green but shows a "Weekly habits tick not configured" warning annotation and a note in the run summary.
+
 ---
 
 ## Database migrations (manual workflow)
