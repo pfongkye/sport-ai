@@ -7,6 +7,11 @@
 # 4 h, quantized to the hourly tick, then the rule-based fallback is stored). The tick only creates
 # PREVIEWS for the athlete to review; it never changes a session.
 #
+# Not configured (APP_URL variable or CRON_SECRET secret missing): the run stays green but emits a
+# warning annotation and a step summary, so a misconfigured repo is visible.
+# GitHub disables scheduled workflows after 60 days without repo activity (public repos only); see
+# CI_DEPLOY.md "Weekly recommendation tick" > "If the tick stops running".
+#
 # Setup: deploy/gcp/CI_DEPLOY.md, section "Weekly recommendation tick".
 name: Weekly habits tick
 
@@ -32,7 +37,7 @@ jobs:
       APP_URL: ${{ vars.APP_URL }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
-      - name: Skip if APP_URL or CRON_SECRET is not configured, or outside 10:00-22:00 Paris
+      - name: Warn if APP_URL or CRON_SECRET is not configured, skip outside 10:00-22:00 Paris
         id: guard
         run: |
           HOUR=$(TZ=Europe/Paris date +%H)
@@ -42,7 +47,15 @@ jobs:
             exit 0
           fi
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "APP_URL variable or CRON_SECRET secret not set: skipping."
+            MISSING=""
+            [ -z "$APP_URL" ] && MISSING="APP_URL (variable)"
+            if [ -z "$CRON_SECRET" ]; then
+              MISSING="${MISSING:+$MISSING and }CRON_SECRET (secret)"
+            fi
+            MSG="Missing: ${MISSING}. No weekly recommendations are produced until it is set."
+            echo "::warning title=Weekly habits tick not configured::${MSG}"
+            echo "### Weekly habits tick not configured" >> "$GITHUB_STEP_SUMMARY"
+            echo "${MSG}" >> "$GITHUB_STEP_SUMMARY"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
