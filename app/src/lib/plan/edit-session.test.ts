@@ -5,7 +5,7 @@ import { makeFakeSupabase } from './__fixtures__/fake-supabase'
 const TODAY = '2026-10-15'
 const row = (over: Record<string, unknown> = {}) => ({
   id: 's1', plan_id: 'p1', user_id: 'u1', scheduled_date: '2026-10-20', status: 'pending', completed_activity_id: null,
-  sport_type: 'run', session_type: 'tempo', description: 'Old text', target_distance_m: 10000, target_hr_zone: 4, ai_notes: 'note', ...over,
+  sport_type: 'run', session_type: 'tempo', description: 'Old text', target_distance_m: 10000, target_duration_s: null, target_hr_zone: 4, ai_notes: 'note', ...over,
 })
 
 describe('parseSessionEdit', () => {
@@ -29,6 +29,26 @@ describe('parseSessionEdit', () => {
     expect(parseSessionEdit({ title: 'x'.repeat(MAX_TITLE_LENGTH + 1) })).toMatchObject({ ok: false })
     expect(parseSessionEdit({ description: 'x'.repeat(MAX_DESCRIPTION_LENGTH + 1) })).toMatchObject({ ok: false })
   })
+  it('accepts targets and null to remove one', () => {
+    expect(parseSessionEdit({ targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: 2 })).toEqual({
+      ok: true,
+      edit: { targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: 2 },
+    })
+    expect(parseSessionEdit({ targetHrZone: null })).toEqual({ ok: true, edit: { targetHrZone: null } })
+  })
+  it.each([
+    { targetDistanceM: 0 },
+    { targetDistanceM: 250001 },
+    { targetDistanceM: 1500.5 },
+    { targetDistanceM: '14000' },
+    { targetDurationS: 0 },
+    { targetDurationS: 86401 },
+    { targetDurationS: -5 },
+    { targetHrZone: 0 },
+    { targetHrZone: 6 },
+    { targetHrZone: 2.5 },
+    { targetHrZone: NaN },
+  ])('refuses %j without clamping', (body) => expect(parseSessionEdit(body)).toMatchObject({ ok: false }))
   it('accepts texts at the limit', () => {
     expect(parseSessionEdit({ title: 'x'.repeat(MAX_TITLE_LENGTH), description: 'y'.repeat(MAX_DESCRIPTION_LENGTH) }).ok).toBe(true)
   })
@@ -38,17 +58,33 @@ describe('editSession', () => {
   it('changes sport, title and description and nothing else', async () => {
     const { client, tables } = makeFakeSupabase({ rlsUserId: 'u1', tables: { planned_sessions: [row()] } })
     const r = await editSession(client, 'u1', 's1', { sportType: 'football', title: 'Five-a-side', description: 'With the team' }, TODAY)
-    expect(r).toEqual({ ok: true, sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team' })
+    expect(r).toEqual({
+      ok: true, sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team',
+      targetDistanceM: 10000, targetDurationS: null, targetHrZone: 4,
+    })
     expect(tables.planned_sessions[0]).toMatchObject({
       sport_type: 'football', session_type: 'Five-a-side', description: 'With the team',
       status: 'pending', scheduled_date: '2026-10-20', target_distance_m: 10000, target_hr_zone: 4, ai_notes: 'note',
     })
   })
 
+  it('changes distance, duration and zone, and removes one with null', async () => {
+    const { client, tables } = makeFakeSupabase({
+      tables: { planned_sessions: [row({ target_duration_s: 3000 })] },
+    })
+    const r = await editSession(client, 'u1', 's1', { targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: null }, TODAY)
+    expect(r).toMatchObject({ ok: true, targetDistanceM: 14000, targetDurationS: 4603, targetHrZone: null })
+    expect(tables.planned_sessions[0]).toMatchObject({
+      target_distance_m: 14000, target_duration_s: 4603, target_hr_zone: null, session_type: 'tempo', status: 'pending', ai_notes: 'note',
+    })
+  })
+
   it('only touches the fields that were sent', async () => {
     const { client, tables } = makeFakeSupabase({ tables: { planned_sessions: [row()] } })
     await editSession(client, 'u1', 's1', { description: 'New text' }, TODAY)
-    expect(tables.planned_sessions[0]).toMatchObject({ sport_type: 'run', session_type: 'tempo', description: 'New text' })
+    expect(tables.planned_sessions[0]).toMatchObject({
+      sport_type: 'run', session_type: 'tempo', description: 'New text', target_distance_m: 10000, target_hr_zone: 4,
+    })
   })
 
   it('clears the title and the description with null', async () => {

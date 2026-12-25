@@ -30,8 +30,9 @@ export async function DELETE(
 
 /**
  * PATCH /api/plan/sessions/[id]
- * Body: any of { title, description, sportType }. A missing key stays as it is; null or blank
- * clears a title or description; sportType is run, football, gym, cycle or other.
+ * Body: any of { title, description, sportType, targetDistanceM, targetDurationS, targetHrZone }. A missing key stays as it is; null or blank
+ * clears a title, description or target; sportType is run, football, gym, cycle or other;
+ * distance in metres (1 to 250000), duration in seconds (1 to 86400), heart rate zone 1 to 5.
  * Edits one UPCOMING session (pending or moved, not completed) owned by the caller: 400 for an
  * invalid body, 404 for an unknown or someone else's id, 409 for a past, completed or skipped session.
  */
@@ -61,5 +62,8 @@ export async function PATCH(
     sportType: result.sportType,
     title: result.title,
     description: result.description,
+    targetDistanceM: result.targetDistanceM,
+    targetDurationS: result.targetDurationS,
+    targetHrZone: result.targetHrZone,
   })
 }
