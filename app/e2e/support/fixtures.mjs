@@ -324,3 +324,30 @@ export function manyActivities() {
     }
   })
 }
+
+// Activities for `e2e-edit-` tokens (activity edit): a manual gym session whose notes are a long
+// free-text description with no title (the header must show only "Gym"), an untitled manual entry
+// without notes, and an imported run (only title, description, sport, date and RPE are editable).
+export const EDIT_GYM_ID = '00000000-0000-4000-8000-000000000601'
+export const EDIT_EMPTY_ID = '00000000-0000-4000-8000-000000000602'
+export const EDIT_RUN_ID = '00000000-0000-4000-8000-000000000603'
+export function editActivities() {
+  const base = { ...act(1, 'gym', 1), distance_m: null, avg_pace_s_per_km: null, avg_cadence_rpm: null, elevation_gain_m: null, training_load: null, title: null }
+  return [
+    {
+      ...base,
+      id: EDIT_GYM_ID,
+      source: 'manual',
+      started_at: '2025-06-14T17:30:00Z',
+      duration_s: 3600,
+      avg_hr_bpm: 128,
+      max_hr_bpm: 161,
+      calories_kcal: 420,
+      rpe: 7,
+      notes:
+        'Heavy lower body day after two rest days. Squats 4x6 at 100 kg felt smooth, then Romanian deadlifts 3x8, walking lunges and calf raises. Left knee a bit tight on the last set, keep an eye on it before the weekend long run.',
+    },
+    { ...base, id: EDIT_EMPTY_ID, source: 'manual', sport_type: 'cycle', started_at: '2025-06-12T07:00:00Z', duration_s: 2700, avg_hr_bpm: null, notes: null, rpe: null },
+    { ...act(2, 'run', 10), id: EDIT_RUN_ID, title: null, notes: 'Parc run with the club', rpe: null },
+  ]
+}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { editActivity } from '@/lib/activities/edit-activity'
 
 /**
  * GET /api/activities/[id] — full activity + all streams.
@@ -71,4 +72,34 @@ export async function DELETE(
   }
 
   return NextResponse.json({ success: true })
+}
+
+/**
+ * PATCH /api/activities/[id]
+ * Body: any of { title, notes, sport_type, started_at, rpe, duration_s, distance_m, avg_hr_bpm,
+ * max_hr_bpm, calories_kcal }. A missing key stays as it is; null or blank clears a nullable one.
+ * Imported activities (not `manual`) accept only title, notes, sport_type, started_at and rpe.
+ * 400 for an invalid body, 404 for an unknown or someone else's id.
+ */
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+
+  const result = await editActivity(supabase, user.id, id, body)
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+  return NextResponse.json({ activity: result.activity })
 }

@@ -133,6 +133,7 @@ export type _Database = {
           calories_kcal: number | null
           training_load: number | null
           rpe: number | null
+          title: string | null
           notes: string | null
           file_url: string | null
           raw_data: Json | null
@@ -155,6 +156,7 @@ export type _Database = {
           calories_kcal?: number | null
           training_load?: number | null
           rpe?: number | null
+          title?: string | null
           notes?: string | null
           file_url?: string | null
           raw_data?: Json | null
@@ -173,6 +175,7 @@ export type _Database = {
           calories_kcal?: number | null
           training_load?: number | null
           rpe?: number | null
+          title?: string | null
           notes?: string | null
           raw_data?: Json | null
         }
@@ -637,6 +640,7 @@ export interface Activity {
   calories_kcal: number | null
   training_load: number | null
   rpe: number | null
+  title: string | null
   notes: string | null
   file_url: string | null
   raw_data: Json | null

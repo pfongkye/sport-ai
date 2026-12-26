@@ -33,6 +33,7 @@ interface ActivityRow {
   avg_pace_s_per_km: number | null
   avg_cadence_rpm: number | null
   training_load: number | null
+  title: string | null
   notes: string | null
 }
 
@@ -262,13 +263,18 @@ export function ActivitiesView({
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {sportLabel(t, a.sport_type)}
+                      <span className="text-sm font-medium truncate">
+                        {a.title || sportLabel(t, a.sport_type)}
                       </span>
                       <span className="text-xs text-[var(--muted-foreground)]">
                         {timeAgo(a.started_at, undefined, locale)}
                       </span>
                     </div>
+                    {a.notes ? (
+                      <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]" data-testid="activity-row-notes">
+                        {a.notes}
+                      </p>
+                    ) : null}
                     <div className="flex items-center gap-3 mt-0.5 text-xs text-[var(--muted-foreground)] flex-wrap">
                       {a.distance_m ? <span>{formatDistance(a.distance_m, 'metric', locale)}</span> : null}
                       {a.duration_s ? <span>{formatDuration(a.duration_s)}</span> : null}

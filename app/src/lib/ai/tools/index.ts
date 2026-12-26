@@ -307,6 +307,7 @@ export function buildCoachTools(
       'TWO-STEP CONFIRMATION: first call with confirmed=false to get a normalised draft, then read it back to the athlete in plain language and ask them to confirm. ' +
       'Only after they say yes, call again with confirmed=true to actually save. ' +
       'Never fabricate metrics that were not stated — leave them null. ' +
+      'Give it a short title (at most 60 characters) and keep any longer description in notes. ' +
       'startedAt is the LOCAL date and time in the athlete\'s time zone, formatted YYYY-MM-DDTHH:mm (e.g. 2026-12-07T12:00), no offset or Z. ' +
       'Resolve "today", "yesterday", "noon/midi" from the current date and time in the system prompt. If the athlete did not give a clear date/time, ask them before saving rather than guessing.',
     inputSchema: z.object({
@@ -324,7 +325,16 @@ export function buildCoachTools(
       maxHrBpm: z.number().int().nullable().default(null),
       avgPaceSPerKm: z.number().int().nullable().default(null),
       rpe: z.number().min(1).max(10).nullable().default(null),
-      notes: z.string().nullable().default(null),
+      title: z
+        .string()
+        .nullable()
+        .default(null)
+        .describe('SHORT heading, at most 60 characters (e.g. "Leg day", "Morning run"). Never put the description here; null when unsure.'),
+      notes: z
+        .string()
+        .nullable()
+        .default(null)
+        .describe('Longer free-text description (how it felt, details), separate from the title'),
       strength: z
         .array(
           z.object({
@@ -356,6 +366,7 @@ export function buildCoachTools(
         avgCadenceRpm: null,
         caloriesKcal: null,
         rpe: inputData.rpe,
+        title: inputData.title?.trim().slice(0, 60) || null,
         notes: inputData.notes,
         strength: inputData.strength,
         assumptions: [],
