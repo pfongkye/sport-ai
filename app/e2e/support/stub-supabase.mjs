@@ -13,6 +13,8 @@
 //   PATCH /rest/v1/profiles {primary_goal} -> remembered per access token (GET returns it back; null clears it)
 //   Tokens starting with `e2e-gps-` get a latlng stream on every activity (activity map);
 //   `e2e-gps-short-` makes it 590 s, `e2e-gps-long-` 10620 s (adaptive playback speeds).
+//   Tokens starting with `e2e-edit-` see three activities (editActivities) with eq filters applied, and
+//                             PATCH /rest/v1/activities is remembered per token and row (activity edit).
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
 //   Tokens starting with `e2e-nutrition-` have one long run planned today (all four fueling slots).
@@ -23,7 +25,7 @@
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
-import { USER, TABLES, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, GPS_STREAMS_STOPS, planFixtures, planActivities, manyActivities, nutritionSessions, RECIPES } from './fixtures.mjs'
+import { USER, TABLES, editActivities, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, GPS_STREAMS_STOPS, planFixtures, planActivities, manyActivities, nutritionSessions, RECIPES } from './fixtures.mjs'
 
 const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 
@@ -124,6 +126,27 @@ http
         })
         return
       }
+      if (req.method === 'PATCH' && table === 'activities' && token.startsWith('e2e-edit-')) {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          let body = {}
+          try {
+            body = JSON.parse(raw || '{}')
+          } catch {
+            // ignore malformed bodies, like any other stubbed write
+          }
+          const hit = applyFilters(editActivities(), url.searchParams)
+          state.patches ??= new Map()
+          hit.forEach((r) => state.patches.set(r.id, { ...(state.patches.get(r.id) ?? {}), ...body }))
+          const merged = hit.map((r) => ({ ...r, ...(state.patches.get(r.id) ?? {}) }))
+          const single = (req.headers.accept || '').includes('vnd.pgrst.object')
+          if (single && !merged.length) return send(res, 406, { code: 'PGRST116', message: 'no rows', details: null, hint: null })
+          if (!(req.headers.prefer || '').includes('return=representation')) return send(res, 204)
+          send(res, 200, single ? merged[0] : merged)
+        })
+        return
+      }
       if (req.method === 'PATCH' && table === 'user_settings') {
         let raw = ''
         req.on('data', (c) => (raw += c))
@@ -167,6 +190,9 @@ http
       if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (plan && table === 'training_plans') rows = plan.training_plans
+      if (token.startsWith('e2e-edit-') && table === 'activities') {
+        rows = applyFilters(editActivities(), url.searchParams).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
+      }
       if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)
       if (token.startsWith(MANY_TOKEN_PREFIX) && table === 'activities') rows = manyActivitiesPage(url.searchParams)
       if (token.startsWith('e2e-gps-') && table === 'activity_streams') rows = token.startsWith('e2e-gps-short-') ? GPS_STREAMS_SHORT : token.startsWith('e2e-gps-long-') ? GPS_STREAMS_LONG : token.startsWith('e2e-gps-stops-') ? GPS_STREAMS_STOPS : GPS_STREAMS
