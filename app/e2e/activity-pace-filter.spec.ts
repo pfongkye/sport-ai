@@ -12,7 +12,20 @@ const SHOTS = 'docs/pr-screenshots/activity-pace-filter'
 const style = 'nextjs-portal { display: none !important }'
 const ACTIVITY = '00000000-0000-4000-8000-000000000101'
 
+// The map is not under test. With WebGL on, maplibre-gl >= 6.16 starts two workers for the same script and
+// Playwright never sees the second request finish, so waitForLoadState('networkidle') times out. The SVG
+// fallback track has no worker (same trick as activity-map-fullscreen.spec.ts).
+const disableWebGL = (page: Page) =>
+  page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null
+      return (original as (...a: unknown[]) => unknown).call(this, type, ...rest)
+    } as typeof original
+  })
+
 test.beforeEach(async ({ context, page, baseURL }, testInfo) => {
+  await disableWebGL(page)
   await signIn(context, baseURL!, `e2e-gps-stops-${testInfo.project.name}-${testInfo.titlePath.join('-').replace(/\W+/g, '-')}`)
   await mockBrowserApis(page)
 })
