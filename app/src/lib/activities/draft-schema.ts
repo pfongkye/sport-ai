@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ACTIVITY_TITLE_MAX } from './title'
 
 /**
  * Zod schemas for the free-form / voice activity-entry feature.
@@ -41,6 +42,8 @@ export const activityDraftSchema = z.object({
   avgCadenceRpm: z.number().min(0).max(300).nullable().default(null),
   caloriesKcal: z.number().min(0).max(30_000).nullable().default(null),
   rpe: z.number().min(1).max(10).nullable().default(null),
+  /** Short heading shown above the activity; the description lives in `notes`. */
+  title: z.string().trim().max(ACTIVITY_TITLE_MAX).nullable().default(null),
   notes: z.string().max(4_000).nullable().default(null),
   strength: z.array(strengthBlockSchema).max(50).default([]),
   assumptions: z.array(z.string().max(300)).max(20).default([]),
@@ -68,6 +71,7 @@ export const parsedDraftSchema = z.object({
   avgCadenceRpm: z.number().nullable(),
   caloriesKcal: z.number().nullable(),
   rpe: z.number().nullable(),
+  title: z.string().nullable(),
   notes: z.string().nullable(),
   strength: z.array(strengthBlockSchema),
   assumptions: z.array(z.string()),

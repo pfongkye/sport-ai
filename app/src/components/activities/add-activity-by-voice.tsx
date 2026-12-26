@@ -10,6 +10,7 @@ import { VoiceRecorder } from '@/components/chat/voice-recorder'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { friendlyApiError, friendlyNetworkError } from '@/lib/i18n/friendly-error'
 import { sportLabel } from '@/lib/i18n/labels'
+import { ACTIVITY_TITLE_MAX } from '@/lib/activities/title'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { ActivityDraft, StrengthBlock } from '@/types/activity'
 
@@ -27,6 +28,7 @@ interface DraftForm {
   avgHrBpm: string
   paceMinPerKm: string // mm:ss
   rpe: string
+  title: string
   notes: string
   strength: StrengthBlock[]
 }
@@ -259,6 +261,16 @@ export function AddActivityByVoice({ onDone }: { onDone?: () => void }) {
         </Field>
       </div>
 
+      <Field label={t('addAct.title')}>
+        <Input
+          type="text"
+          maxLength={ACTIVITY_TITLE_MAX}
+          placeholder={t('addAct.titlePlaceholder')}
+          value={form.title}
+          onChange={(e) => setForm({ ...form, title: e.target.value })}
+        />
+      </Field>
+
       <Field label={t('addAct.notes')}>
         <textarea
           value={form.notes}
@@ -359,6 +371,7 @@ function draftToForm(d: ActivityDraft): DraftForm {
     avgHrBpm: d.avgHrBpm != null ? String(d.avgHrBpm) : '',
     paceMinPerKm: d.avgPaceSPerKm != null ? secToMMSS(d.avgPaceSPerKm) : '',
     rpe: d.rpe != null ? String(d.rpe) : '',
+    title: d.title ?? '',
     notes: d.notes ?? '',
     strength: d.strength ?? [],
   }
@@ -382,6 +395,7 @@ function formToDraft(f: DraftForm, startedAt: string, transcript: string) {
     avgCadenceRpm: null,
     caloriesKcal: null,
     rpe: rpe,
+    title: f.title.trim() || null,
     notes: f.notes.trim() || null,
     strength: f.strength,
     assumptions: [],

@@ -33,6 +33,7 @@ describe('activityDraftSchema / validateDraft', () => {
       avgCadenceRpm: null,
       caloriesKcal: null,
       rpe: null,
+      title: null,
       notes: null,
       strength: [],
       assumptions: [],
@@ -102,7 +103,7 @@ describe('activityDraftSchema / validateDraft', () => {
     const full = {
       sportType: null, startedAt: null, dateTimeNeedsConfirmation: false, durationS: null, distanceM: null,
       avgHrBpm: null, maxHrBpm: null, avgPaceSPerKm: null, avgCadenceRpm: null, caloriesKcal: null, rpe: null,
-      notes: null, strength: [], assumptions: [], confidence: 'high',
+      title: null, notes: null, strength: [], assumptions: [], confidence: 'high',
     }
     expect(parsedDraftSchema.safeParse(full).success).toBe(true)
     const { notes, ...missing } = full

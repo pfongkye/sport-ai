@@ -116,6 +116,7 @@ export async function insertManualActivity(
       avg_cadence_rpm: draft.avgCadenceRpm,
       calories_kcal: draft.caloriesKcal,
       rpe: draft.rpe,
+      title: draft.title?.trim() || null,
       notes,
       file_url: null,
       raw_data: {
