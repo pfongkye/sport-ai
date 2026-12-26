@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import { securityHeaders } from './src/lib/security-headers'
 
 /**
  * allowedDevOrigins: hosts allowed to request Next.js dev resources (/_next/*).
@@ -21,6 +22,10 @@ const nextConfig: NextConfig = {
   // Required by the Dockerfile `runner` stage and the Cloud Run image — without
   // this the standalone output does not exist and the prod image fails to boot.
   output: 'standalone',
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/(.*)', headers: securityHeaders }]
+  },
   allowedDevOrigins: [
     'localhost',
     '127.0.0.1',
