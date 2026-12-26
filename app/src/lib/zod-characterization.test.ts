@@ -252,7 +252,8 @@ describe('AI tool JSON schema (gotcha #36: no strict-mode "required" surprises)'
       expect(JSON.stringify(v), k).toContain('null')
     }
     expect(JSON.stringify(json.properties.terrain)).toContain('uphill')
-    // Record how defaults are encoded so a change in "required" semantics is visible.
-    console.info('[zod-characterization] suggestRoute required:', JSON.stringify(json.required))
+    // Defaulted fields stay out of "required" (same on zod 3 and 4); the OpenAI strict layer adds them.
+    expect(json.required).toBeUndefined()
+    expect(json.properties.distanceKm).toMatchObject({ default: null })
   })
 })
