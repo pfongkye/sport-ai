@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 119. HTTP security headers live in `lib/security-headers.ts`, no script-src CSP yet
+
+- `next.config.ts` `headers()` sends them on `/(.*)`; `poweredByHeader: false` drops `X-Powered-By`. Values: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, HSTS `max-age=63072000; includeSubDomains` (ignored on http, so local compose is unaffected), `Permissions-Policy` with geolocation, camera and microphone for `(self)` (route suggester, meal photo, voice recorder) and payment, usb off.
+- The CSP only has `frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`. Do NOT add script-src, style-src, connect-src or img-src without nonces: `layout.tsx` has an inline theme init script, and maplibre tiles and Supabase origins would be blocked. A full CSP is a follow-up and needs a browser check.
+- If a new feature needs another browser capability (e.g. a new `getUserMedia` use), update the Permissions-Policy there. Test: `lib/security-headers.test.ts`.
+
 ### 118. Manual edit of a planned session: title lives in `session_type`, no migration, same guard as move
 
 - `PATCH /api/plan/sessions/[id]` (`lib/plan/edit-session.ts`) changes `sportType` (run, football, gym, cycle, other), `title` and `description` of one UPCOMING session (pending or moved, not completed; the shared `isEditableUpcoming` / `applyEditableUpcoming` guard, re-checked in the UPDATE). Past, completed and skipped sessions answer 409, unknown or foreign ids 404, an invalid body 400 (nothing is clamped: a title over 60 or a description over 500 characters is refused, same limits as the coach's `adjustUpcomingSessions`).
