@@ -1372,8 +1372,8 @@ configs change between versions.
   the `block-secret-reads` PreToolUse hook). `*.env.example` templates are fine to read.
   Never echo secret values into chat, logs, or commits.
 - **Testing**: Vitest is set up (`cd app && npm test`; `npm run test:watch`), pinned to
-  `vitest@3.2.7` — NOT 5.x, which requires Node ≥22 while the app runs Node 20 (host + the
-  `node:20-alpine` image); 3.2.x supports Node 20. Config: `app/vitest.config.ts` (node env,
+  `vitest@3.2.7` (the app image is now `node:22-alpine`, so vitest 5.x, which needs Node ≥22.12,
+  becomes possible once the host Node is ≥22.12). Config: `app/vitest.config.ts` (node env,
   `@/` alias, `src/**/*.test.ts`). The first suite is CHARACTERIZATION tests pinning the
   deterministic AI-adjacent code ahead of the AI SDK v5 / Mastra upgrade: splits math, Strava
   mapping, dedup write path, Strava error mapping, login allow-list, coach-tool wiring (all
