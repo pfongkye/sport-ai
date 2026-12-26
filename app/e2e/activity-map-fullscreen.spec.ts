@@ -88,10 +88,16 @@ test.describe('activity map full screen (SVG fallback)', () => {
   })
 
   test('playback survives the toggle: no reset, the trail keeps going', async ({ page, context, baseURL }, info) => {
+    // The trail is dropped for good once the median frame time passes 50 ms (frame budget in
+    // playback-state.ts). A busy runner (2 workers + next dev) hits that after the full-screen open,
+    // so the frames are driven by a paused fake clock: 16 ms each, the same on every machine.
+    await page.clock.install()
     await open(page, context, baseURL!, info)
     await expect(page.getByTestId('svg-track-fallback')).toBeVisible(SLOW)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
     await page.getByRole('button', { name: '60x' }).click()
     await page.getByRole('button', { name: 'Play' }).click()
+    await page.clock.runFor(2000)
     await expect.poll(() => elapsedIn(page)).toBeGreaterThan(100)
     await page.getByRole('button', { name: 'View map full screen' }).click()
     const dialog = page.getByRole('dialog', { name: 'Activity map' })
@@ -99,6 +105,7 @@ test.describe('activity map full screen (SVG fallback)', () => {
     const atOpen = await elapsedIn(dialog)
     expect(atOpen).toBeGreaterThan(100)
     await expect(dialog.getByRole('button', { name: '60x' })).toHaveAttribute('aria-pressed', 'true')
+    await page.clock.runFor(1000)
     await expect.poll(() => elapsedIn(dialog)).toBeGreaterThan(atOpen)
     await expect(dialog.getByTestId('svg-playback-trail')).toBeVisible()
     await shot(page, info, 'activity-fullscreen-playing')
