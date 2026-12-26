@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 120. Playback e2e: a slow runner drops the trail, drive the frames with `page.clock`
+
+- Symptom (CI, desktop-1280x800, also on origin/main): `activity-map-fullscreen.spec.ts` "playback survives the toggle" fails on `svg-playback-trail` not found in the dialog. The dot is there and the clock advances.
+- Cause: the frame budget (`createFrameBudget` in `components/map/playback-state.ts`) turns the trail off for the rest of the playback once the median of 30 frames is over 50 ms. Opening full screen at 1280x800 with 2 workers and `next dev` on the runner gets there. Reproduced locally on 2 CPUs (`taskset -c 0-1`, 2 workers): main 2/8, the deps bump 1/8.
+- Fix: the test calls `page.clock.install()` before `goto`, `pauseAt` after load, and `runFor` to play, so frames are 16 ms everywhere. Any new test that asserts the trail while playing must do the same.
+
 ### 119. HTTP security headers live in `lib/security-headers.ts`, no script-src CSP yet
 
 - `next.config.ts` `headers()` sends them on `/(.*)`; `poweredByHeader: false` drops `X-Powered-By`. Values: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, HSTS `max-age=63072000; includeSubDomains` (ignored on http, so local compose is unaffected), `Permissions-Policy` with geolocation, camera and microphone for `(self)` (route suggester, meal photo, voice recorder) and payment, usb off.
