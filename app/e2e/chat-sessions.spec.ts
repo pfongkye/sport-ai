@@ -152,7 +152,7 @@ test('delete with kept summary shows the note in Kept notes', async ({ page }, t
   await shot(page, project, 'confirm')
 
   await dialog.getByRole('button', { name: 'Delete and keep summary' }).click()
-  await expect(page.getByRole('status')).toContainText('A summary was added to Kept notes')
+  await expect(page.getByRole('status').filter({ hasText: 'A summary was added to Kept notes' })).toHaveCount(1)
   expect(mock.deletes).toEqual(['s2:true'])
   await expect(page.getByText('Summary of Marathon pacing questions', { exact: false })).toBeVisible()
   // Active chat was deleted: switched to the remaining one.
@@ -182,7 +182,7 @@ test('delete everything and cancel', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Delete chat Weekly check-in' }).click()
   await page.getByRole('button', { name: 'Delete everything' }).click()
-  await expect(page.getByRole('status')).toContainText('Chat deleted.')
+  await expect(page.getByRole('status').filter({ hasText: 'Chat deleted.' })).toHaveCount(1)
   expect(mock.deletes).toEqual(['s1:false'])
   await expect(page.getByText('No kept notes yet.')).toBeVisible()
 })
@@ -201,7 +201,7 @@ test('summary failure keeps the chat and still offers delete everything', async 
   await shot(page, project, 'summary-error')
 
   await page.getByRole('button', { name: 'Delete everything' }).click()
-  await expect(page.getByRole('status')).toContainText('Chat deleted.')
+  await expect(page.getByRole('status').filter({ hasText: 'Chat deleted.' })).toHaveCount(1)
   expect(mock.deletes).toEqual(['s2:true', 's2:false'])
 })
 
@@ -241,7 +241,7 @@ test('per-chat memory toggle rolls back when saving fails', async ({ page }) => 
   await page.getByRole('button', { name: 'Chats', exact: true }).click()
   const sw = page.getByRole('switch', { name: 'Use other chats as memory' })
   await sw.click()
-  await expect(page.getByRole('status')).toContainText('Could not change the memory setting')
+  await expect(page.getByRole('status').filter({ hasText: 'Could not change the memory setting' })).toHaveCount(1)
   await expect(sw).not.toBeChecked()
   expect(mock.patches).toHaveLength(1)
   expect(mock.sessions[0].recall_other_chats).toBe(false)
