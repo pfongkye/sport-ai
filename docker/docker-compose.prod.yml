@@ -49,7 +49,7 @@ services:
   # ── Caddy — public HTTPS entrypoint (auto-TLS via Let's Encrypt on nip.io) ──
   caddy:
     container_name: sportai-caddy
-    image: caddy:2.8-alpine
+    image: caddy:2.8.4-alpine
     restart: unless-stopped
     depends_on:
       api-gw:
