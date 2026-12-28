@@ -2,6 +2,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createAdminClient } from '@/lib/supabase/server'
+import { primeSystemKeys, systemKeyFor } from './system-keys'
 import type { AIProvider, UserSettings } from '@/types/database'
 
 export { DEFAULT_MODELS, AVAILABLE_MODELS, modelForRole } from './models'
@@ -14,6 +15,8 @@ export async function resolveUserAISettings(userId: string): Promise<{
   settings: UserSettings | null
   userApiKey: string | null
 }> {
+  // Global keys from the admin portal: every model built after this call can fall back to them synchronously.
+  await primeSystemKeys()
   const supabase = await createAdminClient()
 
   const base = 'ai_provider, ai_model, ai_api_key_enc, units, language, timezone, updated_at, user_id'
@@ -50,21 +53,13 @@ export async function resolveUserAISettings(userId: string): Promise<{
   return { settings, userApiKey }
 }
 
-const SYSTEM_KEY_ENV: Record<AIProvider, string> = {
-  openai: 'OPENAI_API_KEY',
-  anthropic: 'ANTHROPIC_API_KEY',
-  google: 'GOOGLE_GENERATIVE_AI_API_KEY',
-  mistral: 'MISTRAL_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-}
-
-/** True when a call to the provider can authenticate: the athlete's own key or the system key for that provider. */
+/** True when a call to the provider can authenticate: the athlete's own key or the system key (portal, then env) for that provider. */
 export function isAiConfigured(
   provider: AIProvider,
   userApiKey: string | null,
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  return Boolean(userApiKey || env[SYSTEM_KEY_ENV[provider]])
+  return Boolean(userApiKey || systemKeyFor(provider, env))
 }
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
@@ -84,12 +79,12 @@ export function resolveModel(provider: AIProvider, modelId: string, userApiKey: 
   const build = () => {
     switch (provider) {
       case 'anthropic': {
-        const client = createAnthropic({ apiKey: userApiKey ?? process.env.ANTHROPIC_API_KEY })
+        const client = createAnthropic({ apiKey: userApiKey ?? systemKeyFor('anthropic') ?? undefined })
         return client(modelId)
       }
       case 'google': {
         const client = createGoogleGenerativeAI({
-          apiKey: userApiKey ?? process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+          apiKey: userApiKey ?? systemKeyFor('google') ?? undefined,
         })
         return client(modelId)
       }
@@ -97,14 +92,14 @@ export function resolveModel(provider: AIProvider, modelId: string, userApiKey: 
         // OpenRouter is an OpenAI-compatible gateway with no Responses API: use .chat().
         const client = createOpenAI({
           baseURL: OPENROUTER_BASE_URL,
-          apiKey: userApiKey ?? process.env.OPENROUTER_API_KEY,
+          apiKey: userApiKey ?? systemKeyFor('openrouter') ?? undefined,
           headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'SportAI' },
         })
         return client.chat(modelId)
       }
       case 'openai':
       default: {
-        const client = createOpenAI({ apiKey: userApiKey ?? process.env.OPENAI_API_KEY })
+        const client = createOpenAI({ apiKey: userApiKey ?? systemKeyFor('openai') ?? undefined })
         return client(modelId)
       }
     }
@@ -168,7 +163,7 @@ function buildImageModel(provider: AIProvider, apiKey: string) {
 /**
  * Picks the image model for a user, or null when none is available (the UI then keeps
  * its gradient + emoji placeholder). Order: the user's own provider with their own key
- * (OpenAI or Google), then the system OPENAI_API_KEY, then GOOGLE_GENERATIVE_AI_API_KEY.
+ * (OpenAI or Google), then the system OpenAI key, then the system Google key (portal key first, then OPENAI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY).
  * Anthropic, Mistral and OpenRouter users therefore only get images when a system key exists.
  */
 export function resolveImageModel(
@@ -180,8 +175,8 @@ export function resolveImageModel(
     return { model: buildImageModel(provider, userApiKey), provider, source: 'user' }
   }
   const systemKeys = {
-    openai: env.OPENAI_API_KEY,
-    google: env.GOOGLE_GENERATIVE_AI_API_KEY,
+    openai: systemKeyFor('openai', env),
+    google: systemKeyFor('google', env),
   }
   for (const p of SYSTEM_IMAGE_PROVIDERS) {
     const key = systemKeys[p]

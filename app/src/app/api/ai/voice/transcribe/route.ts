@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { resolveUserAISettings } from '@/lib/ai/provider'
+import { systemKeyFor } from '@/lib/ai/system-keys'
 import { transcribeAudio, WhisperError } from '@/lib/voice/whisper'
 
 export const runtime = 'nodejs'
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
   // Resolve an OpenAI key (Whisper is OpenAI-only)
   const { settings, userApiKey } = await resolveUserAISettings(user.id)
   const openaiKey =
-    settings?.ai_provider === 'openai' && userApiKey ? userApiKey : process.env.OPENAI_API_KEY
+    settings?.ai_provider === 'openai' && userApiKey ? userApiKey : systemKeyFor('openai')
   if (!openaiKey) {
     return NextResponse.json(
       { error: 'No OpenAI key available for transcription.' },

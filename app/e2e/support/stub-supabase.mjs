@@ -18,6 +18,10 @@
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
 //   Tokens starting with `e2e-nutrition-` have one long run planned today (all four fueling slots).
+//   GET /auth/v1/admin/users -> ADMIN_USERS (admin portal athlete list)
+//   feature_access / global_ai_keys (admin portal) are kept in memory, shared by every token: GET with eq filters,
+//                             POST (upsert by primary key), DELETE with eq filters. rpc encrypt_api_key / decrypt_api_key
+//                             are reversible ("enc:" prefix).
 //   other /rest/v1 writes  -> 201 with an empty body
 //
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
@@ -32,6 +36,28 @@ const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 const PLAN_TOKEN_PREFIX = 'e2e-plan-'
 /** token -> { deleted: Set<sessionId> } */
 const planState = new Map()
+
+// Admin portal state (migration 031 tables). Tests use their own emails / providers so parallel projects do not clash.
+const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'] }
+// Seeded like a configured install: the fixture user has both modules, `routesonly@` only routes (feature-toggle.spec.ts).
+const adminRows = {
+  feature_access: [
+    { email: 'e2e@example.com', feature: 'routes' },
+    { email: 'e2e@example.com', feature: 'nutrition' },
+    { email: 'routesonly@example.com', feature: 'routes' },
+  ],
+  global_ai_keys: [],
+}
+const ADMIN_USERS = [
+  { id: '00000000-0000-4000-8000-000000000001', email: 'e2e@example.com', last_sign_in_at: '2026-05-02T08:00:00Z' },
+  { id: '00000000-0000-4000-8000-000000000002', email: 'routesonly@example.com', last_sign_in_at: '2026-05-01T18:30:00Z' },
+  { id: '00000000-0000-4000-8000-000000000003', email: 'nofeat@example.com', last_sign_in_at: '2026-04-28T07:15:00Z' },
+  ...['mobile-360x800', 'mobile-390x844', 'desktop-1280x800'].map((n, i) => ({
+    id: `00000000-0000-4000-8000-00000000001${i}`,
+    email: `athlete-${n}@example.com`,
+    last_sign_in_at: null,
+  })),
+]
 const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
 const MANY_TOKEN_PREFIX = 'e2e-many-'
 const isPlanToken = (t) => t.startsWith(PLAN_TOKEN_PREFIX)
@@ -73,13 +99,53 @@ http
     const p = url.pathname
     if (p === '/__health') return send(res, 200, { ok: true })
     if (p === '/auth/v1/user') {
-      // Feature-toggle e2e: the token picks the email (the app reads the lists from FEATURE_*_EMAILS).
+      // Feature-toggle e2e: the token picks the email (module access comes from the seeded feature_access rows).
       const token = (req.headers.authorization ?? '').replace(/^Bearer /i, '')
       if (token.startsWith('e2e-nofeat-')) return send(res, 200, { ...USER, email: 'nofeat@example.com' })
       if (token.startsWith('e2e-routesonly-')) return send(res, 200, { ...USER, email: 'routesonly@example.com' })
       return send(res, 200, USER)
     }
     if (p === '/auth/v1/logout') return send(res, 204)
+    if (p === '/auth/v1/admin/users' && req.method === 'GET') {
+      return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
+    }
+    if (p === '/rest/v1/rpc/encrypt_api_key' || p === '/rest/v1/rpc/decrypt_api_key') {
+      let raw = ''
+      req.on('data', (c) => (raw += c))
+      req.on('end', () => {
+        const b = JSON.parse(raw || '{}')
+        send(res, 200, p.endsWith('encrypt_api_key') ? `enc:${b.key_text}` : String(b.key_enc ?? '').replace(/^enc:/, ''))
+      })
+      return
+    }
+    if (p.startsWith('/rest/v1/') && p.slice('/rest/v1/'.length) in ADMIN_TABLES) {
+      const table = p.slice('/rest/v1/'.length)
+      const pk = ADMIN_TABLES[table]
+      const rows = adminRows[table]
+      if (req.method === 'GET') {
+        const hit = applyFilters(rows, url.searchParams)
+        if ((req.headers.accept || '').includes('vnd.pgrst.object')) {
+          return hit.length ? send(res, 200, hit[0]) : send(res, 406, { code: 'PGRST116', message: 'no rows', details: null, hint: null })
+        }
+        return send(res, 200, hit)
+      }
+      if (req.method === 'DELETE') {
+        const hit = new Set(applyFilters(rows, url.searchParams))
+        adminRows[table] = rows.filter((r) => !hit.has(r))
+        return send(res, 204)
+      }
+      let raw = ''
+      req.on('data', (c) => (raw += c))
+      req.on('end', () => {
+        for (const row of [].concat(JSON.parse(raw || '[]'))) {
+          const i = rows.findIndex((r) => pk.every((k) => r[k] === row[k]))
+          if (i >= 0) rows[i] = { ...rows[i], ...row }
+          else rows.push(row)
+        }
+        send(res, 201)
+      })
+      return
+    }
     if (p === '/__e2e/reveal-activities' && req.method === 'POST') {
       // Test control: make the token's hidden activities visible (simulates a Strava import).
       const token = url.searchParams.get('token') ?? ''

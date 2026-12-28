@@ -13,6 +13,8 @@ import { ROLE_COLUMNS, rolesForFeatures } from '@/lib/ai/models'
 import { enabledFeatures } from '@/lib/features/server'
 import { keyHint } from '@/lib/ai/settings-validation'
 import { ThemeSelector } from '@/components/layout/theme-selector'
+import Link from 'next/link'
+import { isAdmin } from '@/lib/admin/admins'
 import { getT } from '@/lib/i18n/server'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -48,7 +50,7 @@ export default async function SettingsPage({
         .maybeSingle()
     : { data: null }
 
-  const features = enabledFeatures(user?.email)
+  const features = await enabledFeatures(user?.email)
   const roles = rolesForFeatures(features)
 
   const nutritionPrefs = user && features.nutrition
@@ -75,6 +77,15 @@ export default async function SettingsPage({
           {t('settings.subtitle')}
         </p>
       </div>
+
+      {isAdmin(user?.email) && (
+        <Link
+          href="/admin"
+          className="flex min-h-11 items-center rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium text-[var(--primary)] hover:bg-[var(--muted)]"
+        >
+          {t('settings.adminLink')}
+        </Link>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">

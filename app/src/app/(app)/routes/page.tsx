@@ -15,7 +15,7 @@ export default async function RoutesPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  requireFeaturePage('routes', user?.email)
+  await requireFeaturePage('routes', user?.email)
 
   const { data: profile } = user
     ? await supabase.from('profiles').select('home_lat, home_lng').eq('id', user.id).maybeSingle()

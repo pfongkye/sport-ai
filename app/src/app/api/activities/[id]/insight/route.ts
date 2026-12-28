@@ -76,7 +76,7 @@ export async function POST(
       settings: aiSettings.settings,
       readiness: null,
       userApiKey: aiSettings.userApiKey,
-      features: enabledFeatures(user.email),
+      features: await enabledFeatures(user.email),
     })
   } catch {
     return new Response(

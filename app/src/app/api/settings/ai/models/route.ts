@@ -38,7 +38,7 @@ function failure(c: ClassifiedError, error: { code?: string | null; message?: st
 export async function GET() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
-  const roles = rolesForFeatures(enabledFeatures(user.email))
+  const roles = rolesForFeatures(await enabledFeatures(user.email))
   const { settings } = await resolveUserAISettings(user.id)
   return NextResponse.json({ models: view(settings, roles) }, { headers: { 'Cache-Control': 'no-store' } })
 }
@@ -54,7 +54,7 @@ export async function PUT(request: Request) {
     return apiError('api.invalidJson', 400)
   }
   const { settings } = await resolveUserAISettings(user.id)
-  const roles = rolesForFeatures(enabledFeatures(user.email))
+  const roles = rolesForFeatures(await enabledFeatures(user.email))
   const input = parseRoleModelsInput(body, settings?.ai_provider ?? 'openai', roles)
   if (!input.ok) {
     // A role of a module this athlete does not have is not an invalid model, it does not exist for them.

@@ -1,0 +1,41 @@
+import type { Metadata } from 'next'
+import { requireAdminPage } from '@/lib/admin/guard'
+import { globalKeys, listAthletes } from '@/lib/admin/data'
+import { primeSystemKeys, invalidateSystemKeys } from '@/lib/ai/system-keys'
+import { GlobalKeys } from '@/components/admin/global-keys'
+import { AthleteAccessList } from '@/components/admin/athlete-access'
+import { getT } from '@/lib/i18n/server'
+
+export const dynamic = 'force-dynamic'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT()
+  return { title: t('admin.title') }
+}
+
+export default async function AdminPage() {
+  await requireAdminPage()
+  const { t } = await getT()
+  invalidateSystemKeys()
+  await primeSystemKeys()
+  const athletes = await listAthletes().catch(() => [])
+
+  return (
+    <div className="p-4 md:p-6 space-y-6 max-w-2xl">
+      <div>
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">{t('admin.title')}</h1>
+        <p className="text-sm text-[var(--muted-foreground)] mt-1">{t('admin.subtitle')}</p>
+      </div>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.keys.title')}</h2>
+        <GlobalKeys initial={globalKeys()} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.access.title')}</h2>
+        <AthleteAccessList initial={athletes} />
+      </section>
+    </div>
+  )
+}

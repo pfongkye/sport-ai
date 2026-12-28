@@ -6,9 +6,9 @@ Turbopack, `next build` then `next start`, headless Chromium, JS bodies after de
 
 ## What the repo does
 
-1. **Decide on the server before rendering.** `lib/features/server.ts` reads `FEATURE_ROUTES_EMAILS` and
-   `FEATURE_NUTRITION_EMAILS` and imports `server-only`, so importing it from a client component fails
-   the build. The lists never reach a client module: `(app)/layout.tsx` turns them into booleans
+1. **Decide on the server before rendering.** `lib/features/server.ts` reads the `feature_access` table and
+   imports `server-only`, so importing it from a client component fails
+   the build. The grants never reach a client module: `(app)/layout.tsx` turns them into booleans
    (`EnabledFeatures`) and passes those as props to `Sidebar` and `MobileNav`. `settings/page.tsx` does the
    same for the sections, the model roles (`rolesForFeatures`) and `AIProviderSettings mealAnalysis`.
 2. **Gate the route, not just the link.** `/routes` and `/nutrition` call `requireFeaturePage` first and

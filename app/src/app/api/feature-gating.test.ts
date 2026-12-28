@@ -68,34 +68,27 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe.each(CASES)('%s', (_name, feature, load, method) => {
-  const envVar = feature === 'nutrition' ? 'FEATURE_NUTRITION_EMAILS' : 'FEATURE_ROUTES_EMAILS'
-
-  it('404 featureUnavailable for an email that is not listed', async () => {
-    vi.stubEnv(envVar, 'on@example.com')
+describe.each(CASES)('%s', (_name, _feature, load, method) => {
+  // features/server is answered by src/test/features-setup.ts from TEST_FEATURE_EMAILS (the table lookup itself
+  // is tested in lib/features/server.test.ts). What is pinned here is that every handler calls the guard.
+  it('404 featureUnavailable for an email with no grant', async () => {
+    vi.stubEnv('TEST_FEATURE_EMAILS', 'on@example.com')
     email = 'off@example.com'
     const res = await call(await load(), method)
     expect(res?.status).toBe(404)
     expect(await res!.json()).toEqual({ error: 'api.featureUnavailable' })
   })
 
-  it('404 when the list is unset (fail closed)', async () => {
-    vi.stubEnv(envVar, '')
+  it('404 when nobody has a grant (fail closed)', async () => {
+    vi.stubEnv('TEST_FEATURE_EMAILS', '')
     email = 'on@example.com'
     expect((await call(await load(), method))?.status).toBe(404)
   })
 
-  it('is not stopped by the guard for a listed email', async () => {
-    vi.stubEnv(envVar, 'ON@example.com')
+  it('is not stopped by the guard for an email with a grant', async () => {
+    vi.stubEnv('TEST_FEATURE_EMAILS', 'ON@example.com')
     email = 'on@example.com'
     const res = await call(await load(), method)
     if (res) expect(await res.clone().json().catch(() => ({}))).not.toEqual({ error: 'api.featureUnavailable' })
-  })
-
-  it('the other feature list does not unlock this one', async () => {
-    vi.stubEnv(envVar, '')
-    vi.stubEnv(feature === 'nutrition' ? 'FEATURE_ROUTES_EMAILS' : 'FEATURE_NUTRITION_EMAILS', 'on@example.com')
-    email = 'on@example.com'
-    expect((await call(await load(), method))?.status).toBe(404)
   })
 })

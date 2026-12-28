@@ -14,10 +14,10 @@ export async function requireFeature(
   feature: Feature,
   email: string | null | undefined
 ): Promise<NextResponse | null> {
-  return isFeatureEnabled(feature, email) ? null : apiError('api.featureUnavailable', 404)
+  return (await isFeatureEnabled(feature, email)) ? null : apiError('api.featureUnavailable', 404)
 }
 
 /** Page guard: renders the standard 404 when the feature is off for this athlete. */
-export function requireFeaturePage(feature: Feature, email: string | null | undefined): void {
-  if (!isFeatureEnabled(feature, email)) notFound()
+export async function requireFeaturePage(feature: Feature, email: string | null | undefined): Promise<void> {
+  if (!(await isFeatureEnabled(feature, email))) notFound()
 }

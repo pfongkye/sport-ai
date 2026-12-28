@@ -90,7 +90,18 @@ const navItems: { href: string; label: DictKey; feature?: Feature; icon: React.R
   },
 ]
 
-export function Sidebar({ features }: { features: EnabledFeatures }) {
+/** Shown only to ADMIN_EMAILS (the layout decides). Mobile reaches the portal from Settings. */
+const adminItem: (typeof navItems)[number] = {
+  href: '/admin',
+  label: 'nav.admin',
+  icon: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  ),
+}
+
+export function Sidebar({ features, isAdmin = false }: { features: EnabledFeatures; isAdmin?: boolean }) {
   const pathname = usePathname()
   const t = useT()
 
@@ -104,7 +115,7 @@ export function Sidebar({ features }: { features: EnabledFeatures }) {
 
       {/* Nav */}
       <nav className="flex-1 space-y-0.5" aria-label={t('nav.main')}>
-        {navItems.filter((item) => !item.feature || features[item.feature]).map((item) => {
+        {[...navItems, ...(isAdmin ? [adminItem] : [])].filter((item) => !item.feature || features[item.feature]).map((item) => {
           const active = pathname === item.href || pathname.startsWith(item.href + '/')
           return (
             <Link
