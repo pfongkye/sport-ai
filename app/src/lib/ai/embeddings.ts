@@ -7,6 +7,8 @@
  * than failing the request (RAG degrades to recent-history only).
  */
 
+import { systemKeyFor } from './system-keys'
+
 const EMBEDDING_MODEL = 'text-embedding-3-small'
 const EMBEDDING_DIMS = 1536
 
@@ -23,7 +25,7 @@ export function embeddingUserKey(
 }
 
 function openaiKey(userApiKey?: string | null): string | null {
-  return userApiKey || process.env.OPENAI_API_KEY || null
+  return userApiKey || systemKeyFor('openai') || null
 }
 
 /**

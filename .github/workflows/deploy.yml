@@ -71,6 +71,8 @@ jobs:
       # Feature toggle lists (exact emails). Unset = module off for everyone (fail closed).
       FEATURE_ROUTES_EMAILS: ${{ vars.FEATURE_ROUTES_EMAILS }}
       FEATURE_NUTRITION_EMAILS: ${{ vars.FEATURE_NUTRITION_EMAILS }}
+      # Admin portal (/admin). Exact emails. Unset = nobody is an admin (fail closed).
+      ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
       # Strava webhook (optional). ENABLED=true mounts the STRAVA_WEBHOOK_VERIFY_TOKEN
       # secret (must exist in Secret Manager). SUBSCRIPTION_ID is the id Strava returns
@@ -177,6 +179,13 @@ jobs:
             ENV_VARS="${ENV_VARS}|FEATURE_NUTRITION_EMAILS=${FEATURE_NUTRITION_EMAILS// /}"
           else
             echo "nutrition feature OFF for everyone (FEATURE_NUTRITION_EMAILS unset)"
+          fi
+
+          # Admin portal. Only set when non-empty; unset means nobody can open /admin.
+          if [ -n "$ADMIN_EMAILS" ]; then
+            ENV_VARS="${ENV_VARS}|ADMIN_EMAILS=${ADMIN_EMAILS// /}"
+          else
+            echo "admin portal OFF for everyone (ADMIN_EMAILS unset)"
           fi
 
           RUN_SECRETS="OPENAI_API_KEY=OPENAI_API_KEY:latest,SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,ORS_API_KEY=ORS_API_KEY:latest"

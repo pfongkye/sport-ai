@@ -4,6 +4,7 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { MobileHeader } from '@/components/layout/mobile-header'
 import { MobileNav } from '@/components/layout/mobile-nav'
 import { enabledFeatures } from '@/lib/features/server'
+import { isAdmin } from '@/lib/admin/admins'
 import { TimezoneSync } from '@/components/layout/timezone-sync'
 
 /**
@@ -25,11 +26,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .maybeSingle()
 
   // Plain booleans only: the email lists never reach a client component.
-  const features = enabledFeatures(user.email)
+  const features = await enabledFeatures(user.email)
 
   return (
     <div className="flex min-h-screen bg-[var(--background)]">
-      <Sidebar features={features} />
+      <Sidebar features={features} isAdmin={isAdmin(user.email)} />
       <main className="flex-1 flex flex-col min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
         <MobileHeader />
         {children}

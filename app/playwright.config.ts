@@ -70,6 +70,8 @@ export default defineConfig({
         // `nofeat@` (tokens `e2e-nofeat-*`) neither. Unset would mean off for everyone.
         FEATURE_ROUTES_EMAILS: 'e2e@example.com, routesonly@example.com',
         FEATURE_NUTRITION_EMAILS: 'e2e@example.com',
+        // Admin portal (/admin). Only the fixture user is an admin; `nofeat@` and `routesonly@` get 404.
+        ADMIN_EMAILS: 'e2e@example.com',
         NEXT_TELEMETRY_DISABLED: '1',
         // Never call an image provider from e2e, even when a system key is set in the shell.
         NUTRITION_IMAGES_DISABLED: '1',

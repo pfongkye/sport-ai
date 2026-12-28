@@ -545,6 +545,42 @@ export type _Database = {
           updated_at?: string
         }
       }
+      global_ai_keys: {
+        Row: {
+          provider: AIProvider
+          api_key_enc: string
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          provider: AIProvider
+          api_key_enc: string
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          api_key_enc?: string
+          updated_by?: string | null
+          updated_at?: string
+        }
+      }
+      feature_access: {
+        Row: {
+          email: string
+          feature: string
+          granted_by: string | null
+          created_at: string
+        }
+        Insert: {
+          email: string
+          feature: string
+          granted_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          granted_by?: string | null
+        }
+      }
     }
     Views: Record<string, never>
     Functions: {

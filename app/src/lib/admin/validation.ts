@@ -1,0 +1,31 @@
+import { FEATURES, type Feature } from '@/lib/features/types'
+import { isAIProvider, parseAISettingsInput } from '@/lib/ai/settings-validation'
+import type { AIProvider } from '@/types/database'
+
+const EMAIL_RE = /^[^\s@,;<>()"']+@[^\s@,;<>()"']+\.[^\s@,;<>()"']+$/
+
+export function isFeature(value: unknown): value is Feature {
+  return typeof value === 'string' && (FEATURES as readonly string[]).includes(value)
+}
+
+export type FeatureInput = { ok: true; email: string; feature: Feature; enabled: boolean } | { ok: false }
+
+/** `{ email, feature, enabled }`. The email is trimmed and lowercased, the same identity the env lists use. */
+export function parseFeatureInput(body: unknown): FeatureInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (typeof b.email !== 'string' || typeof b.enabled !== 'boolean' || !isFeature(b.feature)) return { ok: false }
+  const email = b.email.trim().toLowerCase()
+  if (email.length > 254 || !EMAIL_RE.test(email)) return { ok: false }
+  return { ok: true, email, feature: b.feature, enabled: b.enabled }
+}
+
+export type GlobalKeyInput = { ok: true; provider: AIProvider; apiKey: string } | { ok: false; error: 'provider' | 'key' }
+
+/** `{ provider, apiKey }` with the same key rules as an athlete's own key. */
+export function parseGlobalKeyInput(body: unknown): GlobalKeyInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (!isAIProvider(b.provider)) return { ok: false, error: 'provider' }
+  const parsed = parseAISettingsInput({ provider: b.provider, apiKey: b.apiKey })
+  if (!parsed.ok || !parsed.apiKey) return { ok: false, error: 'key' }
+  return { ok: true, provider: b.provider, apiKey: parsed.apiKey }
+}

@@ -119,7 +119,7 @@ export async function POST(request: Request) {
       admin,
       timeZone: tzFromCookieHeader(request.headers.get('cookie')),
       locale: requestLocale(request),
-      features: enabledFeatures(user.email),
+      features: await enabledFeatures(user.email),
     })
   } catch (err) {
     console.error('[ai/chat] failed to build agent', err)

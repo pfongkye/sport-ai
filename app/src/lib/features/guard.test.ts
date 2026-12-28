@@ -10,6 +10,10 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
+vi.mock('@/lib/supabase/server', () => ({
+  createAdminClient: async () => ({ from: () => ({ select: () => ({ eq: async () => ({ data: [], error: null }) }) }) }),
+}))
+
 import { requireFeature, requireFeaturePage } from './guard'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -28,9 +32,9 @@ describe('requireFeature', () => {
     vi.stubEnv('FEATURE_NUTRITION_EMAILS', 'a@x.com')
     expect(await requireFeature('nutrition', 'A@x.com')).toBeNull()
   })
-  it('page guard calls notFound when off and passes when on', () => {
+  it('page guard calls notFound when off and passes when on', async () => {
     vi.stubEnv('FEATURE_ROUTES_EMAILS', 'a@x.com')
-    expect(() => requireFeaturePage('routes', 'b@x.com')).toThrow('NEXT_NOT_FOUND')
-    expect(() => requireFeaturePage('routes', 'a@x.com')).not.toThrow()
+    await expect(requireFeaturePage('routes', 'b@x.com')).rejects.toThrow('NEXT_NOT_FOUND')
+    await expect(requireFeaturePage('routes', 'a@x.com')).resolves.toBeUndefined()
   })
 })

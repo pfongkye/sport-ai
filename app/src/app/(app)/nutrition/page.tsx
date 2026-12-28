@@ -30,7 +30,7 @@ export default async function NutritionPage() {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) redirect('/login')
-  requireFeaturePage('nutrition', user.email)
+  await requireFeaturePage('nutrition', user.email)
 
   let props: ComponentProps<typeof NutritionView> | null = null
   try {

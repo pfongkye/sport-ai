@@ -17,6 +17,7 @@
 #   ALLOWED_EMAILS      comma/space-separated login allow-list (exact emails).
 #   FEATURE_ROUTES_EMAILS / FEATURE_NUTRITION_EMAILS  who may use route suggestions / nutrition
 #                       (exact emails; unset = off for everyone).
+#   ADMIN_EMAILS        who may open the admin portal (/admin). Exact emails; unset = nobody.
 #                       Runtime env on Cloud Run (NOT a build arg, NOT docker/.env
 #                       — the app runs on Cloud Run). Leave UNSET to disable the
 #                       allow-list (anyone with a valid Google login gets in).
@@ -159,7 +160,7 @@ else
   echo "     allow-list DISABLED (ALLOWED_EMAILS unset — anyone with Google login can sign in)"
 fi
 # Feature toggles (exact emails). Unset = the module is off for everyone (fail closed).
-for _feat in FEATURE_ROUTES_EMAILS FEATURE_NUTRITION_EMAILS; do
+for _feat in FEATURE_ROUTES_EMAILS FEATURE_NUTRITION_EMAILS ADMIN_EMAILS; do
   if [[ -n "${!_feat:-}" ]]; then
     ENV_VARS="${ENV_VARS}|${_feat}=${!_feat// /}"
     echo "     ${_feat} set"

@@ -399,6 +399,20 @@ disabled in the auth service by default — to enable it:
 > **Strava is NOT a login provider.** Strava is a per-user data integration for importing
 > activities — see [Connecting Strava](#connecting-strava-import-activities) below.
 
+### Admin portal (`/admin`)
+
+Only emails in `ADMIN_EMAILS` (same format as `ALLOWED_EMAILS`, **unset = nobody**) can open it. Everyone
+else gets 404 on the page and on `/api/admin/*`. Admins see an "Admin" link in the sidebar, and a link at the
+top of Settings on mobile.
+
+- **Global AI keys**: one key per provider, encrypted in `global_ai_keys` (write-only, only the last 4
+  characters are shown). Order used on each AI call: the athlete's own key, then the portal key, then the
+  `*_API_KEY` environment variable. Each server instance caches portal keys for up to 30 seconds.
+- **Module access**: grant or revoke `nutrition` and `routes` per email, including emails that have not
+  signed in yet. Env-listed modules appear checked and locked.
+- Requires migration `031_admin_portal.sql`. Without it the portal shows an error on save and the app uses
+  the env keys and env lists as before.
+
 ### Feature toggles per email (routes, nutrition)
 
 Route suggestions and nutrition are only available to listed emails. Two server-only variables
@@ -415,6 +429,9 @@ Route suggestions and nutrition are only available to listed emails. Two server-
   coach has no such tool, and Settings > AI models lists only the roles that exist for them.
 - Turning a module off hides it only. Nothing is deleted: recipes, meal logs, preferences, saved routes
   and per-role model overrides stay in the database and come back when the email is listed again.
+- Modules can also be granted per email in the admin portal (below). An athlete has a module when the env
+  list **or** a portal grant says so. The portal can revoke only its own grants: an email in the env list
+  stays enabled until the variable changes.
 - The home location (Settings > Location) stays for everyone because the weekly replan weather uses it.
 - See [docs/shipping-less-client-code.md](docs/shipping-less-client-code.md) for what reaches the browser.
 
