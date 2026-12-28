@@ -70,7 +70,7 @@ jobs:
     # PRs only: deploy.yml calls this workflow on push, and must not wait on browser tests.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     continue-on-error: true
     defaults:
       run:
