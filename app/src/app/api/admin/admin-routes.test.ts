@@ -76,16 +76,14 @@ describe('admin guard', () => {
 
 describe('PUT /api/admin/features', () => {
   it('grants a module', async () => {
-    vi.stubEnv('FEATURE_ROUTES_EMAILS', '')
     const res = await putFeature(json('PUT', { email: ' New@X.com ', feature: 'nutrition', enabled: true }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ email: 'new@x.com', feature: 'nutrition', granted: true, viaEnv: false })
+    expect(await res.json()).toEqual({ email: 'new@x.com', feature: 'nutrition', granted: true })
     expect(upserts).toEqual([{ table: 'feature_access', row: { email: 'new@x.com', feature: 'nutrition', granted_by: 'boss@x.com' } }])
   })
-  it('revokes a module and reports an env listing that stays', async () => {
-    vi.stubEnv('FEATURE_ROUTES_EMAILS', 'a@x.com')
+  it('revokes a module', async () => {
     const res = await putFeature(json('PUT', { email: 'a@x.com', feature: 'routes', enabled: false }))
-    expect(await res.json()).toMatchObject({ granted: false, viaEnv: true })
+    expect(await res.json()).toMatchObject({ granted: false })
     expect(deletes).toEqual([{ table: 'feature_access', filters: { email: 'a@x.com', feature: 'routes' } }])
   })
   it('rejects an unknown module or a bad email with 400', async () => {

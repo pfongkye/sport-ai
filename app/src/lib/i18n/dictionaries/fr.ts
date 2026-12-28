@@ -103,7 +103,6 @@ export const fr: Dictionary = {
   'admin.access.addPlaceholder': 'athlete@exemple.com',
   'admin.access.add': 'Ajouter',
   'admin.access.empty': 'Aucun athlète ne correspond.',
-  'admin.access.viaEnv': "Défini par la variable d'environnement {variable}. Modifiez-la au déploiement.",
   'admin.access.ownKey': 'Clé {provider} personnelle',
   'admin.access.neverSignedIn': "Ne s'est pas encore connecté",
   'admin.access.lastSignIn': 'Dernière connexion {date}',

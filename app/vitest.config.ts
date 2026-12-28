@@ -22,10 +22,8 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     globals: false,
-    // Modules are on for the whole suite; the feature-toggle tests stub these per case.
-    env: {
-      FEATURE_ROUTES_EMAILS: 'test@example.com',
-      FEATURE_NUTRITION_EMAILS: 'test@example.com',
-    },
+    // Module access reads the database. src/test/features-setup.ts answers from TEST_FEATURE_EMAILS instead.
+    setupFiles: ['src/test/features-setup.ts'],
+    env: { TEST_FEATURE_EMAILS: 'test@example.com' },
   },
 })

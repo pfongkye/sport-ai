@@ -39,7 +39,15 @@ const planState = new Map()
 
 // Admin portal state (migration 031 tables). Tests use their own emails / providers so parallel projects do not clash.
 const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'] }
-const adminRows = { feature_access: [], global_ai_keys: [] }
+// Seeded like a configured install: the fixture user has both modules, `routesonly@` only routes (feature-toggle.spec.ts).
+const adminRows = {
+  feature_access: [
+    { email: 'e2e@example.com', feature: 'routes' },
+    { email: 'e2e@example.com', feature: 'nutrition' },
+    { email: 'routesonly@example.com', feature: 'routes' },
+  ],
+  global_ai_keys: [],
+}
 const ADMIN_USERS = [
   { id: '00000000-0000-4000-8000-000000000001', email: 'e2e@example.com', last_sign_in_at: '2026-05-02T08:00:00Z' },
   { id: '00000000-0000-4000-8000-000000000002', email: 'routesonly@example.com', last_sign_in_at: '2026-05-01T18:30:00Z' },
@@ -91,7 +99,7 @@ http
     const p = url.pathname
     if (p === '/__health') return send(res, 200, { ok: true })
     if (p === '/auth/v1/user') {
-      // Feature-toggle e2e: the token picks the email (the app reads the lists from FEATURE_*_EMAILS).
+      // Feature-toggle e2e: the token picks the email (module access comes from the seeded feature_access rows).
       const token = (req.headers.authorization ?? '').replace(/^Bearer /i, '')
       if (token.startsWith('e2e-nofeat-')) return send(res, 200, { ...USER, email: 'nofeat@example.com' })
       if (token.startsWith('e2e-routesonly-')) return send(res, 200, { ...USER, email: 'routesonly@example.com' })

@@ -5,7 +5,7 @@ import { expectNoHorizontalOverflow } from './support/layout'
 
 /**
  * Feature toggle by email (lib/features). The Playwright web server sets
- * FEATURE_ROUTES_EMAILS=e2e@, routesonly@ and FEATURE_NUTRITION_EMAILS=e2e@; the stub Supabase maps the
+ * the stub's feature_access rows (e2e@ both, routesonly@ routes); the stub Supabase maps the
  * token prefix to the email: `e2e-nofeat-` -> nofeat@ (no module), `e2e-routesonly-` -> routesonly@,
  * anything else -> e2e@ (both modules).
  */

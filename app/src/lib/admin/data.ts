@@ -2,7 +2,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/server'
 import { AI_PROVIDERS, keyHint } from '@/lib/ai/settings-validation'
 import { SYSTEM_KEY_ENV, systemKeyFor, systemKeySource, type SystemKeySource } from '@/lib/ai/system-keys'
-import { envFeatureEmails, normalizeEmail } from '@/lib/features/server'
+import { normalizeEmail } from '@/lib/features/server'
 import { FEATURES, type Feature } from '@/lib/features/types'
 import type { AIProvider } from '@/types/database'
 
@@ -22,7 +22,7 @@ export interface AthleteAccess {
   lastSignInAt: string | null
   /** The athlete saved their own AI key, which overrides the global one. */
   ownKeyProvider: AIProvider | null
-  features: Record<Feature, { granted: boolean; viaEnv: boolean }>
+  features: Record<Feature, boolean>
 }
 
 /** Call `primeSystemKeys()` first so the portal keys are in the snapshot. */
@@ -41,7 +41,7 @@ export function globalKeys(env: Record<string, string | undefined> = process.env
 const MAX_USERS = 1000
 const PER_PAGE = 200
 
-/** Every athlete (auth users, capped at 1000) plus emails granted or listed in env who have not signed in yet. */
+/** Every athlete (auth users, capped at 1000) plus emails granted who have not signed in yet. */
 export async function listAthletes(): Promise<AthleteAccess[]> {
   const admin = await createAdminClient()
 
@@ -60,10 +60,8 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
   const granted = new Set((grants ?? []).map((g) => `${g.email}:${g.feature}`))
   const own = new Map((settings ?? []).filter((s) => s.ai_api_key_enc).map((s) => [s.user_id, s.ai_provider]))
 
-  const envByFeature = Object.fromEntries(FEATURES.map((f) => [f, new Set(envFeatureEmails(f))])) as Record<Feature, Set<string>>
   const emails = new Set<string>(users.map((u) => u.email))
   for (const g of grants ?? []) emails.add(g.email)
-  for (const f of FEATURES) for (const e of envByFeature[f]) emails.add(e)
 
   const byEmail = new Map(users.map((u) => [u.email, u]))
   return [...emails]
@@ -76,7 +74,7 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
         lastSignInAt: u?.last_sign_in_at ?? null,
         ownKeyProvider: (u && own.get(u.id)) || null,
         features: Object.fromEntries(
-          FEATURES.map((f) => [f, { granted: granted.has(`${email}:${f}`), viaEnv: envByFeature[f].has(email) }])
+          FEATURES.map((f) => [f, granted.has(`${email}:${f}`)])
         ) as AthleteAccess['features'],
       }
     })

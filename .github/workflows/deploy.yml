@@ -68,9 +68,6 @@ jobs:
       ANON_KEY: ${{ vars.ANON_KEY }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       ALLOWED_EMAILS: ${{ vars.ALLOWED_EMAILS }}
-      # Feature toggle lists (exact emails). Unset = module off for everyone (fail closed).
-      FEATURE_ROUTES_EMAILS: ${{ vars.FEATURE_ROUTES_EMAILS }}
-      FEATURE_NUTRITION_EMAILS: ${{ vars.FEATURE_NUTRITION_EMAILS }}
       # Admin portal (/admin). Exact emails. Unset = nobody is an admin (fail closed).
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
@@ -167,18 +164,6 @@ jobs:
             echo "allow-list ENABLED"
           else
             echo "allow-list DISABLED (ALLOWED_EMAILS unset)"
-          fi
-
-          # Feature toggles (routes, nutrition). Only set when non-empty; unset means off for everyone.
-          if [ -n "$FEATURE_ROUTES_EMAILS" ]; then
-            ENV_VARS="${ENV_VARS}|FEATURE_ROUTES_EMAILS=${FEATURE_ROUTES_EMAILS// /}"
-          else
-            echo "routes feature OFF for everyone (FEATURE_ROUTES_EMAILS unset)"
-          fi
-          if [ -n "$FEATURE_NUTRITION_EMAILS" ]; then
-            ENV_VARS="${ENV_VARS}|FEATURE_NUTRITION_EMAILS=${FEATURE_NUTRITION_EMAILS// /}"
-          else
-            echo "nutrition feature OFF for everyone (FEATURE_NUTRITION_EMAILS unset)"
           fi
 
           # Admin portal. Only set when non-empty; unset means nobody can open /admin.

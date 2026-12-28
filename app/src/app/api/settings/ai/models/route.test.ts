@@ -88,7 +88,7 @@ describe('/api/settings/ai/models', () => {
 
   describe('without the nutrition feature', () => {
     beforeEach(() => {
-      vi.stubEnv('FEATURE_NUTRITION_EMAILS', 'someone-else@example.com')
+      vi.stubEnv('TEST_FEATURE_EMAILS', 'someone-else@example.com')
     })
     afterEach(() => vi.unstubAllEnvs())
 

@@ -102,16 +102,15 @@ test.describe('global AI keys', () => {
 })
 
 test.describe('module access', () => {
-  test('lists athletes, shows env-locked modules, grants and revokes a module', async ({ page, baseURL }, testInfo) => {
+  test('lists athletes with their modules, grants and revokes a module', async ({ page, baseURL }, testInfo) => {
     await openAdmin(page, baseURL!)
     const email = `athlete-${testInfo.project.name}@example.com`
     const row = page.locator(`[data-testid="admin-athlete"][data-email="${email}"]`)
 
-    // routesonly@ is on FEATURE_ROUTES_EMAILS: shown on, locked, with the variable name.
+    // routesonly@ has a seeded routes grant.
     const envRow = page.locator('[data-testid="admin-athlete"][data-email="routesonly@example.com"]')
     await expect(envRow.getByLabel('Routes')).toBeChecked()
-    await expect(envRow.getByLabel('Routes')).toBeDisabled()
-    await expect(envRow.getByText('FEATURE_ROUTES_EMAILS', { exact: false })).toBeVisible()
+    await expect(envRow.getByLabel('Routes')).toBeEnabled()
     await expect(envRow.getByLabel('Nutrition')).not.toBeChecked()
 
     await expect(row.getByLabel('Nutrition')).not.toBeChecked()
@@ -163,7 +162,7 @@ test.describe('module access', () => {
     const email = `invited-${testInfo.project.name}-api@example.com`
     const api = page.context().request
     const on = await api.put('/api/admin/features', { data: { email: email.toUpperCase(), feature: 'nutrition', enabled: true } })
-    expect(await on.json()).toEqual({ email, feature: 'nutrition', granted: true, viaEnv: false })
+    expect(await on.json()).toEqual({ email, feature: 'nutrition', granted: true })
     const off = await api.put('/api/admin/features', { data: { email, feature: 'nutrition', enabled: false } })
     expect(await off.json()).toMatchObject({ granted: false })
   })

@@ -23,9 +23,14 @@ CREATE TABLE IF NOT EXISTS public.global_ai_keys (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- Module access granted from the portal. Keyed by lowercase email (same identity as the
--- FEATURE_*_EMAILS variables), so an athlete can be granted before their first sign-in.
--- An athlete has a module when this table OR the matching FEATURE_*_EMAILS variable says so.
+-- Module access, edited in the portal. Keyed by lowercase email, so an athlete can be granted before
+-- their first sign-in. This table is the ONLY source: the FEATURE_ROUTES_EMAILS and
+-- FEATURE_NUTRITION_EMAILS variables are no longer read. No row means no module (fail closed).
+-- Carry over the old lists BEFORE deploying, for example:
+--   INSERT INTO public.feature_access (email, feature, granted_by)
+--   SELECT lower(e), f, 'migration' FROM unnest(ARRAY['you@example.com']) AS e,
+--          unnest(ARRAY['routes', 'nutrition']) AS f
+--   ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS public.feature_access (
   email      text NOT NULL CHECK (email = lower(email) AND char_length(email) BETWEEN 3 AND 254),
   feature    text NOT NULL CHECK (char_length(feature) BETWEEN 1 AND 50),

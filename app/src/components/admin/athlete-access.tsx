@@ -11,10 +11,9 @@ import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { AthleteAccess } from '@/lib/admin/data'
 
 const FEATURE_LABEL: Record<Feature, DictKey> = { nutrition: 'nav.nutrition', routes: 'nav.routes' }
-const FEATURE_ENV: Record<Feature, string> = { nutrition: 'FEATURE_NUTRITION_EMAILS', routes: 'FEATURE_ROUTES_EMAILS' }
 const EMAIL_RE = /^[^\s@,;<>()"']+@[^\s@,;<>()"']+\.[^\s@,;<>()"']+$/
 
-/** Per-athlete module switches. Env-listed modules are shown on and locked: only the database grant can be edited here. */
+/** Per-athlete module switches. */
 export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
   const t = useT()
   const locale = useLocale()
@@ -39,14 +38,13 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, feature, enabled }),
       })
-      const body = (await res.json().catch(() => null)) as { granted?: boolean; viaEnv?: boolean; error?: unknown } | null
+      const body = (await res.json().catch(() => null)) as { granted?: boolean; error?: unknown } | null
       if (!res.ok || typeof body?.granted !== 'boolean') {
         setError(typeof body?.error === 'string' && body.error.trim() ? body.error : t('admin.access.error'))
         return
       }
       const granted = body.granted
-      const viaEnv = body.viaEnv === true
-      setRows((all) => all.map((r) => (r.email === email ? { ...r, features: { ...r.features, [feature]: { granted, viaEnv } } } : r)))
+      setRows((all) => all.map((r) => (r.email === email ? { ...r, features: { ...r.features, [feature]: granted } } : r)))
     } catch {
       setError(t('settings.ai.networkError'))
     } finally {
@@ -63,7 +61,7 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
     }
     setError(null)
     if (!rows.some((r) => r.email === email)) {
-      const blank = Object.fromEntries(FEATURES.map((f) => [f, { granted: false, viaEnv: false }])) as AthleteAccess['features']
+      const blank = Object.fromEntries(FEATURES.map((f) => [f, false])) as AthleteAccess['features']
       setRows((all) => [...all, { email, userId: null, lastSignInAt: null, ownKeyProvider: null, features: blank }].sort((a, b) => a.email.localeCompare(b.email)))
     }
     setNewEmail('')
@@ -134,8 +132,6 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-1">
                   {FEATURES.map((f) => {
-                    const cell = r.features[f]
-                    const on = cell.granted || cell.viaEnv
                     const id = `admin-${f}-${r.email}`
                     return (
                       <div key={f}>
@@ -144,15 +140,12 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
                             id={id}
                             type="checkbox"
                             className="size-5 accent-[var(--primary)]"
-                            checked={on}
-                            disabled={cell.viaEnv || busy !== null}
+                            checked={r.features[f]}
+                            disabled={busy !== null}
                             onChange={(e) => void toggle(r.email, f, e.target.checked)}
                           />
                           {t(FEATURE_LABEL[f])}
                         </label>
-                        {cell.viaEnv && (
-                          <p className="text-xs text-[var(--muted-foreground)] max-w-56">{t('admin.access.viaEnv', { variable: FEATURE_ENV[f] })}</p>
-                        )}
                       </div>
                     )
                   })}

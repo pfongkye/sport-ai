@@ -105,7 +105,6 @@ export const en = {
   'admin.access.addPlaceholder': 'athlete@example.com',
   'admin.access.add': 'Add',
   'admin.access.empty': 'No athlete matches.',
-  'admin.access.viaEnv': 'Set by the {variable} environment variable. Change it at deploy time.',
   'admin.access.ownKey': 'Own {provider} key',
   'admin.access.neverSignedIn': 'Has not signed in yet',
   'admin.access.lastSignIn': 'Last sign-in {date}',

@@ -2,15 +2,13 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/admin/guard'
 import { parseFeatureInput } from '@/lib/admin/validation'
-import { isFeatureInEnv } from '@/lib/features/server'
 import { adminDbError } from '@/lib/admin/errors'
 import { apiError } from '@/lib/i18n/api-error'
 
 export const runtime = 'nodejs'
 
 /**
- * Grants or revokes a module for an email (admin only). Writes `feature_access`. An email listed in the
- * FEATURE_*_EMAILS variable keeps the module after a revoke: `viaEnv` in the answer tells the caller.
+ * Grants or revokes a module for an email (admin only). Writes `feature_access`, the only source of module access.
  */
 export async function PUT(request: Request) {
   const a = await requireAdmin()
@@ -32,7 +30,7 @@ export async function PUT(request: Request) {
   if (error) return adminDbError('feature save failed', error, 'save')
   console.info('[admin] feature access changed', { by: a.admin.email, email: input.email, feature: input.feature, enabled: input.enabled })
   return NextResponse.json(
-    { email: input.email, feature: input.feature, granted: input.enabled, viaEnv: isFeatureInEnv(input.feature, input.email) },
+    { email: input.email, feature: input.feature, granted: input.enabled },
     { headers: { 'Cache-Control': 'no-store' } }
   )
 }
