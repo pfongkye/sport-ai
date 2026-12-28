@@ -116,6 +116,8 @@ export interface ActivityDraft {
   avgCadenceRpm: number | null
   caloriesKcal: number | null
   rpe: number | null
+  /** Short heading (at most 60 characters from the parser); `notes` is the description. */
+  title: string | null
   notes: string | null
   /** Structured sets/reps; empty array when none. */
   strength: StrengthBlock[]

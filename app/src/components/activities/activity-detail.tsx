@@ -11,6 +11,7 @@ import { ActivityPlayback } from './activity-playback'
 import { ActivityInsight } from './activity-insight'
 import { SessionNotes } from './session-notes'
 import { ComparePicker } from './compare-picker'
+import { ActivityEditForm } from './activity-edit-form'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { sportLabel } from '@/lib/i18n/labels'
 import {
@@ -42,6 +43,7 @@ export function ActivityDetail({
   const locale = useLocale()
   const [deleting, setDeleting] = useState(false)
   const [comparing, setComparing] = useState(false)
+  const [editing, setEditing] = useState(false)
   // Shared playback playhead: charts subscribe, so frame updates never re-render this page.
   const [playhead] = useState(createPlayheadStore)
 
@@ -75,32 +77,55 @@ export function ActivityDetail({
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-4xl">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-3xl" aria-hidden>
             {SPORT_EMOJI[activity.sport_type] ?? '🏅'}
           </span>
-          <div>
-            <h1 className="text-xl font-bold text-[var(--foreground)]">
-              {sportLabel(t, activity.sport_type)}
-              {activity.notes ? ` · ${activity.notes}` : ''}
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-[var(--foreground)] break-words" data-testid="activity-title">
+              {activity.title || sportLabel(t, activity.sport_type)}
             </h1>
             <p className="text-sm text-[var(--muted-foreground)]">
+              {activity.title ? `${sportLabel(t, activity.sport_type)} · ` : ''}
               {formatDate(activity.started_at, 'long', timeZone, locale)}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activity.sport_type === 'run' && (
             <Button variant="outline" size="sm" onClick={() => setComparing(true)} data-testid="compare-open">
               {t('compare.button')}
             </Button>
           )}
+          <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)} aria-expanded={editing} data-testid="activity-edit-open">
+            {t('actEdit.edit')}
+          </Button>
           <Button variant="outline" size="sm" onClick={handleDelete} disabled={deleting}>
             {deleting ? t('act.deleting') : t('act.delete')}
           </Button>
         </div>
       </div>
+
+      {activity.notes && !editing && (
+        <p className="whitespace-pre-wrap break-words text-sm text-[var(--foreground)]" data-testid="activity-description">
+          {activity.notes}
+        </p>
+      )}
+
+      {editing && (
+        <ActivityEditForm
+          // Reopening after a save starts from the refreshed values.
+          key={`${activity.title}|${activity.notes}|${activity.started_at}|${activity.sport_type}|${activity.duration_s}|${activity.distance_m}`}
+          activity={activity}
+          timeZone={timeZone}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false)
+            router.refresh()
+          }}
+        />
+      )}
 
       {comparing && (
         <ComparePicker

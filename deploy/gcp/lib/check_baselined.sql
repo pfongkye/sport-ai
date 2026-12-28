@@ -39,4 +39,8 @@ SELECT '029_weekly_agent_runs.sql',
    AND (SELECT count(*) FROM information_schema.columns
          WHERE table_schema = 'public' AND table_name = 'weekly_agent_runs'
            AND column_name IN ('status', 'attempts', 'next_attempt_at', 'preview', 'seen_at')) = 5)
+UNION ALL
+SELECT '030_activity_title.sql',
+  (EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'activities' AND column_name = 'title'))
 ORDER BY 1;

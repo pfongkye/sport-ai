@@ -1,6 +1,7 @@
 import { generateObject } from 'ai'
 import { resolveUserAISettings, resolveModel } from './provider'
 import { parsedDraftSchema, type ParsedDraft } from '@/lib/activities/draft-schema'
+import { ACTIVITY_TITLE_MAX } from '@/lib/activities/title'
 import { DEFAULT_LOCALE, LANGUAGE_NAMES, isLocale } from '@/lib/i18n/locales'
 import type { ActivityDraft } from '@/types/activity'
 
@@ -57,6 +58,7 @@ export async function parseActivity(
     avgCadenceRpm: null,
     caloriesKcal: null,
     rpe: null,
+    title: null,
     notes: null,
     strength: [],
     assumptions: [assumption],
@@ -90,9 +92,10 @@ export async function parseActivity(
     'Normalise units: distanceM in metres; durationS in seconds; avgPaceSPerKm in seconds per kilometre (e.g. "5\'14/km" or "5:14 min/km" → 314; convert min/mile to s/km).',
     'Parse strength work into the strength array: one entry per exercise with sets, reps, weightKg (kg; convert lb→kg). Example "2x8 squat" → {exercise:"squat", sets:2, reps:8, weightKg:null}.',
     'CRITICAL: never invent or estimate a metric that was not stated. Leave anything unstated as null (or [] for strength). Do not guess HR, pace, calories, RPE, etc.',
-    'Put any leftover descriptive detail (how it felt, conditions) into notes; otherwise notes=null.',
+    'title is a SHORT heading of at most 60 characters, like "Morning run", "Leg day" or "5-a-side with friends". Never copy the whole utterance or the notes into it. Use null when nothing suggests a heading.',
+    'Put any leftover descriptive detail (how it felt, conditions) into notes, separate from the title; otherwise notes=null.',
     'Set confidence="high" only when the sport and the main metrics are clearly stated; otherwise "low".',
-    `The athlete may speak any language. Write assumptions and notes in ${LANGUAGE_NAMES[isLocale(settings?.language) ? settings.language : DEFAULT_LOCALE]}; keep sport types and field values as specified.`,
+    `The athlete may speak any language. Write assumptions, title and notes in ${LANGUAGE_NAMES[isLocale(settings?.language) ? settings.language : DEFAULT_LOCALE]}; keep sport types and field values as specified.`,
   ].join('\n')
 
   let parsed: ParsedDraft
@@ -122,6 +125,7 @@ export async function parseActivity(
     avgCadenceRpm: parsed.avgCadenceRpm,
     caloriesKcal: parsed.caloriesKcal,
     rpe: parsed.rpe,
+    title: parsed.title?.trim().slice(0, ACTIVITY_TITLE_MAX) || null,
     notes: parsed.notes,
     strength: parsed.strength,
     assumptions: parsed.assumptions,
