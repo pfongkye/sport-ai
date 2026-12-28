@@ -91,7 +91,7 @@ http
     if (p.startsWith('/rest/v1/')) {
       const table = p.slice('/rest/v1/'.length)
       const token = tokenOf(req)
-      const plan = isPlanToken(token) ? planFixtures() : null
+      const plan = isPlanToken(token) ? planFixtures(new Date(), { relink: token.startsWith('e2e-plan-relink-') }) : null
       const state = planState.get(token) ?? { deleted: new Set() }
       planState.set(token, state)
       const liveSessions = () =>
@@ -193,7 +193,14 @@ http
       if (token.startsWith('e2e-edit-') && table === 'activities') {
         rows = applyFilters(editActivities(), url.searchParams).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
       }
-      if (plan && table === 'activities') rows = planActivities().filter((a) => !a.hidden || state.revealed)
+      if (plan && table === 'activities') rows = planActivities(new Date(), { relink: token.startsWith('e2e-plan-relink-') }).filter((a) => !a.hidden || state.revealed)
+      if (plan && table === 'activities') {
+        // started_at=gte.X / lte.Y like PostgREST, so the day relink after a Sync sees only that day's activities.
+        for (const e of url.searchParams.getAll('started_at')) {
+          if (e.startsWith('gte.')) rows = rows.filter((a) => a.started_at >= e.slice(4))
+          if (e.startsWith('lte.')) rows = rows.filter((a) => a.started_at <= e.slice(4))
+        }
+      }
       if (token.startsWith(MANY_TOKEN_PREFIX) && table === 'activities') rows = manyActivitiesPage(url.searchParams)
       if (token.startsWith('e2e-gps-') && table === 'activity_streams') rows = token.startsWith('e2e-gps-short-') ? GPS_STREAMS_SHORT : token.startsWith('e2e-gps-long-') ? GPS_STREAMS_LONG : token.startsWith('e2e-gps-stops-') ? GPS_STREAMS_STOPS : GPS_STREAMS
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)

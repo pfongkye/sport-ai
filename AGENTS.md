@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 121. Activity saved before the session sport was edited: re-match on edit and on day Sync
+
+- Symptom: a run was synced while the planned session was football; the athlete then changed the session to a run. The plan showed the completed run card AND the session still "Planned".
+- Cause: `linkActivityToPlannedSession` only ran when an activity was first saved (`insert-normalized.ts`, `insert-manual.ts`), and the Strava import skips activities it already has, so neither the sport edit nor Sync ever re-linked.
+- Fix: `relinkDayActivities` (`lib/plan/link-activity.ts`) links the athlete-local day's activities that no session links to. `syncPlanDay` calls it on every Sync (also when Strava is not connected; response has `linked`), and `editSession` calls it after a sport change on a session dated today (response has `completed`; the PATCH route now passes the athlete tz). Pressing Sync on the affected day repairs existing data, no migration or manual SQL. Only today and past days have a Sync button; the edit path covers today.
+- e2e: stub token `e2e-plan-relink-*` adds a planned run and an unlinked run today (`calendar-completed.spec.ts`); the stub now honours `started_at` gte/lte on plan activities. Screenshots: `docs/pr-screenshots/plan-rematch-after-edit/`.
+
 ### 120. Playback e2e: a slow runner drops the trail, drive the frames with `page.clock`
 
 - Symptom (CI, desktop-1280x800, also on origin/main): `activity-map-fullscreen.spec.ts` "playback survives the toggle" fails on `svg-playback-trail` not found in the dialog. The dot is there and the clock advances.

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
+import { relinkDayActivities } from './link-activity'
 import { applyEditableUpcoming, isEditableUpcoming } from './session-guard'
 import { MAX_TARGET_DISTANCE_M, MAX_TARGET_DURATION_S } from './session-targets'
 
@@ -93,6 +94,8 @@ export type EditSessionResult =
       targetDistanceM: number | null
       targetDurationS: number | null
       targetHrZone: number | null
+      /** True when the new sport matched an activity already saved that day, so the session is now completed. */
+      completed: boolean
     }
   | { ok: false; status: 400 | 404 | 409; error: string }
 
@@ -108,7 +111,9 @@ export async function editSession(
   userId: string,
   sessionId: string,
   input: unknown,
-  today: string
+  today: string,
+  /** Athlete zone; with it a sport change re-matches the day's saved activities. */
+  tz?: string
 ): Promise<EditSessionResult> {
   const parsed = parseSessionEdit(input)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
@@ -146,6 +151,19 @@ export async function editSession(
     .maybeSingle()
   if (error) return { ok: false, status: 409, error: 'Could not save the session.' }
   if (!updated) return { ok: false, status: 409, error: 'The session changed and can no longer be edited.' }
+  // An activity saved before this edit (run synced, then football changed to run) was never
+  // linked, because linking only happens at import. Match it now.
+  let completed = false
+  if (edit.sportType !== undefined && tz && session.scheduled_date === today) {
+    await relinkDayActivities(supabase, userId, session.scheduled_date, tz)
+    const { data: after } = await supabase
+      .from('planned_sessions')
+      .select('status')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .maybeSingle()
+    completed = after?.status === 'completed'
+  }
   return {
     ok: true,
     sessionId,
@@ -155,5 +173,6 @@ export async function editSession(
     targetDistanceM: updated.target_distance_m,
     targetDurationS: updated.target_duration_s,
     targetHrZone: updated.target_hr_zone,
+    completed,
   }
 }

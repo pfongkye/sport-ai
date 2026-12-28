@@ -71,9 +71,10 @@ test.describe('activity map', () => {
   test('renders the MapLibre canvas when WebGL2 works', async ({ page, context, baseURL }, info) => {
     await setup(page, context, baseURL!, info)
     await page.goto(`/activities/${ACTIVITY_ID}`)
-    await page.waitForLoadState('networkidle')
+    // Not 'networkidle': MapLibre's worker script request is reported twice by Playwright and the second
+    // one never completes, so the network never goes idle once the map starts. Wait on the canvas instead.
     test.skip(!(await webgl2Works(page)), 'headless Chromium has no WebGL2 (run with PW_WEBGL=1)')
-    await expect(page.locator('.maplibregl-canvas')).toBeVisible()
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible(SLOW)
     await expect(page.getByTestId('svg-track-fallback')).toHaveCount(0)
     await expect(page.getByRole('img', { name: 'Map of the activity track' })).toBeVisible()
     await expectNoHorizontalOverflow(page)

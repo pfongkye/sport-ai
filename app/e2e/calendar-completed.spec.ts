@@ -78,3 +78,37 @@ test('deleting a planned session leaves the completed card on that day', async (
   await expect(day.getByRole('article')).toHaveCount(0)
   await expect(run).toHaveCount(1)
 })
+
+// Bug: a run saved before the planned session became a run stayed a separate card next to a
+// session still "Planned". Sync now matches it. The `e2e-plan-relink-` token adds a planned run today
+// and a saved, unlinked run today (the stub honours the started_at range the relink queries).
+test.describe('day Sync links an already saved run to the planned run', () => {
+  for (const locale of ['en', 'fr'] as const) {
+    test(`one completed card after Sync (${locale})`, async ({ page, context, baseURL }, testInfo) => {
+      // One stub state per locale: the stub remembers the link per token.
+      await signIn(context, baseURL!, `e2e-plan-relink-${locale}-${testInfo.project.name}`)
+      if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
+      await page.goto('/plan')
+      const run = page.getByTestId('activity-card').filter({ has: page.locator(`a[href="/activities/${A(30)}"]`) })
+      const day = page.getByRole('listitem').filter({ has: page.getByText(locale === 'en' ? 'Today' : "Aujourd'hui", { exact: true }) })
+      const session = day.getByRole('article', { name: /Endurance fondamentale/ })
+      await expect(run).toHaveCount(1)
+      await expect(session).toContainText(locale === 'en' ? 'Planned' : 'Prévue')
+      await day.scrollIntoViewIfNeeded()
+      await shot(page, testInfo, `plan-relink-${locale}-1-before`)
+
+      const post = page.waitForResponse((r) => /\/api\/plan\/days\/[\d-]+\/sync$/.test(r.url()) && r.request().method() === 'POST')
+      await day.getByRole('button', { name: locale === 'en' ? /^Sync/ : /^Synchroniser/ }).click()
+      const res = await post
+      expect(res.status()).toBe(200)
+      expect((await res.json()).linked).toBe(1)
+
+      await expect(page.locator(`[data-testid="activity-card"] a[href="/activities/${A(30)}"]`)).toHaveCount(0)
+      await expect(session).toHaveCount(1)
+      await expect(session).not.toContainText(locale === 'en' ? 'Planned' : 'Prévue')
+      await expect(session.getByRole('link', { name: locale === 'en' ? 'View activity' : "Voir l'activité" })).toHaveAttribute('href', `/activities/${A(30)}`)
+      await day.scrollIntoViewIfNeeded()
+      await shot(page, testInfo, `plan-relink-${locale}-2-after`)
+    })
+  }
+})

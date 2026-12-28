@@ -60,7 +60,7 @@ describe('editSession', () => {
     const r = await editSession(client, 'u1', 's1', { sportType: 'football', title: 'Five-a-side', description: 'With the team' }, TODAY)
     expect(r).toEqual({
       ok: true, sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team',
-      targetDistanceM: 10000, targetDurationS: null, targetHrZone: 4,
+      targetDistanceM: 10000, targetDurationS: null, targetHrZone: 4, completed: false,
     })
     expect(tables.planned_sessions[0]).toMatchObject({
       sport_type: 'football', session_type: 'Five-a-side', description: 'With the team',
@@ -131,5 +131,32 @@ describe('editSession', () => {
   it('reports 409 when the UPDATE fails', async () => {
     const { client } = makeFakeSupabase({ failOn: ['planned_sessions.update'], tables: { planned_sessions: [row()] } })
     expect(await editSession(client, 'u1', 's1', { title: 'x' }, TODAY)).toMatchObject({ ok: false, status: 409 })
+  })
+})
+
+describe('editSession re-matches a saved activity after a sport change', () => {
+  const setup = () => {
+    const f = makeFakeSupabase({
+      tables: {
+        user_settings: [{ user_id: 'u1', timezone: 'UTC' }],
+        training_plans: [{ id: 'p1', user_id: 'u1', status: 'active', created_at: '1' }],
+        planned_sessions: [row({ scheduled_date: TODAY, sport_type: 'football' })],
+        activities: [{ id: 'act-1', user_id: 'u1', sport_type: 'run', started_at: `${TODAY}T11:30:00Z` }],
+      },
+    })
+    return f
+  }
+  it('football to run: the run saved earlier completes the session', async () => {
+    const { client, tables } = setup()
+    const r = await editSession(client, 'u1', 's1', { sportType: 'run' }, TODAY, 'UTC')
+    expect(r).toMatchObject({ ok: true, completed: true })
+    expect(tables.planned_sessions[0]).toMatchObject({ sport_type: 'run', status: 'completed', completed_activity_id: 'act-1' })
+  })
+  it('a title only edit does not re-match, and a non matching sport stays pending', async () => {
+    const a = setup()
+    expect(await editSession(a.client, 'u1', 's1', { title: 'x' }, TODAY, 'UTC')).toMatchObject({ ok: true, completed: false })
+    expect(a.tables.planned_sessions[0].status).toBe('pending')
+    const b = setup()
+    expect(await editSession(b.client, 'u1', 's1', { sportType: 'gym' }, TODAY, 'UTC')).toMatchObject({ ok: true, completed: false })
   })
 })
