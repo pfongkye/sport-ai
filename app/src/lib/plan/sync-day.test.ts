@@ -76,4 +76,21 @@ describe('syncPlanDay', () => {
     connMock.mockResolvedValue(null)
     expect((await syncPlanDay(db(), db(), 'u1', '2026-10-14', 'UTC', NOW)).ok).toBe(true)
   })
+
+  it('links an activity imported earlier to a session whose sport was edited afterwards (even without Strava)', async () => {
+    connMock.mockResolvedValue(null)
+    const f = makeFakeSupabase({
+      tables: {
+        user_settings: [{ user_id: 'u1', timezone: 'UTC' }],
+        training_plans: [{ id: 'p', user_id: 'u1', status: 'active', created_at: '1' }],
+        activities: [{ id: 'a1', user_id: 'u1', sport_type: 'run', started_at: '2026-10-14T09:30:00Z' }],
+        planned_sessions: [
+          { id: 's1', plan_id: 'p', user_id: 'u1', scheduled_date: '2026-10-14', sport_type: 'run', status: 'pending', created_at: '1' },
+        ],
+      },
+    })
+    const r = await syncPlanDay(f.client, f.client, 'u1', '2026-10-14', 'UTC', NOW)
+    expect(r).toMatchObject({ ok: true, linked: 1 })
+    expect(f.tables.planned_sessions[0]).toMatchObject({ status: 'completed', completed_activity_id: 'a1' })
+  })
 })

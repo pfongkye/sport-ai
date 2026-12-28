@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
-import { localDateInTz } from './dates'
+import { dayBoundsEpoch, localDateInTz } from './dates'
 import { resolveAthleteTimeZone } from './timezone'
 import { EDITABLE_STATUSES } from './session-guard'
 
@@ -71,5 +71,59 @@ export async function linkActivityToPlannedSession(
   } catch (err) {
     console.warn('[plan/link-activity] skipped (non-fatal)', err)
     return null
+  }
+}
+
+/**
+ * Link the day's activities that were imported BEFORE a matching session existed
+ * (for example the athlete changed a planned football session to a run after the
+ * run was already synced). Linking normally runs only when an activity is first
+ * saved, and a later Strava sync skips activities it already has, so without this
+ * the run stays a separate card next to a session still marked planned.
+ *
+ * `date` is the athlete-local day in `tz`. Only activities that no session links to
+ * yet are considered, earliest first; each goes through
+ * {@link linkActivityToPlannedSession} (same sport, same day, editable session).
+ * Best-effort and non-fatal like it. Returns the number of sessions linked.
+ */
+export async function relinkDayActivities(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  date: string,
+  tz: string
+): Promise<number> {
+  try {
+    const [startSec, endSec] = dayBoundsEpoch(date, tz)
+    const { data: acts } = await supabase
+      .from('activities')
+      .select('id, sport_type, started_at')
+      .eq('user_id', userId)
+      .gte('started_at', new Date(startSec * 1000).toISOString())
+      .lte('started_at', new Date((endSec - 1) * 1000).toISOString())
+      .order('started_at', { ascending: true })
+    if (!acts?.length) return 0
+
+    const { data: linkedRows } = await supabase
+      .from('planned_sessions')
+      .select('completed_activity_id')
+      .eq('user_id', userId)
+      .in('completed_activity_id', acts.map((a) => a.id))
+    const linked = new Set((linkedRows ?? []).map((r) => r.completed_activity_id))
+
+    let count = 0
+    for (const a of acts) {
+      if (linked.has(a.id)) continue
+      const id = await linkActivityToPlannedSession(
+        supabase,
+        userId,
+        { id: a.id, sportType: a.sport_type, startedAt: a.started_at },
+        tz
+      )
+      if (id) count++
+    }
+    return count
+  } catch (err) {
+    console.warn('[plan/relink-day] skipped (non-fatal)', err)
+    return 0
   }
 }

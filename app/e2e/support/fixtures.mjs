@@ -222,7 +222,7 @@ export const SUGGESTED_ROUTE = {
 const iso = (d) => d.toISOString().slice(0, 10)
 const addDaysIso = (date, n) => iso(new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000))
 
-export function planFixtures(now = new Date()) {
+export function planFixtures(now = new Date(), { relink = false } = {}) {
   const today = iso(now)
   const dow = (now.getUTCDay() + 6) % 7 // Monday = 0
   const monday = addDaysIso(today, -dow)
@@ -264,6 +264,9 @@ export function planFixtures(now = new Date()) {
       },
     ],
     planned_sessions: [
+      // `-relink-` tokens: a planned run today (it was football before the athlete edited it) while the
+      // run done today (A(30), see planActivities) is already saved and not linked.
+      ...(relink ? [session(30, dow, { session_type: 'Endurance fondamentale', description: 'Easy pace.' })] : []),
       session(1, 0, { status: 'completed', completed_activity_id: ACTIVITIES[0].id }),
       // Completion ring states (target 10 km): 70%, 100%, 110% by distance, and a completed session with nothing to compare.
       session(6, 3, { session_type: 'easy', target_distance_m: 10000, target_duration_s: null, status: 'completed', completed_activity_id: '00000000-0000-4000-8000-000000000420' }),
@@ -287,7 +290,7 @@ export function planFixtures(now = new Date()) {
 
 // Activities for `e2e-plan-` tokens, relative to the same week as planFixtures. `hidden` ones only appear
 // after POST /__e2e/reveal-activities (stands in for a Strava import triggered by the day Sync button).
-export function planActivities(now = new Date()) {
+export function planActivities(now = new Date(), { relink = false } = {}) {
   const today = iso(now)
   const monday = addDaysIso(today, -((now.getUTCDay() + 6) % 7))
   const at = (offset, time) => `${addDaysIso(monday, offset)}T${time}Z`
@@ -298,6 +301,7 @@ export function planActivities(now = new Date()) {
     ...extra,
   })
   return [
+    ...(relink ? [a(30, 'run', `${today}T07:00:00Z`, { distance_m: 8800, duration_s: 3020 })] : []),
     { ...ACTIVITIES[0], started_at: at(0, '09:30:00') }, // linked to the completed session on Monday
     a(10, 'run', at(2, '08:15:00')), // unlinked run on a day with a planned tempo session
     a(11, 'cycle', at(1, '16:00:00'), { distance_m: 42000, duration_s: 5400, avg_pace_s_per_km: null }), // rest day

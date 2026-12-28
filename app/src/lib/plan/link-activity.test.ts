@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { linkActivityToPlannedSession } from './link-activity'
+import { linkActivityToPlannedSession, relinkDayActivities } from './link-activity'
 import { makeFakeSupabase } from './__fixtures__/fake-supabase'
 
 function setup(sessions: Record<string, unknown>[], tz = 'UTC') {
@@ -79,5 +79,44 @@ describe('linkActivityToPlannedSession', () => {
     const startedAt = '2026-01-14T11:30:00Z'
     expect(await linkActivityToPlannedSession(client, 'u1', { id: 'a', sportType: 'run', startedAt })).toBeNull()
     expect(await linkActivityToPlannedSession(client, 'u1', { id: 'a', sportType: 'run', startedAt }, 'Pacific/Auckland')).toBe('s1')
+  })
+})
+
+describe('relinkDayActivities (activity saved before the session sport was edited)', () => {
+  const run = (over: Record<string, unknown> = {}) => ({
+    id: 'act-1', user_id: 'u1', sport_type: 'run', started_at: '2026-10-12T09:30:00Z', ...over,
+  })
+  const withActs = (acts: Record<string, unknown>[], sessions: Record<string, unknown>[], tz = 'UTC') => {
+    const f = setup(sessions, tz)
+    f.tables.activities = acts
+    return f
+  }
+
+  it('links an already saved run to the planned session that was football at import time and is a run now', async () => {
+    const { client, tables } = withActs([run()], [sess({ sport_type: 'run' })])
+    expect(await relinkDayActivities(client, 'u1', '2026-10-12', 'UTC')).toBe(1)
+    expect(tables.planned_sessions[0]).toMatchObject({ status: 'completed', completed_activity_id: 'act-1' })
+  })
+  it('does nothing while the session is still football', async () => {
+    const { client, tables } = withActs([run()], [sess({ sport_type: 'football' })])
+    expect(await relinkDayActivities(client, 'u1', '2026-10-12', 'UTC')).toBe(0)
+    expect(tables.planned_sessions[0].status).toBe('pending')
+  })
+  it('skips an activity another session already links to, and other days', async () => {
+    const { client, tables } = withActs(
+      [run(), run({ id: 'act-2', started_at: '2026-10-13T09:30:00Z' })],
+      [sess({ id: 'done', status: 'completed', completed_activity_id: 'act-1' }), sess({ id: 'open' })]
+    )
+    expect(await relinkDayActivities(client, 'u1', '2026-10-12', 'UTC')).toBe(0)
+    expect(tables.planned_sessions.find((x) => x.id === 'open')?.status).toBe('pending')
+  })
+  it('is idempotent and uses the athlete day', async () => {
+    const { client } = withActs([run({ started_at: '2026-10-12T22:30:00Z' })], [sess({ scheduled_date: '2026-10-13' })], 'Europe/Paris')
+    expect(await relinkDayActivities(client, 'u1', '2026-10-13', 'Europe/Paris')).toBe(1)
+    expect(await relinkDayActivities(client, 'u1', '2026-10-13', 'Europe/Paris')).toBe(0)
+  })
+  it('is non-fatal', async () => {
+    const broken = { from: () => { throw new Error('db down') } } as never
+    expect(await relinkDayActivities(broken, 'u1', '2026-10-12', 'UTC')).toBe(0)
   })
 })

@@ -77,7 +77,7 @@ describe('PATCH /api/plan/sessions/[id]', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       sessionId: 's1', sportType: 'football', title: 'Five-a-side', description: 'With the team',
-      targetDistanceM: null, targetDurationS: null, targetHrZone: null,
+      targetDistanceM: null, targetDurationS: null, targetHrZone: null, completed: false,
     })
     expect(current!.tables.planned_sessions[0]).toMatchObject({ sport_type: 'football', session_type: 'Five-a-side', description: 'With the team' })
   })
