@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`027`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`033`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 127. Admin portal (`/admin`): who gets in, where each setting lives, how to test it
+
+- Access: `ADMIN_EMAILS` (server only, unset = nobody). `lib/admin/guard.ts`: `requireAdmin()` for `/api/admin/*` (401 signed out, 404 for a non-admin so the portal looks absent) and `requireAdminPage()` (`notFound()`). The email always comes from `supabase.auth.getUser()`.
+- Where things live, all service role only (RLS on, no grants to anon / authenticated): `global_ai_keys` (031, encrypted with `encrypt_api_key`, 30 s snapshot in `lib/ai/system-keys.ts`; order is athlete key, portal key, `*_API_KEY` env), `feature_access` (031, #116), `allowed_emails` (032, #122), `app_settings` + `ai_user_limits` + `ai_usage` (033, #123 and #124). Account actions (#125) and health (#126) have no table of their own.
+- Every admin write logs `[admin] ...` with the admin email and ids, never a key or a request body. `lib/admin/errors.ts` `adminDbError` maps a missing table (42P01 / PGRST205) to `api.adminMigrationMissing`.
+- UI: server page `(app)/admin/page.tsx` loads the data, client components in `components/admin/` call the API and keep their own state; the sidebar shows the link to admins only and Settings carries it on mobile.
+- e2e: the stub keeps the admin tables in memory and shared by every token, and the three viewport projects run in parallel. A spec must use its own athlete or provider per project (`athlete-<project>@`, `keyed-<project>@`), or write from the desktop project only (global limit, default models), and put back what it changed.
+- Running Playwright in a sandbox without a downloadable browser: point `PW_CHROMIUM_PATH` at a `chrome-headless-shell` binary. The full `chrome` build of the same install aborts on crashpad (`--database is required`).
 
 ### 126. Admin health section: read-only, each block fails on its own
 
@@ -111,7 +120,7 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 - UI: `(app)/layout.tsx` computes the booleans for `Sidebar` and `MobileNav`; settings hides Dietary preferences, the Nutritionist and Meal photo roles and the meal-photo hints (`AIProviderSettings mealAnalysis`, `modelLabel`). The home location editor stays (weekly replan weather uses it).
 - AI: `buildCoachTools(..., features)` builds `askNutritionist` / `suggestRoute` only when enabled (`tools/routes.ts` is the only door to `lib/integrations/ors`), `buildCoachSystemPrompt({features})` drops their prompt text. `buildCoachAgent` takes `features` (default none). Callers (chat, insight routes) pass `enabledFeatures(user.email)`. `GET|PUT /api/settings/ai/models` use `rolesForFeatures`: PUT writes only visible roles and refuses a value for a hidden one (404 `role_unavailable`).
 - DATA IS NEVER DELETED when a module is revoked: no cleanup job, hidden roles' overrides stay untouched in `user_settings`. Keep it that way.
-- Tests: vitest sets both lists to `test@example.com` (`vitest.config.ts`), route tests use that email; toggle tests use `vi.stubEnv`. e2e: `playwright.config.ts` sets the lists, the stub maps tokens `e2e-nofeat-*` and `e2e-routesonly-*` to other emails (`e2e/feature-toggle.spec.ts`, shots in `docs/pr-screenshots/feature-toggle/`). `next build` offline fails on Google Fonts; use `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<js file>` for measuring. Details and bundle numbers: `docs/shipping-less-client-code.md`.
+- Tests: vitest replaces `lib/features/server` for the whole suite with `src/test/features-setup.ts` (`setupFiles` in `vitest.config.ts`): modules are on for the emails in `TEST_FEATURE_EMAILS` (set to `test@example.com` there) and off for everyone else, so route tests use that email and a test that needs another answer stubs `TEST_FEATURE_EMAILS`. `lib/features/server.test.ts` calls `vi.unmock` and tests the real `feature_access` lookup with a fake client. e2e: the stub (`e2e/support/stub-supabase.mjs`) seeds `feature_access` (e2e@ routes and nutrition, routesonly@ routes) and maps tokens `e2e-nofeat-*` and `e2e-routesonly-*` to other emails (`e2e/feature-toggle.spec.ts`, shots in `docs/pr-screenshots/feature-toggle/`). `next build` offline fails on Google Fonts; use `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<js file>` for measuring. Details and bundle numbers: `docs/shipping-less-client-code.md`.
 
 ### 115. Weekly recommendation run: migration 029 applies MANUALLY, hourly GitHub Actions tick, never applies
 
