@@ -29,7 +29,24 @@ const base = {
 }
 const defaults: AdminDefaultModels = { openai: { default: 'gpt-x', coach: 'gpt-coach', meal: 'gpt-vision' } }
 
-describe('applyAdminDefaults', () => {
+describe('applyAdminDefaults with the ai_model_chosen record', () => {
+  it('leaves an athlete who chose alone, even when their model is the built-in default', () => {
+    const chosen = { ...base, ai_model_chosen: true }
+    expect(applyAdminDefaults(chosen, defaults)).toBe(chosen)
+  })
+  it('applies to an athlete who never saved their settings', () => {
+    const out = applyAdminDefaults({ ...base, ai_model_chosen: false }, defaults)
+    expect(out.ai_model).toBe('gpt-x')
+    expect(out.ai_model_coach).toBe('gpt-coach')
+  })
+  it('the record wins over the guess in both directions', () => {
+    expect(applyAdminDefaults({ ...base, ai_model: 'gpt-other', ai_model_chosen: false }, defaults).ai_model).toBe('gpt-x')
+    const chosenOther = { ...base, ai_model: 'gpt-other', ai_model_chosen: true }
+    expect(applyAdminDefaults(chosenOther, defaults)).toBe(chosenOther)
+  })
+})
+
+describe('applyAdminDefaults without the record (migration 034 not applied)', () => {
   it('fills the model and the empty role columns for an athlete on the built-in default', () => {
     const out = applyAdminDefaults(base, defaults)
     expect(out.ai_model).toBe('gpt-x')

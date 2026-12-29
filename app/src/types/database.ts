@@ -509,6 +509,7 @@ export type _Database = {
           ai_model_nutrition: string | null
           ai_model_meal: string | null
           ai_model_habits: string | null
+          ai_model_chosen: boolean
           ai_api_key_enc: string | null
           units: Units
           language: string
@@ -524,6 +525,7 @@ export type _Database = {
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
           ai_model_habits?: string | null
+          ai_model_chosen?: boolean
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -538,6 +540,7 @@ export type _Database = {
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
           ai_model_habits?: string | null
+          ai_model_chosen?: boolean
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -834,6 +837,8 @@ export interface UserSettings {
   ai_model_meal?: string | null
   ai_model_habits?: string | null
   ai_api_key_enc: string | null
+  /** The athlete saved their AI settings themselves (even with the default model). Absent before migration 034. */
+  ai_model_chosen?: boolean
   units: Units
   language: string
   timezone: string

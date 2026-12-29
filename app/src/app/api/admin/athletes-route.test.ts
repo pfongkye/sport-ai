@@ -99,6 +99,7 @@ describe('POST /api/admin/athletes', () => {
       ai_model_nutrition: null,
       ai_model_meal: null,
       ai_model_habits: null,
+      ai_model_chosen: false,
     })
     expect(bans).toEqual([])
   })

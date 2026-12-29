@@ -82,6 +82,7 @@ export const ROLE_COLUMNS = {
 } as const satisfies Record<AIRole, string>
 
 type RoleSettings = Partial<{
+  ai_model_chosen: boolean | null
   ai_provider: AIProvider | null
   ai_model: string | null
   ai_model_coach: string | null
@@ -110,16 +111,22 @@ export const DEFAULT_MODEL_KEYS: readonly DefaultModelKey[] = ['default', ...AI_
 export type AdminDefaultModels = Partial<Record<AIProvider, Partial<Record<DefaultModelKey, string>>>>
 
 /**
- * Applies the admin's default models to an athlete who never changed their model, meaning their saved
- * `ai_model` is still the built-in default of their provider (the signup row has it, so this is the only way
- * to tell). An athlete who picked a model keeps it and every role default is skipped. Role columns the
- * athlete left empty take the admin's role default. Pure, never mutates its input.
+ * Applies the admin's default models to an athlete who never chose their own settings.
+ * `ai_model_chosen` (migration 034) is the record: the app sets it when the athlete saves their AI settings,
+ * even with the default model, so a deliberate choice is never overridden. An athlete who chose keeps their
+ * model and every role default is skipped. Role columns the athlete left empty take the admin's role default.
+ * Before migration 034 the column is absent: then "never chose" is guessed from the saved `ai_model` still
+ * being the built-in default of the provider. Pure, never mutates its input.
  */
 export function applyAdminDefaults<T extends RoleSettings>(settings: T, defaults: AdminDefaultModels): T {
   const provider: AIProvider = settings.ai_provider ?? 'openai'
   const d = defaults[provider]
   if (!d) return settings
-  if ((settings.ai_model ?? DEFAULT_MODELS[provider]) !== DEFAULT_MODELS[provider]) return settings
+  const chosen =
+    typeof settings.ai_model_chosen === 'boolean'
+      ? settings.ai_model_chosen
+      : (settings.ai_model ?? DEFAULT_MODELS[provider]) !== DEFAULT_MODELS[provider]
+  if (chosen) return settings
   const out: T = { ...settings }
   if (d.default) out.ai_model = d.default
   for (const role of AI_ROLES) {

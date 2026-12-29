@@ -5,6 +5,8 @@ let row: Record<string, unknown> = { ai_provider: 'openrouter', ai_model: 'x/y',
 const updates: Record<string, unknown>[] = []
 let noRow = false
 let updateError: { code?: string; message?: string } | null = null
+/** Migration 034 not applied: a write that names ai_model_chosen fails like Postgres would. */
+let chosenColumnMissing = false
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }),
@@ -15,7 +17,10 @@ vi.mock('@/lib/supabase/server', () => ({
         const q = {
           eq: () => q,
           select: () => q,
-          maybeSingle: async () => ({ data: noRow ? null : { ...u }, error: updateError }),
+          maybeSingle: async () =>
+            chosenColumnMissing && 'ai_model_chosen' in u
+              ? { data: null, error: { code: '42703', message: 'column ai_model_chosen does not exist' } }
+              : { data: noRow ? null : { ...u }, error: updateError },
         }
         return q
       },
@@ -38,6 +43,7 @@ beforeEach(() => {
   updates.length = 0
   noRow = false
   updateError = null
+  chosenColumnMissing = false
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -63,8 +69,28 @@ describe('/api/settings/ai/models', () => {
       ai_model_nutrition: null,
       ai_model_meal: 'anthropic/claude-haiku-4.5',
       ai_model_habits: null,
+      ai_model_chosen: true,
     })
     expect((await res.json()).models.meal).toBe('anthropic/claude-haiku-4.5')
+  })
+
+  it('PUT records the athlete choice when a role gets a model, even the default one', async () => {
+    await put({ coach: 'gpt-4o' })
+    expect(updates[0]).toMatchObject({ ai_model_coach: 'gpt-4o', ai_model_chosen: true })
+  })
+
+  it('PUT with only empty fields is not a choice: the flag is left alone', async () => {
+    await put({ coach: '', analyst: null })
+    expect(updates[0]).not.toHaveProperty('ai_model_chosen')
+  })
+
+  it('PUT still saves when migration 034 is missing, without the flag', async () => {
+    chosenColumnMissing = true
+    const res = await put({ coach: 'gpt-4o' })
+    expect(res.status).toBe(200)
+    expect(updates).toHaveLength(2)
+    expect(updates[1]).not.toHaveProperty('ai_model_chosen')
+    expect(updates[1]).toMatchObject({ ai_model_coach: 'gpt-4o' })
   })
 
   it('PUT rejects an invalid id without writing, and a vendor/model id on a non-OpenRouter provider', async () => {
@@ -99,7 +125,7 @@ describe('/api/settings/ai/models', () => {
     it('PUT writes only those columns and leaves saved nutrition and meal overrides alone', async () => {
       const res = await put({ coach: 'openai/gpt-5-mini', nutrition: '', meal: null })
       expect(res.status).toBe(200)
-      expect(updates[0]).toEqual({ ai_model_coach: 'openai/gpt-5-mini', ai_model_analyst: null, ai_model_habits: null })
+      expect(updates[0]).toEqual({ ai_model_coach: 'openai/gpt-5-mini', ai_model_analyst: null, ai_model_habits: null, ai_model_chosen: true })
     })
 
     it('PUT refuses a value for a nutrition or meal role (404) without writing', async () => {

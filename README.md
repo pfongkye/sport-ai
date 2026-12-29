@@ -425,9 +425,12 @@ top of Settings on mobile.
   that says which one and who can fix it (`lib/ai/provider-errors.ts`), in the coach chat, activity insight,
   plan generation and voice transcription.
 - **Default models**: per provider, a default model and a model per role (coach, analyst, nutritionist, meal
-  photo, habits). They apply to athletes who never changed their model (saved model still equals the built-in
-  default of their provider); an athlete who picked a model keeps it and every role default is skipped. An
-  athlete's own role override always wins. Settings still shows what the athlete saved, not the admin default.
+  photo, habits). They apply to athletes who never saved their own AI settings. Saving the AI settings form is recorded
+  (`user_settings.ai_model_chosen`, migration 034), **even when the model saved is the built-in default**, and
+  from then on the admin defaults never replace that athlete's model. Typing a model in a role field is recorded
+  the same way, a blank field is not. Removing their key and settings (or an admin reset) puts them back on the
+  defaults. An athlete's own role override always wins. Settings still shows what the athlete saved, not the admin
+  default.
 - **Account actions** (per athlete, each asks for a confirmation): disable or enable the account (auth ban,
   no data deleted, an `ADMIN_EMAILS` account cannot be disabled) and reset AI settings (removes the athlete's
   own key, provider and model choices). A disabled athlete is signed out on their next request (page or API).
@@ -435,7 +438,8 @@ top of Settings on mobile.
   failed ones (email, attempts, error cut to 200 characters), and the Strava webhook inbox of the last 7 days
   (processed, pending, pending with errors, age of the oldest pending event). Reload the page to refresh.
 - Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
-  `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings). Without it the portal shows an error on save and the app uses
+  `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings) and
+  `034_ai_model_chosen.sql` (records that an athlete chose their model). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.
 
 ### Module access (routes, nutrition)

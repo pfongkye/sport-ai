@@ -40,12 +40,11 @@ export async function POST(request: Request) {
   const email = found.user.email ?? null
 
   if (input.action === 'reset_ai') {
-    const { error } = await admin
-      .from('user_settings')
-      .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai, ...CLEARED_ROLE_COLUMNS })
-      .eq('user_id', input.userId)
-      .select('user_id')
-      .maybeSingle()
+    const reset = { ai_api_key_enc: null, ai_provider: 'openai' as const, ai_model: DEFAULT_MODELS.openai, ...CLEARED_ROLE_COLUMNS }
+    const clear = (row: object) => admin.from('user_settings').update(row).eq('user_id', input.userId).select('user_id').maybeSingle()
+    // The athlete is back on the app defaults, so admin default models apply to them again.
+    let { error } = await clear({ ...reset, ai_model_chosen: false })
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ error } = await clear(reset))
     if (error) return adminDbError('ai reset failed', error, 'save')
   } else {
     if (input.action === 'disable' && isAdmin(email)) return apiError('api.adminCannotDisableAdmin', 409, { code: 'is_admin' })
