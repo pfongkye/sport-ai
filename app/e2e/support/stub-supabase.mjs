@@ -38,7 +38,11 @@ const PLAN_TOKEN_PREFIX = 'e2e-plan-'
 const planState = new Map()
 
 // Admin portal state (migration 031 tables). Tests use their own emails / providers so parallel projects do not clash.
-const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'], allowed_emails: ['email'] }
+const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'], allowed_emails: ['email'],
+  app_settings: ['key'],
+  ai_user_limits: ['user_id'],
+  ai_usage: ['user_id', 'day'],
+}
 // Seeded like a configured install: the fixture user has both modules, `routesonly@` only routes (feature-toggle.spec.ts).
 const adminRows = {
   feature_access: [
@@ -48,6 +52,9 @@ const adminRows = {
   ],
   global_ai_keys: [],
   allowed_emails: [],
+  app_settings: [],
+  ai_user_limits: [],
+  ai_usage: [],
 }
 const ADMIN_USERS = [
   { id: '00000000-0000-4000-8000-000000000001', email: 'e2e@example.com', last_sign_in_at: '2026-05-02T08:00:00Z' },
@@ -110,6 +117,7 @@ http
     if (p === '/auth/v1/admin/users' && req.method === 'GET') {
       return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
     }
+    if (p === '/rest/v1/rpc/claim_ai_call') return send(res, 200, true)
     if (p === '/rest/v1/rpc/encrypt_api_key' || p === '/rest/v1/rpc/decrypt_api_key') {
       let raw = ''
       req.on('data', (c) => (raw += c))

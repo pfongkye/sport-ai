@@ -33,6 +33,7 @@ vi.mock('@/lib/i18n/api-error', () => ({
 vi.mock('@/lib/ai/verify-openrouter-key', () => ({ verifyOpenRouterKey: async () => 'valid' }))
 
 import { PUT as putFeature } from './features/route'
+import { PUT as putLimit } from './limits/route'
 import { PUT as putAllowed } from './allowed-emails/route'
 import { PUT as putKey, DELETE as deleteKey, GET as getKeys } from './keys/route'
 
@@ -144,5 +145,30 @@ describe('PUT /api/admin/allowed-emails', () => {
   it('rejects a bad body with 400', async () => {
     expect((await putAllowed(json('PUT', { email: 'nope', allowed: true }))).status).toBe(400)
     expect((await putAllowed(json('PUT', { email: 'a@x.com', allowed: 'yes' }))).status).toBe(400)
+  })
+})
+
+describe('PUT /api/admin/limits', () => {
+  const uid = '3f8c0a1e-5b7d-4c2a-9e11-0a1b2c3d4e5f'
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putLimit(json('PUT', { scope: 'global', cap: 5 }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('saves the global limit in app_settings', async () => {
+    const res = await putLimit(json('PUT', { scope: 'global', cap: 40 }))
+    expect(res.status).toBe(200)
+    expect(upserts[0].table).toBe('app_settings')
+    expect(upserts[0].row).toMatchObject({ key: 'ai_daily_cap', value: { cap: 40 }, updated_by: 'boss@x.com' })
+  })
+  it('saves an athlete limit and clears it with null', async () => {
+    await putLimit(json('PUT', { scope: 'user', userId: uid, cap: 0 }))
+    expect(upserts[0]).toMatchObject({ table: 'ai_user_limits', row: { user_id: uid, daily_cap: 0 } })
+    await putLimit(json('PUT', { scope: 'user', userId: uid, cap: null }))
+    expect(deletes).toEqual([{ table: 'ai_user_limits', filters: { user_id: uid } }])
+  })
+  it('rejects a bad body with 400', async () => {
+    expect((await putLimit(json('PUT', { scope: 'global', cap: -3 }))).status).toBe(400)
+    expect((await putLimit(json('PUT', { scope: 'user', userId: 'x', cap: 3 }))).status).toBe(400)
   })
 })

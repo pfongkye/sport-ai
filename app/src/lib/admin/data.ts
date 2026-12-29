@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { AI_PROVIDERS, keyHint } from '@/lib/ai/settings-validation'
 import { SYSTEM_KEY_ENV, systemKeyFor, systemKeySource, type SystemKeySource } from '@/lib/ai/system-keys'
 import { envAllowedEmails } from '@/lib/auth/allow-list'
+import { readGlobalCap, usageDay } from '@/lib/ai/usage-limit'
 import { normalizeEmail } from '@/lib/features/server'
 import { FEATURES, type Feature } from '@/lib/features/types'
 import type { AIProvider } from '@/types/database'
@@ -24,6 +25,10 @@ export interface AthleteAccess {
   /** The athlete saved their own AI key, which overrides the global one. */
   ownKeyProvider: AIProvider | null
   features: Record<Feature, boolean>
+  /** Per-athlete daily AI limit, null when the global one applies. */
+  aiCap: number | null
+  /** AI requests counted today (UTC). */
+  aiUsedToday: number
 }
 
 /** Call `primeSystemKeys()` first so the portal keys are in the snapshot. */
@@ -54,10 +59,14 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
     if (data.users.length < PER_PAGE) break
   }
 
-  const [{ data: grants }, { data: settings }] = await Promise.all([
+  const [{ data: grants }, { data: settings }, { data: caps }, { data: usage }] = await Promise.all([
     admin.from('feature_access').select('email, feature'),
     admin.from('user_settings').select('user_id, ai_provider, ai_api_key_enc'),
+    admin.from('ai_user_limits').select('user_id, daily_cap'),
+    admin.from('ai_usage').select('user_id, calls').eq('day', usageDay()),
   ])
+  const capByUser = new Map((caps ?? []).map((c) => [c.user_id, c.daily_cap]))
+  const usedByUser = new Map((usage ?? []).map((u) => [u.user_id, u.calls]))
   const granted = new Set((grants ?? []).map((g) => `${g.email}:${g.feature}`))
   const own = new Map((settings ?? []).filter((s) => s.ai_api_key_enc).map((s) => [s.user_id, s.ai_provider]))
 
@@ -74,6 +83,8 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
         userId: u?.id ?? null,
         lastSignInAt: u?.last_sign_in_at ?? null,
         ownKeyProvider: (u && own.get(u.id)) || null,
+        aiCap: (u && capByUser.get(u.id)) ?? null,
+        aiUsedToday: (u && usedByUser.get(u.id)) || 0,
         features: Object.fromEntries(
           FEATURES.map((f) => [f, granted.has(`${email}:${f}`)])
         ) as AthleteAccess['features'],
@@ -96,4 +107,9 @@ export async function allowListView(): Promise<AllowListView> {
   const saved = (data ?? []).map((r) => ({ email: r.email, addedBy: r.added_by }))
   const env = [...envAllowedEmails()].sort()
   return { saved, env, open: saved.length === 0 && env.length === 0 }
+}
+
+/** Global daily AI limit shown in the portal (null: unlimited or the table is missing). */
+export async function globalAiCap(): Promise<number | null> {
+  return readGlobalCap(true).catch(() => null)
 }

@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 123. AI usage limits: one claim per user-facing AI request, only on the global key, fail open
+
+- Migration `033_ai_usage_limits.sql` (applied MANUALLY): `app_settings` (key/value, global cap under key `ai_daily_cap` as `{cap}`), `ai_user_limits` (per athlete, 0 blocks AI), `ai_usage` (per athlete and UTC day) and `claim_ai_call(user, cap, day)`, an atomic single-statement upsert that increments only while `calls < cap`. All service role only.
+- `lib/ai/usage-limit.ts` `enforceAiLimit(userId)` is called right after the 401 check in `ai/chat`, `activities/[id]/insight` (POST), `plan/generate`, `plan/replan` and `ai/voice/transcribe`; it answers 429 `api.aiLimitReached`. A new AI route that spends the global key should call it too. Athletes with `user_settings.ai_api_key_enc` are never counted. Not counted on purpose: nutrition analysis (own cap), `weekly-habits` cron, memory backfill, notes (embedding only).
+- FAIL OPEN: a missing table or function (033 not applied) or any database error lets the request through and logs `[ai/usage-limit]`. A cost cap must not take the app down. The global value is cached 30 s per instance (`invalidateGlobalCap` after a portal write), the per-athlete value is read on each call.
+- e2e: the stub's `claim_ai_call` always answers true, so the 429 path is unit-tested only (`usage-limit.test.ts`). The global limit is one shared value in the stub, so `admin-ai-limits.spec.ts` edits it from the desktop project only.
+
 ### 122. Login allow-list = `ALLOWED_EMAILS` union the `allowed_emails` table, cached 30 s, admins always in
 
 - `lib/auth/allow-list.ts` is async (`isEmailAllowed`, `allowListEnabled`) and queries `allowed_emails` (migration 032) through a 30 s per-instance snapshot, because the proxy runs it on every page request. Both sources empty means the list is OFF (everyone with a Google login), as before. `ADMIN_EMAILS` can always sign in, so an admin cannot lock themselves out from the portal.

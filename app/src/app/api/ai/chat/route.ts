@@ -1,3 +1,4 @@
+import { enforceAiLimit } from '@/lib/ai/usage-limit'
 import type { ModelMessage } from 'ai'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { enabledFeatures } from '@/lib/features/server'
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 })
+  const aiLimited = await enforceAiLimit(user.id)
+  if (aiLimited) return aiLimited
 
   let body: { messages?: ChatMessage[]; sessionId?: string }
   try {

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { parseCapField, saveCap } from '@/components/admin/ai-limits'
 import { http } from '@/lib/http'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { FEATURES, type Feature } from '@/lib/features/types'
@@ -52,6 +53,20 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
     }
   }
 
+  async function setCap(row: AthleteAccess, text: string) {
+    const cap = parseCapField(text)
+    if (cap === undefined) {
+      setError(t('admin.limits.invalid'))
+      return
+    }
+    setBusy(`cap:${row.email}`)
+    setError(null)
+    const failure = await saveCap({ scope: 'user', userId: row.userId, cap }, t('admin.limits.error'))
+    setBusy(null)
+    if (failure) setError(failure)
+    else setRows((all) => all.map((r) => (r.email === row.email ? { ...r, aiCap: cap } : r)))
+  }
+
   async function add(e: React.FormEvent) {
     e.preventDefault()
     const email = newEmail.trim().toLowerCase()
@@ -62,7 +77,7 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
     setError(null)
     if (!rows.some((r) => r.email === email)) {
       const blank = Object.fromEntries(FEATURES.map((f) => [f, false])) as AthleteAccess['features']
-      setRows((all) => [...all, { email, userId: null, lastSignInAt: null, ownKeyProvider: null, features: blank }].sort((a, b) => a.email.localeCompare(b.email)))
+      setRows((all) => [...all, { email, userId: null, lastSignInAt: null, ownKeyProvider: null, aiCap: null, aiUsedToday: 0, features: blank }].sort((a, b) => a.email.localeCompare(b.email)))
     }
     setNewEmail('')
     setQuery(email)
@@ -150,11 +165,59 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
                     )
                   })}
                 </div>
+                {r.userId && (
+                  <div className="space-y-1">
+                    {r.ownKeyProvider ? (
+                      <p className="text-xs text-[var(--muted-foreground)]">{t('admin.limits.ownKeyNote')}</p>
+                    ) : (
+                      <CapField row={r} busy={busy !== null} onSave={(text) => void setCap(r, text)} />
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Per-athlete daily AI limit: empty uses the limit for every athlete. */
+function CapField({ row, busy, onSave }: { row: AthleteAccess; busy: boolean; onSave: (text: string) => void }) {
+  const t = useT()
+  const [text, setText] = useState(row.aiCap === null ? '' : String(row.aiCap))
+  const id = `admin-cap-${row.email}`
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave(text)
+      }}
+      className="space-y-1"
+    >
+      <label htmlFor={id} className="text-xs font-medium text-[var(--foreground)]">
+        {t('admin.limits.userLabel')}
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          inputMode="numeric"
+          value={text}
+          disabled={busy}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t('admin.limits.placeholder')}
+          autoComplete="off"
+          className="min-h-11 flex-1"
+        />
+        <Button type="submit" variant="outline" disabled={busy} className="min-h-11">
+          {t('admin.limits.save')}
+        </Button>
+      </div>
+      <p className="text-xs text-[var(--muted-foreground)]">
+        {t('admin.limits.userHelp')} {t('admin.limits.usedToday', { count: String(row.aiUsedToday) })}
+      </p>
+    </form>
   )
 }

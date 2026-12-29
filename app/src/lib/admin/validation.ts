@@ -40,3 +40,23 @@ export function parseAllowedEmailInput(body: unknown): AllowedEmailInput {
   if (email.length > 254 || !EMAIL_RE.test(email)) return { ok: false }
   return { ok: true, email, allowed: b.allowed }
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const MAX_DAILY_CAP = 100000
+
+export type LimitInput =
+  | { ok: true; scope: 'global'; cap: number | null }
+  | { ok: true; scope: 'user'; userId: string; cap: number | null }
+  | { ok: false }
+
+/** `{ scope: 'global' | 'user', userId?, cap }`. `cap` is a whole number from 0 to 100000, or null to clear it. */
+export function parseLimitInput(body: unknown): LimitInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const cap = b.cap
+  if (cap !== null && (typeof cap !== 'number' || !Number.isInteger(cap) || cap < 0 || cap > MAX_DAILY_CAP)) return { ok: false }
+  if (b.scope === 'global') return { ok: true, scope: 'global', cap }
+  if (b.scope === 'user' && typeof b.userId === 'string' && UUID_RE.test(b.userId)) {
+    return { ok: true, scope: 'user', userId: b.userId.toLowerCase(), cap }
+  }
+  return { ok: false }
+}

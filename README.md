@@ -414,7 +414,12 @@ top of Settings on mobile.
   counts: who may sign in is the variable plus the table, so a deploy that sets it stays locked down.
   Both empty means everyone with a Google login can sign in. Admins can always sign in. Removing an email
   ends that athlete's session within 30 seconds.
-- Requires migrations `031_admin_portal.sql` (keys, module access) and `032_allowed_emails.sql` (allow-list). Without it the portal shows an error on save and the app uses
+- **AI usage limits**: a daily cap on AI requests per athlete (UTC day), global or per athlete. It protects
+  the global key, so athletes with their own key are never capped. Empty means no limit, 0 blocks AI. Counted:
+  coach messages, activity insight, plan generation, replan preview, voice transcription. Not counted: nutrition
+  analysis (its own `NUTRITION_ANALYZE_DAILY_CAP`), the weekly cron, the memory backfill. A reached cap answers 429.
+- Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
+  `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.
 
 ### Module access (routes, nutrition)

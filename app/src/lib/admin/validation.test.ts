@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFeatureInput, parseGlobalKeyInput } from './validation'
+import { parseFeatureInput, parseGlobalKeyInput, parseLimitInput } from './validation'
 
 describe('parseFeatureInput', () => {
   it('accepts a valid body and lowercases the email', () => {
@@ -30,5 +30,27 @@ describe('parseGlobalKeyInput', () => {
   })
   it.each(['', '   ', 'short', 'has space inside', undefined, 42])('rejects the key %j', (apiKey) => {
     expect(parseGlobalKeyInput({ provider: 'openai', apiKey })).toEqual({ ok: false, error: 'key' })
+  })
+})
+
+describe('parseLimitInput', () => {
+  const id = '3f8c0a1e-5b7d-4c2a-9e11-0a1b2c3d4e5f'
+  it('accepts a global cap, a user cap and null', () => {
+    expect(parseLimitInput({ scope: 'global', cap: 40 })).toEqual({ ok: true, scope: 'global', cap: 40 })
+    expect(parseLimitInput({ scope: 'global', cap: null })).toEqual({ ok: true, scope: 'global', cap: null })
+    expect(parseLimitInput({ scope: 'user', userId: id.toUpperCase(), cap: 0 })).toEqual({ ok: true, scope: 'user', userId: id, cap: 0 })
+  })
+  it.each([
+    [{ scope: 'global', cap: -1 }],
+    [{ scope: 'global', cap: 100001 }],
+    [{ scope: 'global', cap: 1.5 }],
+    [{ scope: 'global', cap: '5' }],
+    [{ scope: 'global' }],
+    [{ scope: 'user', cap: 5 }],
+    [{ scope: 'user', userId: 'abc', cap: 5 }],
+    [{ scope: 'org', cap: 5 }],
+    [null],
+  ])('rejects %j', (body) => {
+    expect(parseLimitInput(body).ok).toBe(false)
   })
 })
