@@ -65,7 +65,17 @@ const ADMIN_USERS = [
     email: `athlete-${n}@example.com`,
     last_sign_in_at: null,
   })),
+  // Athletes with their own AI key (reset in admin-athlete-actions.spec.ts), one per project.
+  ...['mobile-360x800', 'mobile-390x844', 'desktop-1280x800'].map((n, i) => ({
+    id: `00000000-0000-4000-8000-00000000002${i}`,
+    email: `keyed-${n}@example.com`,
+    last_sign_in_at: '2026-04-20T09:00:00Z',
+  })),
 ]
+/** user id -> banned_until (auth admin updateUserById with ban_duration). */
+const banned = new Map()
+/** ids of athletes whose user_settings still has an own API key (cleared by a PATCH from the service role). */
+const keyed = new Set(ADMIN_USERS.filter((u) => u.email.startsWith('keyed-')).map((u) => u.id))
 const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
 const MANY_TOKEN_PREFIX = 'e2e-many-'
 const isPlanToken = (t) => t.startsWith(PLAN_TOKEN_PREFIX)
@@ -115,7 +125,24 @@ http
     }
     if (p === '/auth/v1/logout') return send(res, 204)
     if (p === '/auth/v1/admin/users' && req.method === 'GET') {
-      return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
+      return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
+    }
+    const adminUser = p.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/)
+    if (adminUser) {
+      const u = ADMIN_USERS.find((x) => x.id === adminUser[1])
+      if (!u) return send(res, 404, { code: 404, error_code: 'user_not_found', msg: 'User not found' })
+      if (req.method === 'GET') return send(res, 200, { ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated' })
+      if (req.method === 'PUT') {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          const { ban_duration } = JSON.parse(raw || '{}')
+          if (ban_duration === 'none') banned.delete(u.id)
+          else if (ban_duration) banned.set(u.id, '2126-01-01T00:00:00Z')
+          send(res, 200, { ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated' })
+        })
+        return
+      }
     }
     if (p === '/rest/v1/rpc/claim_ai_call') return send(res, 200, true)
     if (p === '/rest/v1/rpc/encrypt_api_key' || p === '/rest/v1/rpc/decrypt_api_key') {
@@ -221,6 +248,15 @@ http
           send(res, 200, single ? merged[0] : merged)
         })
         return
+      }
+      if (req.method === 'PATCH' && table === 'user_settings' && token === 'e2e-service-key') {
+        // Admin reset of an athlete's AI settings: forget the own key of the filtered user.
+        const id = (url.searchParams.get('user_id') ?? '').replace(/^eq\./, '')
+        keyed.delete(id)
+        return send(res, 200, [{ user_id: id }])
+      }
+      if (req.method === 'GET' && table === 'user_settings' && token === 'e2e-service-key') {
+        return send(res, 200, [...keyed].map((id) => ({ user_id: id, ai_provider: 'openai', ai_api_key_enc: 'enc:x' })))
       }
       if (req.method === 'PATCH' && table === 'user_settings') {
         let raw = ''

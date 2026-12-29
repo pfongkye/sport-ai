@@ -42,6 +42,22 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
+  // Disabled account (banned in the admin portal): stop an existing session at once, API included.
+  if (user?.banned_until && Date.parse(user.banned_until) > Date.now()) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Account disabled' }, { status: 403 })
+    }
+    // Stay on the login page (it shows the message) instead of bouncing to the dashboard and back.
+    if (pathname.startsWith('/login')) return supabaseResponse
+    await supabase.auth.signOut()
+    const url = new URL('/login', resolvePublicOrigin(request.headers, request.url))
+    url.searchParams.set('error', 'account_disabled')
+    const redirect = NextResponse.redirect(url)
+    // Carry the cookies signOut cleared, otherwise the browser keeps the session.
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+    return redirect
+  }
+
   // Behind a proxy/tunnel (ngrok), request.nextUrl may carry the internal host
   // (localhost:3000) instead of the public one. Build redirect URLs against the
   // forwarded host so we don't bounce users off the tunnel back to localhost.

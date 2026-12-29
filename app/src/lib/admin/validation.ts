@@ -60,3 +60,15 @@ export function parseLimitInput(body: unknown): LimitInput {
   }
   return { ok: false }
 }
+
+export const ATHLETE_ACTIONS = ['disable', 'enable', 'reset_ai'] as const
+export type AthleteAction = (typeof ATHLETE_ACTIONS)[number]
+export type AthleteActionInput = { ok: true; userId: string; action: AthleteAction } | { ok: false }
+
+/** `{ userId, action }` with `action` one of disable, enable, reset_ai. */
+export function parseAthleteActionInput(body: unknown): AthleteActionInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (typeof b.userId !== 'string' || !UUID_RE.test(b.userId)) return { ok: false }
+  if (typeof b.action !== 'string' || !(ATHLETE_ACTIONS as readonly string[]).includes(b.action)) return { ok: false }
+  return { ok: true, userId: b.userId.toLowerCase(), action: b.action as AthleteAction }
+}

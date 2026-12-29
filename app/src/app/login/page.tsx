@@ -46,7 +46,9 @@ export default async function LoginPage({
               ? t('login.authFailed')
               : error === 'not_allowed'
                 ? t('login.notAllowed')
-                : decodeURIComponent(error)}
+                : error === 'account_disabled'
+                  ? t('login.accountDisabled')
+                  : decodeURIComponent(error)}
           </div>
         )}
 

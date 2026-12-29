@@ -67,6 +67,28 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
     else setRows((all) => all.map((r) => (r.email === row.email ? { ...r, aiCap: cap } : r)))
   }
 
+  async function act(row: AthleteAccess, action: 'disable' | 'enable' | 'reset_ai'): Promise<string | null> {
+    try {
+      const res = await http('/api/admin/athletes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: row.userId, action }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+        return typeof body?.error === 'string' && body.error.trim() ? body.error : t('admin.athlete.error')
+      }
+      setRows((all) =>
+        all.map((r) =>
+          r.email !== row.email ? r : action === 'reset_ai' ? { ...r, ownKeyProvider: null } : { ...r, disabled: action === 'disable' }
+        )
+      )
+      return null
+    } catch {
+      return t('settings.ai.networkError')
+    }
+  }
+
   async function add(e: React.FormEvent) {
     e.preventDefault()
     const email = newEmail.trim().toLowerCase()
@@ -77,7 +99,7 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
     setError(null)
     if (!rows.some((r) => r.email === email)) {
       const blank = Object.fromEntries(FEATURES.map((f) => [f, false])) as AthleteAccess['features']
-      setRows((all) => [...all, { email, userId: null, lastSignInAt: null, ownKeyProvider: null, aiCap: null, aiUsedToday: 0, features: blank }].sort((a, b) => a.email.localeCompare(b.email)))
+      setRows((all) => [...all, { email, userId: null, lastSignInAt: null, ownKeyProvider: null, aiCap: null, aiUsedToday: 0, disabled: false, isAdmin: false, features: blank }].sort((a, b) => a.email.localeCompare(b.email)))
     }
     setNewEmail('')
     setQuery(email)
@@ -137,7 +159,14 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
             {shown.map((r) => (
               <li key={r.email} data-testid="admin-athlete" data-email={r.email} className="py-3 space-y-2">
                 <div>
-                  <p className="text-sm font-medium text-[var(--foreground)] break-all">{r.email}</p>
+                  <p className="text-sm font-medium text-[var(--foreground)] break-all">
+                    {r.email}
+                    {r.disabled && (
+                      <span data-testid="admin-disabled-badge" className="ml-2 rounded bg-[var(--destructive)]/15 px-1.5 py-0.5 text-xs text-[var(--destructive)]">
+                        {t('admin.athlete.disabledBadge')}
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-[var(--muted-foreground)]">
                     {r.lastSignInAt
                       ? t('admin.access.lastSignIn', { date: new Date(r.lastSignInAt).toLocaleDateString(locale) })
@@ -172,6 +201,7 @@ export function AthleteAccessList({ initial }: { initial: AthleteAccess[] }) {
                     ) : (
                       <CapField row={r} busy={busy !== null} onSave={(text) => void setCap(r, text)} />
                     )}
+                    <AthleteActions row={r} onAct={(action) => act(r, action)} />
                   </div>
                 )}
               </li>
@@ -219,5 +249,73 @@ function CapField({ row, busy, onSave }: { row: AthleteAccess; busy: boolean; on
         {t('admin.limits.userHelp')} {t('admin.limits.usedToday', { count: String(row.aiUsedToday) })}
       </p>
     </form>
+  )
+}
+
+type Pending = 'disable' | 'enable' | 'reset_ai'
+
+/** Disable or enable the account, reset AI settings. Each action asks for a confirmation first. */
+function AthleteActions({ row, onAct }: { row: AthleteAccess; onAct: (action: Pending) => Promise<string | null> }) {
+  const t = useT()
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+
+  async function confirm() {
+    if (!pending) return
+    setBusy(true)
+    const error = await onAct(pending)
+    setBusy(false)
+    setPending(null)
+    setMessage(error ? { text: error, error: true } : { text: t('admin.athlete.done'), error: false })
+  }
+
+  const confirmText =
+    pending === 'disable'
+      ? t('admin.athlete.confirmDisable', { email: row.email })
+      : pending === 'enable'
+        ? t('admin.athlete.confirmEnable', { email: row.email })
+        : pending === 'reset_ai'
+          ? t('admin.athlete.confirmReset', { email: row.email })
+          : null
+
+  return (
+    <div className="space-y-2 pt-1" data-testid="admin-athlete-actions">
+      {pending ? (
+        <div role="alertdialog" aria-label={confirmText ?? ''} className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--muted)] p-3">
+          <p className="text-xs text-[var(--foreground)]">{confirmText}</p>
+          <div className="flex gap-2">
+            <Button type="button" disabled={busy} className="min-h-11" onClick={() => void confirm()}>
+              {t('admin.athlete.confirm')}
+            </Button>
+            <Button type="button" variant="outline" disabled={busy} className="min-h-11" onClick={() => setPending(null)}>
+              {t('admin.athlete.cancel')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setMessage(null); setPending('reset_ai') }}>
+            {t('admin.athlete.resetAi')}
+          </Button>
+          {row.disabled ? (
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => { setMessage(null); setPending('enable') }}>
+              {t('admin.athlete.enable')}
+            </Button>
+          ) : (
+            !row.isAdmin && (
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => { setMessage(null); setPending('disable') }}>
+                {t('admin.athlete.disable')}
+              </Button>
+            )
+          )}
+        </div>
+      )}
+      {message && (
+        <p role={message.error ? 'alert' : 'status'} className={`text-xs ${message.error ? 'text-[var(--destructive)]' : 'text-[var(--muted-foreground)]'}`}>
+          {message.text}
+        </p>
+      )}
+    </div>
   )
 }

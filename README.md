@@ -422,6 +422,9 @@ top of Settings on mobile.
   photo, habits). They apply to athletes who never changed their model (saved model still equals the built-in
   default of their provider); an athlete who picked a model keeps it and every role default is skipped. An
   athlete's own role override always wins. Settings still shows what the athlete saved, not the admin default.
+- **Account actions** (per athlete, each asks for a confirmation): disable or enable the account (auth ban,
+  no data deleted, an `ADMIN_EMAILS` account cannot be disabled) and reset AI settings (removes the athlete's
+  own key, provider and model choices). A disabled athlete is signed out on their next request (page or API).
 - Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
   `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.

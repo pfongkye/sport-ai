@@ -4,6 +4,7 @@ import { AI_PROVIDERS, keyHint } from '@/lib/ai/settings-validation'
 import { SYSTEM_KEY_ENV, systemKeyFor, systemKeySource, type SystemKeySource } from '@/lib/ai/system-keys'
 import { envAllowedEmails } from '@/lib/auth/allow-list'
 import { readGlobalCap, usageDay } from '@/lib/ai/usage-limit'
+import { isAdmin } from '@/lib/admin/admins'
 import { normalizeEmail } from '@/lib/features/server'
 import { FEATURES, type Feature } from '@/lib/features/types'
 import type { AIProvider } from '@/types/database'
@@ -29,6 +30,10 @@ export interface AthleteAccess {
   aiCap: number | null
   /** AI requests counted today (UTC). */
   aiUsedToday: number
+  /** The account is banned: it cannot sign in. */
+  disabled: boolean
+  /** The email is in ADMIN_EMAILS (cannot be disabled). */
+  isAdmin: boolean
 }
 
 /** Call `primeSystemKeys()` first so the portal keys are in the snapshot. */
@@ -51,11 +56,11 @@ const PER_PAGE = 200
 export async function listAthletes(): Promise<AthleteAccess[]> {
   const admin = await createAdminClient()
 
-  const users: { id: string; email: string; last_sign_in_at: string | null }[] = []
+  const users: { id: string; email: string; last_sign_in_at: string | null; banned_until: string | null }[] = []
   for (let page = 1; users.length < MAX_USERS; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGE })
     if (error) throw new Error('listUsers failed')
-    for (const u of data.users) if (u.email) users.push({ id: u.id, email: normalizeEmail(u.email), last_sign_in_at: u.last_sign_in_at ?? null })
+    for (const u of data.users) if (u.email) users.push({ id: u.id, email: normalizeEmail(u.email), last_sign_in_at: u.last_sign_in_at ?? null, banned_until: u.banned_until ?? null })
     if (data.users.length < PER_PAGE) break
   }
 
@@ -85,6 +90,8 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
         ownKeyProvider: (u && own.get(u.id)) || null,
         aiCap: (u && capByUser.get(u.id)) ?? null,
         aiUsedToday: (u && usedByUser.get(u.id)) || 0,
+        disabled: !!u?.banned_until && Date.parse(u.banned_until) > Date.now(),
+        isAdmin: isAdmin(email),
         features: Object.fromEntries(
           FEATURES.map((f) => [f, granted.has(`${email}:${f}`)])
         ) as AthleteAccess['features'],

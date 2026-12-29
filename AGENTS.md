@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 125. Disabling an athlete = GoTrue ban, enforced in the proxy on every request
+
+- `POST /api/admin/athletes {userId, action: disable|enable|reset_ai}` (admin only). `disable` calls `auth.admin.updateUserById(id, {ban_duration: '876000h'})`, `enable` uses `'none'`. Nothing is deleted. An email in `ADMIN_EMAILS` cannot be disabled (409), which also stops an admin from disabling themselves. `reset_ai` clears `ai_api_key_enc`, provider, model and the role columns, same as Settings > Remove key.
+- GoTrue refuses sign-in and token refresh for a banned user, but an access token already issued stays valid until it expires. So `lib/supabase/middleware.ts` also checks `user.banned_until` on every request: API routes answer 403 `Account disabled`, pages sign out and redirect to `/login?error=account_disabled` (the login page itself is left alone to avoid a redirect loop). Covered by `middleware.test.ts`. NOT verified against a real GoTrue that `GET /auth/v1/user` returns `banned_until` for a banned user; if it does not, the ban still takes effect at the next token refresh (about one hour).
+- e2e stub: `PUT /auth/v1/admin/users/:id` remembers bans, `keyed-<project>@` athletes start with an own key that a service-role PATCH on `user_settings` clears.
+
 ### 124. Admin default models: applied in `resolveUserAISettings`, settings screens opt out
 
 - Stored in `app_settings` key `ai_default_models` (`{[provider]: {default?, coach?, analyst?, nutrition?, meal?, habits?}}`, migration 033 table), 30 s per-instance snapshot (`lib/ai/default-models.ts`, `primeDefaultModels`), sanitized on read (unknown providers, keys and invalid ids are dropped so bad data never breaks a call).

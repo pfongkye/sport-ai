@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFeatureInput, parseGlobalKeyInput, parseLimitInput } from './validation'
+import { parseFeatureInput, parseGlobalKeyInput, parseLimitInput, parseAthleteActionInput } from './validation'
 
 describe('parseFeatureInput', () => {
   it('accepts a valid body and lowercases the email', () => {
@@ -52,5 +52,15 @@ describe('parseLimitInput', () => {
     [null],
   ])('rejects %j', (body) => {
     expect(parseLimitInput(body).ok).toBe(false)
+  })
+})
+
+describe('parseAthleteActionInput', () => {
+  const id = '3f8c0a1e-5b7d-4c2a-9e11-0a1b2c3d4e5f'
+  it.each(['disable', 'enable', 'reset_ai'])('accepts %s', (action) => {
+    expect(parseAthleteActionInput({ userId: id.toUpperCase(), action })).toEqual({ ok: true, userId: id, action })
+  })
+  it.each([[{ userId: id, action: 'delete' }], [{ userId: 'x', action: 'disable' }], [{ action: 'disable' }], [{ userId: id }], [null]])('rejects %j', (body) => {
+    expect(parseAthleteActionInput(body).ok).toBe(false)
   })
 })
