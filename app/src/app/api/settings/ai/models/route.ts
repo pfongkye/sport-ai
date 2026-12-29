@@ -39,7 +39,7 @@ export async function GET() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
   const roles = rolesForFeatures(await enabledFeatures(user.email))
-  const { settings } = await resolveUserAISettings(user.id)
+  const { settings } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   return NextResponse.json({ models: view(settings, roles) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -53,7 +53,7 @@ export async function PUT(request: Request) {
   } catch {
     return apiError('api.invalidJson', 400)
   }
-  const { settings } = await resolveUserAISettings(user.id)
+  const { settings } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const roles = rolesForFeatures(await enabledFeatures(user.email))
   const input = parseRoleModelsInput(body, settings?.ai_provider ?? 'openai', roles)
   if (!input.ok) {

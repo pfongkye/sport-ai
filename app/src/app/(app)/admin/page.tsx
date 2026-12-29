@@ -1,8 +1,10 @@
 import type { Metadata } from 'next'
 import { requireAdminPage } from '@/lib/admin/guard'
 import { allowListView, globalAiCap, globalKeys, listAthletes } from '@/lib/admin/data'
+import { invalidateDefaultModels, primeDefaultModels } from '@/lib/ai/default-models'
 import { primeSystemKeys, invalidateSystemKeys } from '@/lib/ai/system-keys'
 import { GlobalKeys } from '@/components/admin/global-keys'
+import { DefaultModels } from '@/components/admin/default-models'
 import { AiLimits } from '@/components/admin/ai-limits'
 import { AllowList } from '@/components/admin/allow-list'
 import { AthleteAccessList } from '@/components/admin/athlete-access'
@@ -20,6 +22,8 @@ export default async function AdminPage() {
   const { t } = await getT()
   invalidateSystemKeys()
   await primeSystemKeys()
+  invalidateDefaultModels()
+  const defaultModels = await primeDefaultModels()
   const [athletes, allowList, aiCap] = await Promise.all([listAthletes().catch(() => []), allowListView(), globalAiCap()])
 
   return (
@@ -37,6 +41,11 @@ export default async function AdminPage() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.allow.title')}</h2>
         <AllowList initial={allowList} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.models.title')}</h2>
+        <DefaultModels initial={defaultModels} />
       </section>
 
       <section className="space-y-3">

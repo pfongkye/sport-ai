@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 124. Admin default models: applied in `resolveUserAISettings`, settings screens opt out
+
+- Stored in `app_settings` key `ai_default_models` (`{[provider]: {default?, coach?, analyst?, nutrition?, meal?, habits?}}`, migration 033 table), 30 s per-instance snapshot (`lib/ai/default-models.ts`, `primeDefaultModels`), sanitized on read (unknown providers, keys and invalid ids are dropped so bad data never breaks a call).
+- Rule (`applyAdminDefaults` in `models.ts`, pure): only when the athlete's `ai_model` still equals the built-in `DEFAULT_MODELS[provider]`. The signup row always has a model, so "never changed it" can only be detected this way (an athlete who deliberately picked the built-in default is treated as not having chosen). Then `default` replaces `ai_model` and each empty role column takes the role default. Per-role overrides of the athlete always win.
+- `resolveUserAISettings(userId, { applyAdminDefaults: false })` returns what the athlete saved. The settings page and `api/settings/ai*` use it, otherwise saving Settings would copy the admin default into the athlete's row and stop following later changes. Every AI caller keeps the default (`true`).
+- Not checked: the meal role needs an image-capable model, the portal does not verify that (same as the athlete form); a wrong id fails at call time with `api.nutritionNoVision`.
+
 ### 123. AI usage limits: one claim per user-facing AI request, only on the global key, fail open
 
 - Migration `033_ai_usage_limits.sql` (applied MANUALLY): `app_settings` (key/value, global cap under key `ai_daily_cap` as `{cap}`), `ai_user_limits` (per athlete, 0 blocks AI), `ai_usage` (per athlete and UTC day) and `claim_ai_call(user, cap, day)`, an atomic single-statement upsert that increments only while `calls < cap`. All service role only.

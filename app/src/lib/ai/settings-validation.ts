@@ -1,5 +1,5 @@
 import type { AIProvider } from '@/types/database'
-import { AI_ROLES, DEFAULT_MODELS, type AIRole } from './models'
+import { AI_ROLES, DEFAULT_MODELS, DEFAULT_MODEL_KEYS, type AIRole, type DefaultModelKey } from './models'
 
 export const AI_PROVIDERS: readonly AIProvider[] = ['openai', 'anthropic', 'google', 'mistral', 'openrouter']
 
@@ -83,4 +83,34 @@ export function parseRoleModelsInput(
     models[role] = id
   }
   return { ok: true, models }
+}
+
+/** A model id is valid when it matches the charset, and a `vendor/model` id only for OpenRouter. */
+export function isValidModelId(id: string, provider: AIProvider): boolean {
+  return MODEL_RE.test(id) && (provider === 'openrouter' || !id.includes('/'))
+}
+
+export type DefaultModelsInput =
+  | { ok: true; provider: AIProvider; models: Partial<Record<DefaultModelKey, string>> }
+  | { ok: false; error: 'provider' | 'model' }
+
+/**
+ * `{ provider, models: { default?, coach?, analyst?, nutrition?, meal?, habits? } }`. A missing, null or blank
+ * value means "no default" and is left out. Anything else must be a valid model id for the provider.
+ */
+export function parseDefaultModelsInput(body: unknown): DefaultModelsInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (!isAIProvider(b.provider)) return { ok: false, error: 'provider' }
+  const raw = (b.models && typeof b.models === 'object' ? b.models : {}) as Record<string, unknown>
+  const models: Partial<Record<DefaultModelKey, string>> = {}
+  for (const key of DEFAULT_MODEL_KEYS) {
+    const v = raw[key]
+    if (v === undefined || v === null) continue
+    if (typeof v !== 'string') return { ok: false, error: 'model' }
+    const id = v.trim()
+    if (!id) continue
+    if (!isValidModelId(id, b.provider)) return { ok: false, error: 'model' }
+    models[key] = id
+  }
+  return { ok: true, provider: b.provider, models }
 }

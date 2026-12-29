@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/server', () => {
   const admin = {
     rpc: async (_fn: string, { key_text }: { key_text: string }) => ({ data: `enc:${key_text}`, error: null }),
     from: (table: string) => ({
-      select: () => Object.assign(Promise.resolve({ data: [], error: null }), { order: async () => ({ data: [], error: null }) }),
+      select: () => Object.assign(Promise.resolve({ data: [], error: null }), { order: async () => ({ data: [], error: null }), eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
       upsert: async (row: Record<string, unknown>) => (upserts.push({ table, row }), { error: dbError }),
       delete: () => {
         const filters: Record<string, string> = {}
@@ -33,6 +33,7 @@ vi.mock('@/lib/i18n/api-error', () => ({
 vi.mock('@/lib/ai/verify-openrouter-key', () => ({ verifyOpenRouterKey: async () => 'valid' }))
 
 import { PUT as putFeature } from './features/route'
+import { PUT as putModels } from './models/route'
 import { PUT as putLimit } from './limits/route'
 import { PUT as putAllowed } from './allowed-emails/route'
 import { PUT as putKey, DELETE as deleteKey, GET as getKeys } from './keys/route'
@@ -170,5 +171,24 @@ describe('PUT /api/admin/limits', () => {
   it('rejects a bad body with 400', async () => {
     expect((await putLimit(json('PUT', { scope: 'global', cap: -3 }))).status).toBe(400)
     expect((await putLimit(json('PUT', { scope: 'user', userId: 'x', cap: 3 }))).status).toBe(400)
+  })
+})
+
+describe('PUT /api/admin/models', () => {
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putModels(json('PUT', { provider: 'openai', models: { default: 'gpt-x' } }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('replaces the defaults of one provider in app_settings', async () => {
+    const res = await putModels(json('PUT', { provider: 'openai', models: { default: ' gpt-x ', coach: 'gpt-c', meal: '' } }))
+    expect(res.status).toBe(200)
+    expect(upserts[0]).toMatchObject({ table: 'app_settings', row: { key: 'ai_default_models', value: { openai: { default: 'gpt-x', coach: 'gpt-c' } }, updated_by: 'boss@x.com' } })
+    expect(await res.json()).toEqual({ defaults: { openai: { default: 'gpt-x', coach: 'gpt-c' } } })
+  })
+  it('rejects a bad provider or model id with 400', async () => {
+    expect((await putModels(json('PUT', { provider: 'cohere', models: {} }))).status).toBe(400)
+    expect((await putModels(json('PUT', { provider: 'openai', models: { coach: 'bad id' } }))).status).toBe(400)
+    expect(upserts).toEqual([])
   })
 })

@@ -418,6 +418,10 @@ top of Settings on mobile.
   the global key, so athletes with their own key are never capped. Empty means no limit, 0 blocks AI. Counted:
   coach messages, activity insight, plan generation, replan preview, voice transcription. Not counted: nutrition
   analysis (its own `NUTRITION_ANALYZE_DAILY_CAP`), the weekly cron, the memory backfill. A reached cap answers 429.
+- **Default models**: per provider, a default model and a model per role (coach, analyst, nutritionist, meal
+  photo, habits). They apply to athletes who never changed their model (saved model still equals the built-in
+  default of their provider); an athlete who picked a model keeps it and every role default is skipped. An
+  athlete's own role override always wins. Settings still shows what the athlete saved, not the admin default.
 - Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
   `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.

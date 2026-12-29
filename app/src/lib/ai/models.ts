@@ -104,6 +104,31 @@ export function modelForRole(
   return { provider, modelId: override || settings?.ai_model || DEFAULT_MODELS[provider] }
 }
 
+/** Model ids set by an admin per provider: `default` replaces `ai_model`, a role key replaces that role's model. */
+export type DefaultModelKey = 'default' | AIRole
+export const DEFAULT_MODEL_KEYS: readonly DefaultModelKey[] = ['default', ...AI_ROLES]
+export type AdminDefaultModels = Partial<Record<AIProvider, Partial<Record<DefaultModelKey, string>>>>
+
+/**
+ * Applies the admin's default models to an athlete who never changed their model, meaning their saved
+ * `ai_model` is still the built-in default of their provider (the signup row has it, so this is the only way
+ * to tell). An athlete who picked a model keeps it and every role default is skipped. Role columns the
+ * athlete left empty take the admin's role default. Pure, never mutates its input.
+ */
+export function applyAdminDefaults<T extends RoleSettings>(settings: T, defaults: AdminDefaultModels): T {
+  const provider: AIProvider = settings.ai_provider ?? 'openai'
+  const d = defaults[provider]
+  if (!d) return settings
+  if ((settings.ai_model ?? DEFAULT_MODELS[provider]) !== DEFAULT_MODELS[provider]) return settings
+  const out: T = { ...settings }
+  if (d.default) out.ai_model = d.default
+  for (const role of AI_ROLES) {
+    const column = ROLE_COLUMNS[role]
+    if (!out[column]?.trim() && d[role]) out[column] = d[role]
+  }
+  return out
+}
+
 /** Suggestions for a role. Meal photos need image input, so on OpenRouter only the ids flagged "photos" are listed. */
 export function suggestionsForRole(provider: AIProvider, role: AIRole) {
   const all = AVAILABLE_MODELS[provider]

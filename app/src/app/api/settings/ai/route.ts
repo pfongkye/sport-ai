@@ -43,7 +43,7 @@ function failure(label: string, c: ClassifiedError, error: { code?: string | nul
 export async function GET() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
-  const { settings, userApiKey } = await resolveUserAISettings(user.id)
+  const { settings, userApiKey } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const provider = settings?.ai_provider ?? 'openai'
   const hasKey = !!settings?.ai_api_key_enc
   return NextResponse.json(view(provider, settings?.ai_model ?? DEFAULT_MODELS[provider], userApiKey, hasKey), {
@@ -70,7 +70,7 @@ export async function PUT(request: Request) {
   // A saved key belongs to the saved provider and must never go to another vendor. Switching
   // provider with a saved key and no new key is refused (nothing is written, the key is kept).
   // With no saved key the system key of the chosen provider is used, so the switch is allowed.
-  const { settings: before } = await resolveUserAISettings(user.id)
+  const { settings: before } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const providerChanged = !!before && before.ai_provider !== input.provider
   if (!input.apiKey && before?.ai_api_key_enc && providerChanged) {
     return apiError('api.aiKeyRequiredOnSwitch', 409)
@@ -110,7 +110,7 @@ export async function PUT(request: Request) {
   if (error) return failure('save failed', classifySaveError(error, 'save'), error, input.apiKey)
   if (!saved) return failure('save failed', ROW_MISSING, { code: null, message: 'no user_settings row' })
   const hasKey = !!saved.ai_api_key_enc
-  const key = input.apiKey ?? (hasKey ? (await resolveUserAISettings(user.id)).userApiKey : null)
+  const key = input.apiKey ?? (hasKey ? (await resolveUserAISettings(user.id, { applyAdminDefaults: false })).userApiKey : null)
   return NextResponse.json(view(saved.ai_provider, saved.ai_model, key, hasKey, verified), {
     headers: { 'Cache-Control': 'no-store' },
   })

@@ -3,6 +3,8 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createAdminClient } from '@/lib/supabase/server'
 import { primeSystemKeys, systemKeyFor } from './system-keys'
+import { primeDefaultModels } from './default-models'
+import { applyAdminDefaults } from './models'
 import type { AIProvider, UserSettings } from '@/types/database'
 
 export { DEFAULT_MODELS, AVAILABLE_MODELS, modelForRole } from './models'
@@ -11,7 +13,11 @@ export { DEFAULT_MODELS, AVAILABLE_MODELS, modelForRole } from './models'
  * Fetches user AI settings and decrypts their API key server-side.
  * Returns null for userApiKey if the user hasn't configured one.
  */
-export async function resolveUserAISettings(userId: string): Promise<{
+export async function resolveUserAISettings(
+  userId: string,
+  /** `applyAdminDefaults: false` returns what the athlete saved, for the settings screens that edit it. */
+  opts: { applyAdminDefaults?: boolean } = {}
+): Promise<{
   settings: UserSettings | null
   userApiKey: string | null
 }> {
@@ -28,7 +34,10 @@ export async function resolveUserAISettings(userId: string): Promise<{
   if (missingColumn(error)) ({ data, error } = await read(`${base}, ${roles026}`))
   // Migration 026 (per-role models) not applied yet: keep everything else working without overrides.
   if (missingColumn(error)) ({ data, error } = await read(base))
-  const settings = data as unknown as UserSettings | null
+  let settings = data as unknown as UserSettings | null
+  if (settings && opts.applyAdminDefaults !== false) {
+    settings = applyAdminDefaults(settings, await primeDefaultModels())
+  }
 
   if (error || !settings) {
     return { settings: null, userApiKey: null }
