@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       // just created by exchangeCodeForSession, so we must tear it down — sign
       // out (clears the cookie) AND delete the freshly-created auth.users row so
       // no orphaned account/profile lingers for a rejected sign-in.
-      if (user && !isEmailAllowed(user.email)) {
+      if (user && !(await isEmailAllowed(user.email))) {
         console.warn('[auth/callback] rejected sign-in — not on allow-list:', user.email)
         await supabase.auth.signOut()
         try {

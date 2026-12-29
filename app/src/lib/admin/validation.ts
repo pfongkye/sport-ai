@@ -29,3 +29,14 @@ export function parseGlobalKeyInput(body: unknown): GlobalKeyInput {
   if (!parsed.ok || !parsed.apiKey) return { ok: false, error: 'key' }
   return { ok: true, provider: b.provider, apiKey: parsed.apiKey }
 }
+
+export type AllowedEmailInput = { ok: true; email: string; allowed: boolean } | { ok: false }
+
+/** `{ email, allowed }` for the login allow-list. */
+export function parseAllowedEmailInput(body: unknown): AllowedEmailInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (typeof b.email !== 'string' || typeof b.allowed !== 'boolean') return { ok: false }
+  const email = b.email.trim().toLowerCase()
+  if (email.length > 254 || !EMAIL_RE.test(email)) return { ok: false }
+  return { ok: true, email, allowed: b.allowed }
+}

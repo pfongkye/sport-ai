@@ -2,6 +2,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/server'
 import { AI_PROVIDERS, keyHint } from '@/lib/ai/settings-validation'
 import { SYSTEM_KEY_ENV, systemKeyFor, systemKeySource, type SystemKeySource } from '@/lib/ai/system-keys'
+import { envAllowedEmails } from '@/lib/auth/allow-list'
 import { normalizeEmail } from '@/lib/features/server'
 import { FEATURES, type Feature } from '@/lib/features/types'
 import type { AIProvider } from '@/types/database'
@@ -78,4 +79,21 @@ export async function listAthletes(): Promise<AthleteAccess[]> {
         ) as AthleteAccess['features'],
       }
     })
+}
+
+export interface AllowListView {
+  /** Emails saved in the portal. */
+  saved: { email: string; addedBy: string | null }[]
+  /** Emails from the ALLOWED_EMAILS variable (read-only here). */
+  env: string[]
+  /** Everyone with a Google login may sign in because both lists are empty. */
+  open: boolean
+}
+
+export async function allowListView(): Promise<AllowListView> {
+  const admin = await createAdminClient()
+  const { data } = await admin.from('allowed_emails').select('email, added_by').order('email')
+  const saved = (data ?? []).map((r) => ({ email: r.email, addedBy: r.added_by }))
+  const env = [...envAllowedEmails()].sort()
+  return { saved, env, open: saved.length === 0 && env.length === 0 }
 }

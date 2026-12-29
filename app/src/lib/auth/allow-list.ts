@@ -1,49 +1,106 @@
+import 'server-only'
+import { createAdminClient } from '@/lib/supabase/server'
+import { isAdmin } from '@/lib/admin/admins'
+
 /**
- * App-level login allow-list (exact emails).
+ * Login allow-list (exact emails, case-insensitive).
  *
- * Google OAuth itself has no per-user allow-list, so access control lives here:
- * only emails present in ALLOWED_EMAILS may use the app. Enforced in the OAuth
- * callback (reject + delete the just-created user) AND re-checked in middleware
- * (so removing someone from the list locks out their existing session too).
+ * Google OAuth has no per-user allow-list, so access control lives here. Enforced in the OAuth callback
+ * (reject + delete the just-created user) AND re-checked in the proxy (removing someone locks out their
+ * existing session too).
  *
- * ALLOWED_EMAILS is a comma/whitespace-separated, server-only env var, e.g.
- *   ALLOWED_EMAILS="a@example.com, b@example.com"
- * Matching is exact and case-insensitive.
+ * Who may sign in = `ALLOWED_EMAILS` (comma/whitespace separated env variable) UNION the `allowed_emails`
+ * table edited in the admin portal (migration 032). The union keeps a deploy that still sets the variable
+ * locked down. Rules:
+ *  - Both empty: the allow-list is OFF and everyone with a Google login is allowed (local dev, unchanged).
+ *  - Emails in `ADMIN_EMAILS` are always allowed, so an admin cannot lock themselves out.
+ *  - Table missing (migration 032 not applied): only the env variable counts, as before.
+ *  - Table unreadable for another reason: the last snapshot is kept for up to 5 minutes; with none, only
+ *    env-listed emails and admins are allowed (fail closed).
  *
- * NOTE: this is the near-term solution. The long-term plan is a DB-backed
- * allowed_emails table editable without a redeploy (see AGENTS.md / README).
- *
- * Fail-closed vs fail-open: if ALLOWED_EMAILS is UNSET or empty, the allow-list
- * is DISABLED (everyone with a valid Google login is allowed). This keeps local
- * dev frictionless. Set the var to turn gating on. If you want it always-on,
- * flip `allowListEnabled` to throw when unset.
+ * The table is cached per server instance for 30 seconds, so the proxy does not query on every request.
  */
 
-/** Parse the env var into a normalized Set of allowed emails. */
-function parseAllowedEmails(): Set<string> {
-  const raw = process.env.ALLOWED_EMAILS ?? ''
+const TTL_MS = 30_000
+const STALE_MS = 5 * 60_000
+
+type Snapshot = { emails: Set<string>; at: number }
+let snapshot: Snapshot | null = null
+let loadedAt = 0
+let inflight: Promise<void> | null = null
+
+export function parseList(raw: string | undefined): Set<string> {
   return new Set(
-    raw
+    (raw ?? '')
       .split(/[,\s]+/)
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean)
   )
 }
 
-/** True when an allow-list is configured (non-empty). When false, all allowed. */
-export function allowListEnabled(): boolean {
-  return parseAllowedEmails().size > 0
+/** Emails listed in the ALLOWED_EMAILS variable. */
+export function envAllowedEmails(): Set<string> {
+  return parseList(process.env.ALLOWED_EMAILS)
+}
+
+async function load(): Promise<void> {
+  try {
+    const admin = await createAdminClient()
+    const { data, error } = await admin.from('allowed_emails').select('email')
+    if (!error && data) {
+      snapshot = { emails: new Set(data.map((r) => r.email.toLowerCase())), at: Date.now() }
+    } else if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
+      snapshot = { emails: new Set(), at: Date.now() } // migration 032 not applied: env only
+    }
+  } catch {
+    // keep the previous snapshot
+  }
+  loadedAt = Date.now()
+}
+
+/** Emails in the table, or null when it has never been read and cannot be now. */
+async function dbEmails(): Promise<Set<string> | null> {
+  if (Date.now() - loadedAt >= TTL_MS) {
+    inflight ??= load().finally(() => {
+      inflight = null
+    })
+    await inflight
+  }
+  if (snapshot && Date.now() - snapshot.at < STALE_MS) return snapshot.emails
+  return null
+}
+
+/** Forgets the snapshot so the next check reads the table. Called after a portal write. */
+export function invalidateAllowList(): void {
+  loadedAt = 0
+}
+
+/** True when an allow-list is configured (env or table). */
+export async function allowListEnabled(): Promise<boolean> {
+  const db = await dbEmails()
+  return envAllowedEmails().size > 0 || db === null || db.size > 0
 }
 
 /**
  * Is this email permitted to use the app?
- * - No allow-list configured → everyone allowed (returns true).
- * - Allow-list configured → exact, case-insensitive membership.
- * - Missing/empty email with an active allow-list → denied.
+ * - Admins: always.
+ * - No allow-list configured: everyone (true).
+ * - Allow-list configured: exact, case-insensitive membership of env or table. A missing email is denied.
  */
-export function isEmailAllowed(email: string | null | undefined): boolean {
-  const allowed = parseAllowedEmails()
-  if (allowed.size === 0) return true // allow-list disabled
+export async function isEmailAllowed(email: string | null | undefined): Promise<boolean> {
+  if (isAdmin(email)) return true
+  const env = envAllowedEmails()
+  const db = await dbEmails()
+  if (db === null) return !!email && env.has(email.trim().toLowerCase())
+  if (env.size === 0 && db.size === 0) return true
   if (!email) return false
-  return allowed.has(email.trim().toLowerCase())
+  const e = email.trim().toLowerCase()
+  return env.has(e) || db.has(e)
+}
+
+/** Test helper. */
+export function __resetAllowList(): void {
+  snapshot = null
+  loadedAt = 0
+  inflight = null
 }

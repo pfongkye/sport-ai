@@ -140,13 +140,13 @@ test.describe('module access', () => {
     await openAdmin(page, baseURL!)
     const email = `invited-${testInfo.project.name}@example.com`
     await page.getByLabel('Add an email').fill('not-an-email')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByTestId('admin-access').getByRole('button', { name: 'Add', exact: true }).click()
     await expect(page.getByTestId('admin-access').getByRole('alert')).toHaveText('Enter a valid email address.')
     await page.getByTestId('admin-access').scrollIntoViewIfNeeded()
     await page.screenshot({ path: `${SHOT_DIR}/${testInfo.project.name}-add-email-error.png`, style })
 
     await page.getByLabel('Add an email').fill(email.toUpperCase())
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByTestId('admin-access').getByRole('button', { name: 'Add', exact: true }).click()
     const row = page.locator(`[data-email="${email}"]`)
     await expect(row).toBeVisible()
     await row.getByLabel('Routes').click()

@@ -77,7 +77,7 @@ export async function updateSession(request: NextRequest) {
   // The callback is the primary gate; this catches existing sessions. We can't
   // delete the user here (anon-key client) — that happens at the callback — but
   // signing out + redirect is enough to lock them out.
-  if (user && !isEmailAllowed(user.email) && !isPublicRoute) {
+  if (user && !isPublicRoute && !(await isEmailAllowed(user.email))) {
     await supabase.auth.signOut()
     const url = redirectTo('/login')
     url.searchParams.set('error', 'not_allowed')

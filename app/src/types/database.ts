@@ -564,6 +564,21 @@ export type _Database = {
           updated_at?: string
         }
       }
+      allowed_emails: {
+        Row: {
+          email: string
+          added_by: string | null
+          created_at: string
+        }
+        Insert: {
+          email: string
+          added_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          added_by?: string | null
+        }
+      }
       feature_access: {
         Row: {
           email: string

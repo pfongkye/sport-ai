@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import { requireAdminPage } from '@/lib/admin/guard'
-import { globalKeys, listAthletes } from '@/lib/admin/data'
+import { allowListView, globalKeys, listAthletes } from '@/lib/admin/data'
 import { primeSystemKeys, invalidateSystemKeys } from '@/lib/ai/system-keys'
 import { GlobalKeys } from '@/components/admin/global-keys'
+import { AllowList } from '@/components/admin/allow-list'
 import { AthleteAccessList } from '@/components/admin/athlete-access'
 import { getT } from '@/lib/i18n/server'
 
@@ -18,7 +19,7 @@ export default async function AdminPage() {
   const { t } = await getT()
   invalidateSystemKeys()
   await primeSystemKeys()
-  const athletes = await listAthletes().catch(() => [])
+  const [athletes, allowList] = await Promise.all([listAthletes().catch(() => []), allowListView()])
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
@@ -30,6 +31,11 @@ export default async function AdminPage() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.keys.title')}</h2>
         <GlobalKeys initial={globalKeys()} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.allow.title')}</h2>
+        <AllowList initial={allowList} />
       </section>
 
       <section className="space-y-3">

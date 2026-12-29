@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 122. Login allow-list = `ALLOWED_EMAILS` union the `allowed_emails` table, cached 30 s, admins always in
+
+- `lib/auth/allow-list.ts` is async (`isEmailAllowed`, `allowListEnabled`) and queries `allowed_emails` (migration 032) through a 30 s per-instance snapshot, because the proxy runs it on every page request. Both sources empty means the list is OFF (everyone with a Google login), as before. `ADMIN_EMAILS` can always sign in, so an admin cannot lock themselves out from the portal.
+- Failure modes: table missing (42P01 / PGRST205) means env only, so deploying before applying 032 changes nothing. Any other read error keeps the last snapshot for 5 minutes, and with none denies everyone except env-listed emails and admins (fail closed).
+- The variable was kept (not dropped like `FEATURE_*_EMAILS`) on purpose: dropping it would turn the list OFF on a deploy that forgot to copy the emails. Writes go through `PUT /api/admin/allowed-emails`, which calls `invalidateAllowList()`.
+- e2e: `playwright.config.ts` sets `ALLOWED_EMAILS` to the three fixture emails so the portal test can add and remove emails while other tests run in parallel. The "list is open" note is covered by unit tests only.
+
 ### 121. Activity saved before the session sport was edited: re-match on edit and on day Sync
 
 - Symptom: a run was synced while the planned session was football; the athlete then changed the session to a run. The plan showed the completed run card AND the session still "Planned".

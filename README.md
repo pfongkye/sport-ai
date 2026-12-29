@@ -410,7 +410,11 @@ top of Settings on mobile.
   `*_API_KEY` environment variable. Each server instance caches portal keys for up to 30 seconds.
 - **Module access**: grant or revoke `nutrition` and `routes` per email, including emails that have not
   signed in yet.
-- Requires migration `031_admin_portal.sql`. Without it the portal shows an error on save and the app uses
+- **Login allow-list**: emails that may sign in, editable at runtime. The `ALLOWED_EMAILS` variable still
+  counts: who may sign in is the variable plus the table, so a deploy that sets it stays locked down.
+  Both empty means everyone with a Google login can sign in. Admins can always sign in. Removing an email
+  ends that athlete's session within 30 seconds.
+- Requires migrations `031_admin_portal.sql` (keys, module access) and `032_allowed_emails.sql` (allow-list). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.
 
 ### Module access (routes, nutrition)

@@ -65,7 +65,9 @@ export default defineConfig({
         SUPABASE_INTERNAL_URL: '',
         SUPABASE_SERVICE_ROLE_KEY: 'e2e-service-key',
         NEXT_PUBLIC_APP_URL: baseURL,
-        ALLOWED_EMAILS: '',
+        // Login allow-list: the three fixture emails are listed so the portal can add and remove others while
+        // other tests run in parallel without anyone being signed out.
+        ALLOWED_EMAILS: 'e2e@example.com, nofeat@example.com, routesonly@example.com',
         // Module access comes from the stub's seeded feature_access rows (e2e@ both, routesonly@ routes, nofeat@ none).
         // Admin portal (/admin). Only the fixture user is an admin; `nofeat@` and `routesonly@` get 404.
         ADMIN_EMAILS: 'e2e@example.com',

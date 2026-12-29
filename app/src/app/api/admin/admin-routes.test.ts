@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/server', () => {
   const admin = {
     rpc: async (_fn: string, { key_text }: { key_text: string }) => ({ data: `enc:${key_text}`, error: null }),
     from: (table: string) => ({
-      select: async () => ({ data: [], error: null }),
+      select: () => Object.assign(Promise.resolve({ data: [], error: null }), { order: async () => ({ data: [], error: null }) }),
       upsert: async (row: Record<string, unknown>) => (upserts.push({ table, row }), { error: dbError }),
       delete: () => {
         const filters: Record<string, string> = {}
@@ -33,6 +33,7 @@ vi.mock('@/lib/i18n/api-error', () => ({
 vi.mock('@/lib/ai/verify-openrouter-key', () => ({ verifyOpenRouterKey: async () => 'valid' }))
 
 import { PUT as putFeature } from './features/route'
+import { PUT as putAllowed } from './allowed-emails/route'
 import { PUT as putKey, DELETE as deleteKey, GET as getKeys } from './keys/route'
 
 const json = (method: string, body: unknown, url = 'http://x/api/admin') =>
@@ -124,5 +125,24 @@ describe('/api/admin/keys', () => {
     const res = await putKey(json('PUT', { provider: 'openai', apiKey: 'sk-secret-12345678' }))
     expect(res.status).toBe(500)
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('sk-secret')
+  })
+})
+
+describe('PUT /api/admin/allowed-emails', () => {
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putAllowed(json('PUT', { email: 'a@x.com', allowed: true }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('adds a lowercase email and removes one', async () => {
+    const on = await putAllowed(json('PUT', { email: ' New@X.com ', allowed: true }))
+    expect(on.status).toBe(200)
+    expect(upserts).toEqual([{ table: 'allowed_emails', row: { email: 'new@x.com', added_by: 'boss@x.com' } }])
+    await putAllowed(json('PUT', { email: 'old@x.com', allowed: false }))
+    expect(deletes).toEqual([{ table: 'allowed_emails', filters: { email: 'old@x.com' } }])
+  })
+  it('rejects a bad body with 400', async () => {
+    expect((await putAllowed(json('PUT', { email: 'nope', allowed: true }))).status).toBe(400)
+    expect((await putAllowed(json('PUT', { email: 'a@x.com', allowed: 'yes' }))).status).toBe(400)
   })
 })
