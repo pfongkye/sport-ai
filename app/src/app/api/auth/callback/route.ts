@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         data: { user },
       } = await supabase.auth.getUser()
 
-      // Allow-list gate: reject emails not on ALLOWED_EMAILS. The session was
+      // Allow-list gate: reject emails not on the allow-list. The session was
       // just created by exchangeCodeForSession, so we must tear it down — sign
       // out (clears the cookie) AND delete the freshly-created auth.users row so
       // no orphaned account/profile lingers for a rejected sign-in.

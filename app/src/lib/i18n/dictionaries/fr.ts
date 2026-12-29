@@ -112,7 +112,6 @@ export const fr: Dictionary = {
   'admin.allow.help': "Seuls ces emails peuvent se connecter. Les admins le peuvent toujours. Retirer un email met fin à la session de l'athlète en moins de 30 secondes.",
   'admin.allow.open': "Aucun email n'est listé : toute personne avec un compte Google peut se connecter. Ajoutez un email pour activer la liste.",
   'admin.allow.addLabel': 'Autoriser un email',
-  'admin.allow.viaEnv': "Défini par la variable d'environnement ALLOWED_EMAILS. Modifiez-la au déploiement.",
   'admin.allow.error': 'Impossible de mettre à jour la liste. Réessayez.',
   'admin.limits.title': "Limites d'usage de l'IA",
   'admin.limits.help': "Nombre maximal de requêtes IA par athlète et par jour (UTC) sur la clé globale. Les athlètes avec leur propre clé ne sont jamais limités. Laissez vide pour aucune limite. 0 bloque l'IA.",

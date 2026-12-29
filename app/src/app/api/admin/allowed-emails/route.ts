@@ -10,9 +10,8 @@ import { apiError } from '@/lib/i18n/api-error'
 export const runtime = 'nodejs'
 
 /**
- * Login allow-list (admin only). Adds or removes an email in `allowed_emails`. Emails from the
- * ALLOWED_EMAILS variable are not editable here. Removing an email ends that athlete's session at their
- * next page request (within 30 seconds on every instance).
+ * Login allow-list (admin only). Adds or removes an email in `allowed_emails`, the only source. Removing an
+ * email ends that athlete's session at their next page request (within 30 seconds on every instance).
  */
 export async function PUT(request: Request) {
   const a = await requireAdmin()

@@ -51,7 +51,8 @@ const adminRows = {
     { email: 'routesonly@example.com', feature: 'routes' },
   ],
   global_ai_keys: [],
-  allowed_emails: [],
+  // Seeded so the list is on and the portal test can add and remove emails without signing anyone out.
+  allowed_emails: [{ email: 'e2e@example.com' }, { email: 'nofeat@example.com' }, { email: 'routesonly@example.com' }],
   app_settings: [],
   ai_user_limits: [],
   ai_usage: [],

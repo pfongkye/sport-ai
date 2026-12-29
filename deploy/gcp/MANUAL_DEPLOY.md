@@ -207,10 +207,6 @@ The app needs two build-time values (baked into the browser bundle) — pass the
 ```bash
 export SUPABASE_DOMAIN=34-120-55-10.nip.io          # your nip.io host
 export ANON_KEY='<prod anon key>'                    # same ANON_KEY as VM docker/.env
-# OPTIONAL — restrict who can sign in (exact emails, comma-separated). Omit to
-# allow anyone with a valid Google login. Runtime env on Cloud Run, NOT a secret
-# and NOT in docker/.env (the app runs on Cloud Run).
-export ALLOWED_EMAILS='you@example.com,teammate@example.com'
 # OPTIONAL — enable Strava import. Export BOTH to turn it on. CLIENT_ID is a
 # plain env var; CLIENT_SECRET is stored in Secret Manager by the script.
 export STRAVA_CLIENT_ID='<strava client id>'
@@ -244,13 +240,8 @@ gcloud run services update sportai-app --region europe-west1 \
 > Reminder: `NEXT_PUBLIC_*` are baked at build time. If you ever change the Supabase URL or
 > anon key, you must **rebuild** (re-run this script), not just update env vars.
 
-> **Changing the allow-list later** is a cheap runtime update (no rebuild):
-> ```bash
-> gcloud run services update sportai-app --region europe-west1 \
->   --update-env-vars '^|^ALLOWED_EMAILS=a@example.com,b@example.com'
-> ```
-> (The `^|^` custom delimiter lets the value contain commas. To turn the allow-list OFF,
-> remove the var: `--remove-env-vars ALLOWED_EMAILS`.)
+> **Who may sign in** is not an env variable: it is the `allowed_emails` table, edited in the admin portal
+> (`/admin`). Empty table = everyone with a Google login can sign in.
 
 ---
 
@@ -360,7 +351,6 @@ Open `https://sportai-xxxx.a.run.app` and verify:
 | `NEXT_PUBLIC_SUPABASE_URL` | Cloud Run (build arg) | `https://<domain>` — browser → Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cloud Run (build arg) | anon key for the browser |
 | `NEXT_PUBLIC_APP_URL` | Cloud Run (env) | app's own URL for redirects |
-| `ALLOWED_EMAILS` | Cloud Run (env) | login allow-list (exact emails, comma-sep). Unset = allow anyone with Google login |
 | `STRAVA_CLIENT_ID` | Cloud Run (env) | Strava import (not sensitive). Set with CLIENT_SECRET to enable |
 | `STRAVA_CLIENT_SECRET` | **Secret Manager** → Cloud Run | Strava import secret. Omit both to disable Strava |
 | `OPENAI_API_KEY` | **Secret Manager** → Cloud Run | AI coach |

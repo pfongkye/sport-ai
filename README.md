@@ -401,7 +401,7 @@ disabled in the auth service by default — to enable it:
 
 ### Admin portal (`/admin`)
 
-Only emails in `ADMIN_EMAILS` (same format as `ALLOWED_EMAILS`, **unset = nobody**) can open it. Everyone
+Only emails in `ADMIN_EMAILS` (comma or space separated, exact, case-insensitive, **unset = nobody**) can open it. Everyone
 else gets 404 on the page and on `/api/admin/*`. Admins see an "Admin" link in the sidebar, and a link at the
 top of Settings on mobile.
 
@@ -410,10 +410,11 @@ top of Settings on mobile.
   `*_API_KEY` environment variable. Each server instance caches portal keys for up to 30 seconds.
 - **Module access**: grant or revoke `nutrition` and `routes` per email, including emails that have not
   signed in yet.
-- **Login allow-list**: emails that may sign in, editable at runtime. The `ALLOWED_EMAILS` variable still
-  counts: who may sign in is the variable plus the table, so a deploy that sets it stays locked down.
-  Both empty means everyone with a Google login can sign in. Admins can always sign in. Removing an email
-  ends that athlete's session within 30 seconds.
+- **Login allow-list**: the emails that may sign in, in the `allowed_emails` table. There is no environment
+  variable for it any more. **An empty table means everyone with a Google login can sign in**, so add the
+  emails (including yours) in the portal or with the SQL in the migration header BEFORE deploying a version
+  that no longer reads `ALLOWED_EMAILS`. Admins can always sign in. Removing an email ends that athlete's
+  session within 30 seconds.
 - **AI usage limits**: a daily cap on AI requests per athlete (UTC day), global or per athlete. It protects
   the global key, so athletes with their own key are never capped. Empty means no limit, 0 blocks AI. Counted:
   coach messages, activity insight, plan generation, replan preview, voice transcription. Not counted: nutrition
@@ -455,16 +456,17 @@ Route suggestions and nutrition are only available to athletes an admin enabled 
 
 ### Restricting who can sign in (access allow-list)
 
-Google OAuth has no per-user allow-list, so access control is enforced in the app. Set
-`ALLOWED_EMAILS` in `app/.env.local` to a comma/space-separated list of **exact** emails:
+Google OAuth has no per-user allow-list, so access control is enforced in the app. The list is the
+`allowed_emails` table (migration 032), edited in the admin portal (`/admin`, see above). Locally, add your
+first email with SQL or through the portal (set `ADMIN_EMAILS` in `app/.env.local` to open it):
 
-```bash
-ALLOWED_EMAILS="you@example.com, teammate@example.com"
+```sql
+INSERT INTO public.allowed_emails (email, added_by) VALUES ('you@example.com', 'manual') ON CONFLICT DO NOTHING;
 ```
 
 - Matching is exact and case-insensitive.
-- Leave it **unset/empty to disable** the allow-list (anyone with a valid Google login gets in)
-  — convenient for local dev.
+- **An empty table disables** the allow-list (anyone with a valid Google login gets in), which is
+  convenient for local dev. `ADMIN_EMAILS` can always sign in.
 - A rejected sign-in is bounced at the OAuth callback with a clear message, and the
   just-created Supabase user is deleted so no orphan account lingers. Removing someone from the
   list also ends their existing session (re-checked in middleware) on their next request.

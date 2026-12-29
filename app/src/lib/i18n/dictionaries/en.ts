@@ -114,7 +114,6 @@ export const en = {
   'admin.allow.help': "Only these emails can sign in. Admins can always sign in. Removing an email ends that athlete's session within 30 seconds.",
   'admin.allow.open': 'No email is listed, so anyone with a Google login can sign in. Add an email to turn the allow-list on.',
   'admin.allow.addLabel': 'Allow an email',
-  'admin.allow.viaEnv': 'Set by the ALLOWED_EMAILS environment variable. Change it at deploy time.',
   'admin.allow.error': 'Could not update the allow-list. Try again.',
   'admin.limits.title': 'AI usage limits',
   'admin.limits.help': 'Maximum AI requests per athlete and day (UTC) on the global key. Athletes with their own key are never limited. Leave empty for no limit. 0 blocks AI.',

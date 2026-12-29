@@ -10,7 +10,7 @@ import type { AllowListView } from '@/lib/admin/data'
 
 const EMAIL_RE = /^[^\s@,;<>()"']+@[^\s@,;<>()"']+\.[^\s@,;<>()"']+$/
 
-/** Who may sign in. Empty (no saved email, no ALLOWED_EMAILS) means everyone with a Google login. */
+/** Who may sign in. Empty means everyone with a Google login. */
 export function AllowList({ initial }: { initial: AllowListView }) {
   const t = useT()
   const [view, setView] = useState(initial)
@@ -99,14 +99,6 @@ export function AllowList({ initial }: { initial: AllowListView }) {
               </Button>
             </li>
           ))}
-          {view.env
-            .filter((e) => !view.saved.some((r) => r.email === e))
-            .map((e) => (
-              <li key={`env-${e}`} data-testid="admin-allowed-env" className="py-2">
-                <p className="text-sm text-[var(--foreground)] break-all">{e}</p>
-                <p className="text-xs text-[var(--muted-foreground)]">{t('admin.allow.viaEnv')}</p>
-              </li>
-            ))}
         </ul>
       </CardContent>
     </Card>

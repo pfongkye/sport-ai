@@ -19,7 +19,6 @@
 #   • Cloud Run deploy flags, env vars, and --set-secrets match the script exactly
 #     (same service, region, port, cpu/memory, min/max instances).
 #   • SUPABASE_INTERNAL_URL is intentionally LEFT UNSET.
-#   • ALLOWED_EMAILS uses gcloud's custom `^|^` delimiter (it may contain commas).
 #
 # CI improvement over the script: the image is tagged with the commit SHA, so a deploy is traceable and you can roll back to any prior SHA.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -67,7 +66,6 @@ jobs:
       SUPABASE_DOMAIN: ${{ vars.SUPABASE_DOMAIN }}
       ANON_KEY: ${{ vars.ANON_KEY }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
-      ALLOWED_EMAILS: ${{ vars.ALLOWED_EMAILS }}
       # Admin portal (/admin). Exact emails. Unset = nobody is an admin (fail closed).
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
@@ -147,24 +145,15 @@ jobs:
             --substitutions="$SUBS"
 
       # Deploy to Cloud Run. Flags mirror 04_deploy_app_cloudrun.sh exactly.
-      # --set-env-vars uses the ^|^ custom delimiter because ALLOWED_EMAILS may
-      # contain commas. Optional vars (ALLOWED_EMAILS, STRAVA_CLIENT_ID) and the
-      # Strava secret are only added when provided.
+      # --set-env-vars uses the ^|^ custom delimiter so a value may contain commas.
+      # Optional vars (ADMIN_EMAILS, STRAVA_CLIENT_ID) and the Strava secret are only
+      # added when provided.
       - name: Deploy to Cloud Run
         run: |
           SUPABASE_URL="https://${SUPABASE_DOMAIN}"
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${AR_REPO}/${APP_SERVICE}"
 
           ENV_VARS="NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL}|NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY}|NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}"
-
-          if [ -n "$ALLOWED_EMAILS" ]; then
-            # Normalise any spaces so only commas separate emails (matches script 04).
-            ALLOWED_EMAILS_CLEAN="${ALLOWED_EMAILS// /}"
-            ENV_VARS="${ENV_VARS}|ALLOWED_EMAILS=${ALLOWED_EMAILS_CLEAN}"
-            echo "allow-list ENABLED"
-          else
-            echo "allow-list DISABLED (ALLOWED_EMAILS unset)"
-          fi
 
           # Admin portal. Only set when non-empty; unset means nobody can open /admin.
           if [ -n "$ADMIN_EMAILS" ]; then

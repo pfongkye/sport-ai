@@ -4,7 +4,7 @@ import { mockBrowserApis } from './support/mock-api'
 import { expectNoHorizontalOverflow } from './support/layout'
 
 /**
- * Login allow-list in the admin portal. The web server sets ALLOWED_EMAILS to the three fixture emails, so
+ * Login allow-list in the admin portal. The stub seeds allowed_emails with the three fixture emails, so
  * the list is always on and an email added here never signs anyone out in parallel tests. Each project adds
  * and removes its own email.
  */
@@ -19,13 +19,13 @@ async function open(page: Page, baseURL: string, lang: 'en' | 'fr' = 'en') {
   await page.addStyleTag({ content: style })
 }
 
-test('adds and removes an allowed email, env emails are locked', async ({ page, baseURL }, testInfo) => {
+test('adds and removes an allowed email, the seeded ones are listed', async ({ page, baseURL }, testInfo) => {
   await open(page, baseURL!)
   const email = `allowed-${testInfo.project.name}@example.com`
   const box = page.getByTestId('admin-allow-list')
 
-  await expect(box.getByTestId('admin-allowed-env').first()).toBeVisible()
-  await expect(box.getByText('ALLOWED_EMAILS', { exact: false }).first()).toBeVisible()
+  await expect(box.locator('[data-testid="admin-allowed"][data-email="nofeat@example.com"]')).toBeVisible()
+  await expect(box.getByText('ALLOWED_EMAILS', { exact: false })).toHaveCount(0)
 
   await box.getByLabel('Allow an email').fill('nope')
   await box.getByRole('button', { name: 'Add', exact: true }).click()

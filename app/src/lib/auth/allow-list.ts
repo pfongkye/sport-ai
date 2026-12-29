@@ -3,20 +3,20 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { isAdmin } from '@/lib/admin/admins'
 
 /**
- * Login allow-list (exact emails, case-insensitive).
+ * Login allow-list (exact emails, case-insensitive), stored in the `allowed_emails` table (migration 032)
+ * and edited in the admin portal. There is no environment variable for it.
  *
  * Google OAuth has no per-user allow-list, so access control lives here. Enforced in the OAuth callback
  * (reject + delete the just-created user) AND re-checked in the proxy (removing someone locks out their
  * existing session too).
  *
- * Who may sign in = `ALLOWED_EMAILS` (comma/whitespace separated env variable) UNION the `allowed_emails`
- * table edited in the admin portal (migration 032). The union keeps a deploy that still sets the variable
- * locked down. Rules:
- *  - Both empty: the allow-list is OFF and everyone with a Google login is allowed (local dev, unchanged).
+ * Rules:
+ *  - Table empty: the allow-list is OFF and everyone with a Google login is allowed (local dev, a fresh
+ *    install). Add one email in the portal to turn it on.
  *  - Emails in `ADMIN_EMAILS` are always allowed, so an admin cannot lock themselves out.
- *  - Table missing (migration 032 not applied): only the env variable counts, as before.
- *  - Table unreadable for another reason: the last snapshot is kept for up to 5 minutes; with none, only
- *    env-listed emails and admins are allowed (fail closed).
+ *  - Table missing (migration 032 not applied): the list is OFF, as it was before the table existed.
+ *  - Table unreadable for another reason: the last snapshot is kept for up to 5 minutes. With none, only
+ *    admins are allowed (fail closed).
  *
  * The table is cached per server instance for 30 seconds, so the proxy does not query on every request.
  */
@@ -29,20 +29,6 @@ let snapshot: Snapshot | null = null
 let loadedAt = 0
 let inflight: Promise<void> | null = null
 
-export function parseList(raw: string | undefined): Set<string> {
-  return new Set(
-    (raw ?? '')
-      .split(/[,\s]+/)
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean)
-  )
-}
-
-/** Emails listed in the ALLOWED_EMAILS variable. */
-export function envAllowedEmails(): Set<string> {
-  return parseList(process.env.ALLOWED_EMAILS)
-}
-
 async function load(): Promise<void> {
   try {
     const admin = await createAdminClient()
@@ -50,7 +36,7 @@ async function load(): Promise<void> {
     if (!error && data) {
       snapshot = { emails: new Set(data.map((r) => r.email.toLowerCase())), at: Date.now() }
     } else if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
-      snapshot = { emails: new Set(), at: Date.now() } // migration 032 not applied: env only
+      snapshot = { emails: new Set(), at: Date.now() } // migration 032 not applied: list off
     }
   } catch {
     // keep the previous snapshot
@@ -75,27 +61,25 @@ export function invalidateAllowList(): void {
   loadedAt = 0
 }
 
-/** True when an allow-list is configured (env or table). */
+/** True when the allow-list is on: at least one email is saved (or the table cannot be read). */
 export async function allowListEnabled(): Promise<boolean> {
   const db = await dbEmails()
-  return envAllowedEmails().size > 0 || db === null || db.size > 0
+  return db === null || db.size > 0
 }
 
 /**
  * Is this email permitted to use the app?
  * - Admins: always.
- * - No allow-list configured: everyone (true).
- * - Allow-list configured: exact, case-insensitive membership of env or table. A missing email is denied.
+ * - Allow-list off (no saved email): everyone (true).
+ * - Allow-list on: exact, case-insensitive membership. A missing email is denied.
  */
 export async function isEmailAllowed(email: string | null | undefined): Promise<boolean> {
   if (isAdmin(email)) return true
-  const env = envAllowedEmails()
   const db = await dbEmails()
-  if (db === null) return !!email && env.has(email.trim().toLowerCase())
-  if (env.size === 0 && db.size === 0) return true
+  if (db === null) return false
+  if (db.size === 0) return true
   if (!email) return false
-  const e = email.trim().toLowerCase()
-  return env.has(e) || db.has(e)
+  return db.has(email.trim().toLowerCase())
 }
 
 /** Test helper. */

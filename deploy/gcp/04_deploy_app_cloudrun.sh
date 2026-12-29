@@ -14,14 +14,10 @@
 #   SUPABASE_DOMAIN     e.g. 34-120-55-10.nip.io   (from script 01)
 #   ANON_KEY            the prod anon key (matches VM docker/.env)
 # Optional env:
-#   ALLOWED_EMAILS      comma/space-separated login allow-list (exact emails).
 #   ADMIN_EMAILS        who may open the admin portal (/admin). Exact emails; unset = nobody.
 #                       Runtime env on Cloud Run (NOT a build arg, NOT docker/.env
-#                       — the app runs on Cloud Run). Leave UNSET to disable the
-#                       allow-list (anyone with a valid Google login gets in).
-#                       Change later without a rebuild:
-#                         gcloud run services update "$APP_SERVICE" --region "$GCP_REGION" \
-#                           --update-env-vars ALLOWED_EMAILS="a@x.com,b@y.com"
+#                       — the app runs on Cloud Run). The login allow-list and module access
+#                       are not env variables: they live in the database (admin portal).
 #   STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET  Strava import (see README). Export
 #                       BOTH to enable it. The CLIENT_ID is passed as a plain env
 #                       var (not sensitive); the CLIENT_SECRET goes via Secret
@@ -32,7 +28,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # config.sh loads deploy/gcp/.deploy.env (GCP_PROJECT, SUPABASE_DOMAIN, ANON_KEY,
-# NEXT_PUBLIC_APP_URL, ALLOWED_EMAILS, STRAVA_CLIENT_ID/SECRET, …) and requires
+# NEXT_PUBLIC_APP_URL, ADMIN_EMAILS, STRAVA_CLIENT_ID/SECRET, …) and requires
 # GCP_PROJECT. Shell exports still override the file. Copy the template first:
 #   cp deploy/gcp/.deploy.env.example deploy/gcp/.deploy.env   # then fill it in
 source ./config.sh
@@ -132,11 +128,11 @@ echo "[04] Deploying to Cloud Run '$APP_SERVICE'…"
 # NOTE: SUPABASE_INTERNAL_URL is intentionally NOT set — the app is off the
 # Docker network, so server-side calls fall back to the public NEXT_PUBLIC url.
 #
-# ALLOWED_EMAILS can itself contain commas, which clash with --set-env-vars'
+# A value such as ADMIN_EMAILS can itself contain commas, which clash with --set-env-vars'
 # default comma delimiter. We therefore use gcloud's custom-delimiter syntax
 # ("^<DELIM>^KEY=val<DELIM>KEY=val") so commas inside the value are preserved.
 # The delimiter is a SINGLE char between carets; we use '|' since it can't appear
-# in emails/URLs. ALLOWED_EMAILS is only appended when set (unset = disabled).
+# in emails/URLs. ADMIN_EMAILS is only appended when set.
 ENV_VARS="NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL}|NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY}"
 # NEXT_PUBLIC_APP_URL is the app's own public origin, used for proxy-safe auth
 # redirects AND the Strava OAuth redirect URI. --set-env-vars replaces the FULL
@@ -148,14 +144,6 @@ if [[ -n "$APP_URL" ]]; then
   echo "     NEXT_PUBLIC_APP_URL=${APP_URL}"
 else
   echo "     NOTE: NEXT_PUBLIC_APP_URL not set and no existing service URL found; set it after first deploy."
-fi
-if [[ -n "${ALLOWED_EMAILS:-}" ]]; then
-  # Normalise any spaces in the list to nothing so only commas separate emails.
-  ALLOWED_EMAILS_CLEAN="${ALLOWED_EMAILS// /}"
-  ENV_VARS="${ENV_VARS}|ALLOWED_EMAILS=${ALLOWED_EMAILS_CLEAN}"
-  echo "     allow-list ENABLED (ALLOWED_EMAILS set)"
-else
-  echo "     allow-list DISABLED (ALLOWED_EMAILS unset — anyone with Google login can sign in)"
 fi
 # Admin portal admins (exact emails). Unset = nobody can open /admin. Module access lives in the database.
 for _feat in ADMIN_EMAILS; do

@@ -89,7 +89,7 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route))
 
   // Allow-list re-check: if a signed-in user's email is no longer permitted
-  // (e.g. removed from ALLOWED_EMAILS), end their session and bounce to login.
+  // (e.g. removed from the allow-list), end their session and bounce to login.
   // The callback is the primary gate; this catches existing sessions. We can't
   // delete the user here (anon-key client) — that happens at the callback — but
   // signing out + redirect is enough to lock them out.

@@ -59,12 +59,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 - FAIL OPEN: a missing table or function (033 not applied) or any database error lets the request through and logs `[ai/usage-limit]`. A cost cap must not take the app down. The global value is cached 30 s per instance (`invalidateGlobalCap` after a portal write), the per-athlete value is read on each call.
 - e2e: the stub's `claim_ai_call` always answers true, so the 429 path is unit-tested only (`usage-limit.test.ts`). The global limit is one shared value in the stub, so `admin-ai-limits.spec.ts` edits it from the desktop project only.
 
-### 122. Login allow-list = `ALLOWED_EMAILS` union the `allowed_emails` table, cached 30 s, admins always in
+### 122. Login allow-list = the `allowed_emails` table only, cached 30 s, admins always in
 
-- `lib/auth/allow-list.ts` is async (`isEmailAllowed`, `allowListEnabled`) and queries `allowed_emails` (migration 032) through a 30 s per-instance snapshot, because the proxy runs it on every page request. Both sources empty means the list is OFF (everyone with a Google login), as before. `ADMIN_EMAILS` can always sign in, so an admin cannot lock themselves out from the portal.
-- Failure modes: table missing (42P01 / PGRST205) means env only, so deploying before applying 032 changes nothing. Any other read error keeps the last snapshot for 5 minutes, and with none denies everyone except env-listed emails and admins (fail closed).
-- The variable was kept (not dropped like `FEATURE_*_EMAILS`) on purpose: dropping it would turn the list OFF on a deploy that forgot to copy the emails. Writes go through `PUT /api/admin/allowed-emails`, which calls `invalidateAllowList()`.
-- e2e: `playwright.config.ts` sets `ALLOWED_EMAILS` to the three fixture emails so the portal test can add and remove emails while other tests run in parallel. The "list is open" note is covered by unit tests only.
+- `lib/auth/allow-list.ts` is async (`isEmailAllowed`, `allowListEnabled`) and queries `allowed_emails` (migration 032) through a 30 s per-instance snapshot, because the proxy runs it on every page request. There is NO env variable: `ALLOWED_EMAILS` is no longer read anywhere. An EMPTY table means the list is OFF (everyone with a Google login), so the emails must be copied into the table before a deploy of this version (SQL in the migration header), otherwise sign-in is open. `ADMIN_EMAILS` can always sign in, so an admin cannot lock themselves out from the portal.
+- Failure modes: table missing (42P01 / PGRST205) means the list is off, as before the table existed. Any other read error keeps the last snapshot for 5 minutes, and with none denies everyone except admins (fail closed).
+- Writes go through `PUT /api/admin/allowed-emails`, which calls `invalidateAllowList()`.
+- e2e: the stub seeds `allowed_emails` with the three fixture emails so the portal test can add and remove emails while other tests run in parallel without signing anyone out. The "list is open" note is covered by unit tests only.
 
 ### 121. Activity saved before the session sport was edited: re-match on edit and on day Sync
 
@@ -1086,12 +1086,11 @@ missing also surfaces as the same generic callback error (the upsert fails). Che
 #4) — a new migration file does nothing until you run it.
 
 ### 29. Login access allow-list is APP-side (Google has none), enforced in TWO places
-Google OAuth can't restrict which emails sign in, so access control is `ALLOWED_EMAILS` (an
-app-side env var in `app/.env.local`, read server-side) + `lib/auth/allow-list.ts`
-(`isEmailAllowed`, exact + case-insensitive). Current = option 1 (env var); option 2 (DB
-`allowed_emails` table, editable without redeploy) is the long-term plan.
-- **Fail-OPEN when unset**: empty/unset `ALLOWED_EMAILS` disables the gate (everyone with a
-  valid Google login is allowed) — intentional for local dev. Set it to turn gating on.
+Google OAuth can't restrict which emails sign in, so access control is the `allowed_emails` table
+(edited in the admin portal, see #122) + `lib/auth/allow-list.ts` (`isEmailAllowed`, exact +
+case-insensitive). The `ALLOWED_EMAILS` env var it used to read is gone.
+- **Fail-OPEN when the table is empty**: no saved email disables the gate (everyone with a
+  valid Google login is allowed) — intentional for local dev. Add an email to turn gating on.
 - **Enforced in TWO places, both needed**:
   1. OAuth callback (`api/auth/callback/route.ts`): by the time it runs,
      `exchangeCodeForSession` has ALREADY created the `auth.users` row + session + fired the
@@ -1102,8 +1101,8 @@ app-side env var in `app/.env.local`, read server-side) + `lib/auth/allow-list.t
      from the list kills their EXISTING session (signOut + bounce). Middleware uses the
      anon-key client so it canNOT delete the user — deletion only happens at the callback.
 - Login page maps `error=not_allowed` to a friendly message (else it renders the raw code).
-- `ALLOWED_EMAILS` lives in `app/.env.local`, NOT `docker/.env` (it's app logic, not GoTrue).
-  Changing it needs an app restart / Docker `app` rebuild (it's a plain env read).
+- The list is app logic in the database, NOT `docker/.env` (it's not GoTrue config). A change reaches
+  every instance within 30 s, no restart.
 
 ### 28. Strava is a DATA integration (import activities), NOT a login provider
 Login is **Google-only** now (login-form.tsx has a single Google button; Apple/Facebook/Strava
