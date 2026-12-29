@@ -401,7 +401,7 @@ disabled in the auth service by default — to enable it:
 
 ### Admin portal (`/admin`)
 
-Only emails in `ADMIN_EMAILS` (same format as `ALLOWED_EMAILS`, **unset = nobody**) can open it. Everyone
+Only emails in `ADMIN_EMAILS` (comma or space separated, exact, case-insensitive, **unset = nobody**) can open it. Everyone
 else gets 404 on the page and on `/api/admin/*`. Admins see an "Admin" link in the sidebar, and a link at the
 top of Settings on mobile.
 
@@ -410,7 +410,36 @@ top of Settings on mobile.
   `*_API_KEY` environment variable. Each server instance caches portal keys for up to 30 seconds.
 - **Module access**: grant or revoke `nutrition` and `routes` per email, including emails that have not
   signed in yet.
-- Requires migration `031_admin_portal.sql`. Without it the portal shows an error on save and the app uses
+- **Login allow-list**: the emails that may sign in, in the `allowed_emails` table. There is no environment
+  variable for it any more. **An empty table means everyone with a Google login can sign in**, so add the
+  emails (including yours) in the portal or with the SQL in the migration header BEFORE deploying a version
+  that no longer reads `ALLOWED_EMAILS`. Admins can always sign in. Removing an email ends that athlete's
+  session within 30 seconds.
+- **AI usage limits**: a daily cap on AI requests per athlete (UTC day), global or per athlete. It protects
+  the global key, so athletes with their own key are never capped. Empty means no limit, 0 blocks AI. Counted:
+  coach messages, activity insight, plan generation, replan preview, voice transcription. Not counted: nutrition
+  analysis (its own `NUTRITION_ANALYZE_DAILY_CAP`), the weekly cron, the memory backfill. A reached cap answers 429.
+  **If the limit cannot be checked** (database error, migration 033 missing) the request goes through and only the
+  AI provider's own quota and credit apply. The portal shows that state in red under the limit field. When the
+  provider refuses a request (bad key, no credit, rate limit, unknown model, outage) the athlete sees a message
+  that says which one and who can fix it (`lib/ai/provider-errors.ts`), in the coach chat, activity insight,
+  plan generation and voice transcription.
+- **Default models**: per provider, a default model and a model per role (coach, analyst, nutritionist, meal
+  photo, habits). They apply to athletes who never saved their own AI settings. Saving the AI settings form is recorded
+  (`user_settings.ai_model_chosen`, migration 034), **even when the model saved is the built-in default**, and
+  from then on the admin defaults never replace that athlete's model. Typing a model in a role field is recorded
+  the same way, a blank field is not. Removing their key and settings (or an admin reset) puts them back on the
+  defaults. An athlete's own role override always wins. Settings still shows what the athlete saved, not the admin
+  default.
+- **Account actions** (per athlete, each asks for a confirmation): disable or enable the account (auth ban,
+  no data deleted, an `ADMIN_EMAILS` account cannot be disabled) and reset AI settings (removes the athlete's
+  own key, provider and model choices). A disabled athlete is signed out on their next request (page or API).
+- **Health** (read-only, no migration): weekly recommendation runs of the last 14 days by status with the
+  failed ones (email, attempts, error cut to 200 characters), and the Strava webhook inbox of the last 7 days
+  (processed, pending, pending with errors, age of the oldest pending event). Reload the page to refresh.
+- Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
+  `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings) and
+  `034_ai_model_chosen.sql` (records that an athlete chose their model). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.
 
 ### Module access (routes, nutrition)
@@ -436,16 +465,17 @@ Route suggestions and nutrition are only available to athletes an admin enabled 
 
 ### Restricting who can sign in (access allow-list)
 
-Google OAuth has no per-user allow-list, so access control is enforced in the app. Set
-`ALLOWED_EMAILS` in `app/.env.local` to a comma/space-separated list of **exact** emails:
+Google OAuth has no per-user allow-list, so access control is enforced in the app. The list is the
+`allowed_emails` table (migration 032), edited in the admin portal (`/admin`, see above). Locally, add your
+first email with SQL or through the portal (set `ADMIN_EMAILS` in `app/.env.local` to open it):
 
-```bash
-ALLOWED_EMAILS="you@example.com, teammate@example.com"
+```sql
+INSERT INTO public.allowed_emails (email, added_by) VALUES ('you@example.com', 'manual') ON CONFLICT DO NOTHING;
 ```
 
 - Matching is exact and case-insensitive.
-- Leave it **unset/empty to disable** the allow-list (anyone with a valid Google login gets in)
-  — convenient for local dev.
+- **An empty table disables** the allow-list (anyone with a valid Google login gets in), which is
+  convenient for local dev. `ADMIN_EMAILS` can always sign in.
 - A rejected sign-in is bounced at the OAuth callback with a clear message, and the
   just-created Supabase user is deleted so no orphan account lingers. Removing someone from the
   list also ends their existing session (re-checked in middleware) on their next request.

@@ -1,3 +1,6 @@
+import { enforceAiLimit } from '@/lib/ai/usage-limit'
+import { providerErrorResponse } from '@/lib/ai/provider-errors'
+import { apiError } from '@/lib/i18n/api-error'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { enabledFeatures } from '@/lib/features/server'
 import { buildCoachAgent, streamAgentText } from '@/lib/ai/agents/coach'
@@ -52,6 +55,8 @@ export async function POST(
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 })
+  const aiLimited = await enforceAiLimit(user.id)
+  if (aiLimited) return aiLimited
 
   const { data: activity } = await supabase
     .from('activities')
@@ -79,10 +84,7 @@ export async function POST(
       features: await enabledFeatures(user.email),
     })
   } catch {
-    return new Response(
-      JSON.stringify({ error: 'AI is not configured. Add an API key in Settings.' }),
-      { status: 500 }
-    )
+    return apiError('api.aiNotConfigured', 503, { code: 'ai_not_configured' })
   }
 
   const summary = summarizeActivity(activity)
@@ -109,10 +111,7 @@ In 3-4 sentences: assess the effort (pacing/HR), note one thing that went well, 
   try {
     result = await streamAgentText(agent, [{ role: 'user', content: prompt }])
   } catch (err) {
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : 'AI request failed' }),
-      { status: 502 }
-    )
+    return providerErrorResponse(err, 'activities/insight')
   }
 
   const encoder = new TextEncoder()

@@ -38,7 +38,11 @@ const PLAN_TOKEN_PREFIX = 'e2e-plan-'
 const planState = new Map()
 
 // Admin portal state (migration 031 tables). Tests use their own emails / providers so parallel projects do not clash.
-const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'] }
+const ADMIN_TABLES = { feature_access: ['email', 'feature'], global_ai_keys: ['provider'], allowed_emails: ['email'],
+  app_settings: ['key'],
+  ai_user_limits: ['user_id'],
+  ai_usage: ['user_id', 'day'],
+}
 // Seeded like a configured install: the fixture user has both modules, `routesonly@` only routes (feature-toggle.spec.ts).
 const adminRows = {
   feature_access: [
@@ -47,6 +51,11 @@ const adminRows = {
     { email: 'routesonly@example.com', feature: 'routes' },
   ],
   global_ai_keys: [],
+  // Seeded so the list is on and the portal test can add and remove emails without signing anyone out.
+  allowed_emails: [{ email: 'e2e@example.com' }, { email: 'nofeat@example.com' }, { email: 'routesonly@example.com' }],
+  app_settings: [],
+  ai_user_limits: [],
+  ai_usage: [],
 }
 const ADMIN_USERS = [
   { id: '00000000-0000-4000-8000-000000000001', email: 'e2e@example.com', last_sign_in_at: '2026-05-02T08:00:00Z' },
@@ -57,7 +66,30 @@ const ADMIN_USERS = [
     email: `athlete-${n}@example.com`,
     last_sign_in_at: null,
   })),
+  // Athletes with their own AI key (reset in admin-athlete-actions.spec.ts), one per project.
+  ...['mobile-360x800', 'mobile-390x844', 'desktop-1280x800'].map((n, i) => ({
+    id: `00000000-0000-4000-8000-00000000002${i}`,
+    email: `keyed-${n}@example.com`,
+    last_sign_in_at: '2026-04-20T09:00:00Z',
+  })),
 ]
+const ago = (ms) => new Date(Date.now() - ms).toISOString()
+const H = 3600_000
+/** Health data for the admin portal (service role reads only). */
+const HEALTH_RUNS = () => [
+  ...[0, 1, 2].map((i) => ({ user_id: ADMIN_USERS[i].id, status: 'succeeded', attempts: 1, last_error: null, updated_at: ago((i + 1) * H), week_start: '2026-05-04' })),
+  { user_id: ADMIN_USERS[3].id, status: 'failed', attempts: 2, last_error: 'OpenAI request failed: 429 rate limit reached', updated_at: ago(2 * H), week_start: '2026-05-04' },
+  { user_id: ADMIN_USERS[4].id, status: 'gave_up', attempts: 4, last_error: 'No AI key configured for the provider', updated_at: ago(5 * H), week_start: '2026-05-04' },
+]
+const HEALTH_EVENTS = () => [
+  ...[1, 2, 3, 4, 5].map((i) => ({ id: i, object_type: 'activity', aspect_type: 'create', received_at: ago(i * H), processed_at: ago(i * H - 5000), attempts: 1, last_error: null })),
+  { id: 6, object_type: 'activity', aspect_type: 'update', received_at: ago(30 * 60_000), processed_at: null, attempts: 0, last_error: null },
+  { id: 7, object_type: 'activity', aspect_type: 'create', received_at: ago(26 * H), processed_at: null, attempts: 3, last_error: 'Strava 401: token expired for athlete 4242' },
+]
+/** user id -> banned_until (auth admin updateUserById with ban_duration). */
+const banned = new Map()
+/** ids of athletes whose user_settings still has an own API key (cleared by a PATCH from the service role). */
+const keyed = new Set(ADMIN_USERS.filter((u) => u.email.startsWith('keyed-')).map((u) => u.id))
 const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
 const MANY_TOKEN_PREFIX = 'e2e-many-'
 const isPlanToken = (t) => t.startsWith(PLAN_TOKEN_PREFIX)
@@ -107,8 +139,26 @@ http
     }
     if (p === '/auth/v1/logout') return send(res, 204)
     if (p === '/auth/v1/admin/users' && req.method === 'GET') {
-      return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
+      return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
     }
+    const adminUser = p.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/)
+    if (adminUser) {
+      const u = ADMIN_USERS.find((x) => x.id === adminUser[1])
+      if (!u) return send(res, 404, { code: 404, error_code: 'user_not_found', msg: 'User not found' })
+      if (req.method === 'GET') return send(res, 200, { ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated' })
+      if (req.method === 'PUT') {
+        let raw = ''
+        req.on('data', (c) => (raw += c))
+        req.on('end', () => {
+          const { ban_duration } = JSON.parse(raw || '{}')
+          if (ban_duration === 'none') banned.delete(u.id)
+          else if (ban_duration) banned.set(u.id, '2126-01-01T00:00:00Z')
+          send(res, 200, { ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated' })
+        })
+        return
+      }
+    }
+    if (p === '/rest/v1/rpc/claim_ai_call') return send(res, 200, true)
     if (p === '/rest/v1/rpc/encrypt_api_key' || p === '/rest/v1/rpc/decrypt_api_key') {
       let raw = ''
       req.on('data', (c) => (raw += c))
@@ -212,6 +262,17 @@ http
           send(res, 200, single ? merged[0] : merged)
         })
         return
+      }
+      if (req.method === 'GET' && token === 'e2e-service-key' && table === 'weekly_agent_runs') return send(res, 200, HEALTH_RUNS())
+      if (req.method === 'GET' && token === 'e2e-service-key' && table === 'strava_webhook_events') return send(res, 200, HEALTH_EVENTS())
+      if (req.method === 'PATCH' && table === 'user_settings' && token === 'e2e-service-key') {
+        // Admin reset of an athlete's AI settings: forget the own key of the filtered user.
+        const id = (url.searchParams.get('user_id') ?? '').replace(/^eq\./, '')
+        keyed.delete(id)
+        return send(res, 200, [{ user_id: id }])
+      }
+      if (req.method === 'GET' && table === 'user_settings' && token === 'e2e-service-key') {
+        return send(res, 200, [...keyed].map((id) => ({ user_id: id, ai_provider: 'openai', ai_api_key_enc: 'enc:x' })))
       }
       if (req.method === 'PATCH' && table === 'user_settings') {
         let raw = ''

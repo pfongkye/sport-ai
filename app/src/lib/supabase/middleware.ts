@@ -42,6 +42,22 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
+  // Disabled account (banned in the admin portal): stop an existing session at once, API included.
+  if (user?.banned_until && Date.parse(user.banned_until) > Date.now()) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Account disabled' }, { status: 403 })
+    }
+    // Stay on the login page (it shows the message) instead of bouncing to the dashboard and back.
+    if (pathname.startsWith('/login')) return supabaseResponse
+    await supabase.auth.signOut()
+    const url = new URL('/login', resolvePublicOrigin(request.headers, request.url))
+    url.searchParams.set('error', 'account_disabled')
+    const redirect = NextResponse.redirect(url)
+    // Carry the cookies signOut cleared, otherwise the browser keeps the session.
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+    return redirect
+  }
+
   // Behind a proxy/tunnel (ngrok), request.nextUrl may carry the internal host
   // (localhost:3000) instead of the public one. Build redirect URLs against the
   // forwarded host so we don't bounce users off the tunnel back to localhost.
@@ -73,11 +89,11 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route))
 
   // Allow-list re-check: if a signed-in user's email is no longer permitted
-  // (e.g. removed from ALLOWED_EMAILS), end their session and bounce to login.
+  // (e.g. removed from the allow-list), end their session and bounce to login.
   // The callback is the primary gate; this catches existing sessions. We can't
   // delete the user here (anon-key client) — that happens at the callback — but
   // signing out + redirect is enough to lock them out.
-  if (user && !isEmailAllowed(user.email) && !isPublicRoute) {
+  if (user && !isPublicRoute && !(await isEmailAllowed(user.email))) {
     await supabase.auth.signOut()
     const url = redirectTo('/login')
     url.searchParams.set('error', 'not_allowed')

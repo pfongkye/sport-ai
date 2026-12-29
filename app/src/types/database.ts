@@ -509,6 +509,7 @@ export type _Database = {
           ai_model_nutrition: string | null
           ai_model_meal: string | null
           ai_model_habits: string | null
+          ai_model_chosen: boolean
           ai_api_key_enc: string | null
           units: Units
           language: string
@@ -524,6 +525,7 @@ export type _Database = {
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
           ai_model_habits?: string | null
+          ai_model_chosen?: boolean
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -538,6 +540,7 @@ export type _Database = {
           ai_model_nutrition?: string | null
           ai_model_meal?: string | null
           ai_model_habits?: string | null
+          ai_model_chosen?: boolean
           ai_api_key_enc?: string | null
           units?: Units
           language?: string
@@ -564,6 +567,74 @@ export type _Database = {
           updated_at?: string
         }
       }
+      app_settings: {
+        Row: {
+          key: string
+          value: Json
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          key: string
+          value: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          value?: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+      }
+      ai_user_limits: {
+        Row: {
+          user_id: string
+          daily_cap: number | null
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          daily_cap?: number | null
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          daily_cap?: number | null
+          updated_by?: string | null
+          updated_at?: string
+        }
+      }
+      ai_usage: {
+        Row: {
+          user_id: string
+          day: string
+          calls: number
+        }
+        Insert: {
+          user_id: string
+          day: string
+          calls?: number
+        }
+        Update: {
+          calls?: number
+        }
+      }
+      allowed_emails: {
+        Row: {
+          email: string
+          added_by: string | null
+          created_at: string
+        }
+        Insert: {
+          email: string
+          added_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          added_by?: string | null
+        }
+      }
       feature_access: {
         Row: {
           email: string
@@ -584,6 +655,10 @@ export type _Database = {
     }
     Views: Record<string, never>
     Functions: {
+      claim_ai_call: {
+        Args: { p_user_id: string; p_cap: number; p_day: string }
+        Returns: boolean
+      }
       claim_nutrition_analysis: {
         Args: { p_user_id: string; p_cap: number; p_day_start: string }
         Returns: boolean
@@ -762,6 +837,8 @@ export interface UserSettings {
   ai_model_meal?: string | null
   ai_model_habits?: string | null
   ai_api_key_enc: string | null
+  /** The athlete saved their AI settings themselves (even with the default model). Absent before migration 034. */
+  ai_model_chosen?: boolean
   units: Units
   language: string
   timezone: string

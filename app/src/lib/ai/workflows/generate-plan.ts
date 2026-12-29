@@ -71,9 +71,11 @@ export class PlanGenerationError extends Error {
   constructor(
     public code: PlanErrorCode,
     message: string,
-    public issues: string[] = []
+    public issues: string[] = [],
+    /** The underlying AI provider error, when there is one (lets the route explain quota or key problems). */
+    cause?: unknown
   ) {
-    super(message)
+    super(message, cause === undefined ? undefined : { cause })
     this.name = 'PlanGenerationError'
   }
 }
@@ -232,7 +234,9 @@ export async function generateTrainingPlan(
         timedOut ? 'TIMEOUT' : 'GENERATION_FAILED',
         timedOut
           ? 'Plan generation took too long. Try again.'
-          : 'The AI could not produce a plan. Try again.'
+          : 'The AI could not produce a plan. Try again.',
+        [],
+        err
       )
     }
   }

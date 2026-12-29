@@ -58,7 +58,7 @@ export default async function SettingsPage({
     : DEFAULT_PREFERENCES
 
   // The encrypted key never leaves the server: only whether one exists and its last 4 characters.
-  const ai = user ? await resolveUserAISettings(user.id).catch(() => null) : null
+  const ai = user ? await resolveUserAISettings(user.id, { applyAdminDefaults: false }).catch(() => null) : null
   const aiProvider = ai?.settings?.ai_provider ?? 'openai'
   const aiView = {
     provider: aiProvider,

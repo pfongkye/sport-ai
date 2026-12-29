@@ -1,3 +1,4 @@
+import { enforceAiLimit } from '@/lib/ai/usage-limit'
 import { NextResponse } from 'next/server'
 import { apiError } from '@/lib/i18n/api-error'
 import { getLocale } from '@/lib/i18n/server'
@@ -34,6 +35,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const aiLimited = await enforceAiLimit(user.id)
+  if (aiLimited) return aiLimited
 
   let body: Record<string, unknown>
   try {

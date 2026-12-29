@@ -11,6 +11,8 @@ const updates: Record<string, unknown>[] = []
 const eqCalls: [string, string][] = []
 let rpcError: { code?: string; message?: string } | null = null
 let updateError: { code?: string; message?: string } | null = null
+/** Migration 034 not applied: a write that names ai_model_chosen fails like Postgres would. */
+let chosenColumnMissing = false
 let noRow = false
 let keyCheck: 'valid' | 'rejected' | 'unavailable' = 'valid'
 const verifyCalls: string[] = []
@@ -27,12 +29,16 @@ vi.mock('@/lib/supabase/server', () => ({
     from: () => ({
       update: (u: Record<string, unknown>) => {
         updates.push(u)
-        if (!updateError && !noRow) row = { ...row, ...u } as typeof row
+        if (!updateError && !noRow && !(chosenColumnMissing && 'ai_model_chosen' in u)) row = { ...row, ...u } as typeof row
         const q = {
           eq: (c: string, v: string) => (eqCalls.push([c, v]), q),
           select: () => q,
-          maybeSingle: async () => ({ data: noRow ? null : row, error: updateError }),
-          then: (r: (v: unknown) => void) => r({ error: updateError }),
+          maybeSingle: async () =>
+            chosenColumnMissing && 'ai_model_chosen' in u
+              ? { data: null, error: { code: '42703', message: 'column ai_model_chosen does not exist' } }
+              : { data: noRow ? null : row, error: updateError },
+          then: (r: (v: unknown) => void) =>
+            r({ error: chosenColumnMissing && 'ai_model_chosen' in u ? { code: '42703' } : updateError }),
         }
         return q
       },
@@ -69,6 +75,7 @@ beforeEach(() => {
   eqCalls.length = 0
   rpcError = null
   updateError = null
+  chosenColumnMissing = false
   noRow = false
   keyCheck = 'valid'
   verifyCalls.length = 0
@@ -169,8 +176,27 @@ describe('/api/settings/ai', () => {
       ai_model_nutrition: null,
       ai_model_meal: null,
       ai_model_habits: null,
+      ai_model_chosen: false,
     })
     expect(await res.json()).toEqual({ provider: 'openai', model: 'gpt-4o', hasKey: false, keyHint: null })
+  })
+
+  it('PUT records the athlete choice even when the model is the built-in default', async () => {
+    const res = await put({ provider: 'openai', model: 'gpt-4o' })
+    expect(res.status).toBe(200)
+    expect(updates[0]).toMatchObject({ ai_provider: 'openai', ai_model: 'gpt-4o', ai_model_chosen: true })
+  })
+
+  it('PUT and DELETE still work when migration 034 is missing, without the flag', async () => {
+    chosenColumnMissing = true
+    expect((await put({ provider: 'openai', model: 'gpt-4o' })).status).toBe(200)
+    expect(updates).toHaveLength(2)
+    expect(updates[0]).toHaveProperty('ai_model_chosen', true)
+    expect(updates[1]).not.toHaveProperty('ai_model_chosen')
+    updates.length = 0
+    expect((await DELETE()).status).toBe(200)
+    expect(updates).toHaveLength(2)
+    expect(updates[1]).not.toHaveProperty('ai_model_chosen')
   })
 
   it('returns a machine code for invalid input', async () => {

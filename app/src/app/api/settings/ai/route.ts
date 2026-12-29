@@ -43,7 +43,7 @@ function failure(label: string, c: ClassifiedError, error: { code?: string | nul
 export async function GET() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
-  const { settings, userApiKey } = await resolveUserAISettings(user.id)
+  const { settings, userApiKey } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const provider = settings?.ai_provider ?? 'openai'
   const hasKey = !!settings?.ai_api_key_enc
   return NextResponse.json(view(provider, settings?.ai_model ?? DEFAULT_MODELS[provider], userApiKey, hasKey), {
@@ -70,7 +70,7 @@ export async function PUT(request: Request) {
   // A saved key belongs to the saved provider and must never go to another vendor. Switching
   // provider with a saved key and no new key is refused (nothing is written, the key is kept).
   // With no saved key the system key of the chosen provider is used, so the switch is allowed.
-  const { settings: before } = await resolveUserAISettings(user.id)
+  const { settings: before } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const providerChanged = !!before && before.ai_provider !== input.provider
   if (!input.apiKey && before?.ai_api_key_enc && providerChanged) {
     return apiError('api.aiKeyRequiredOnSwitch', 409)
@@ -101,16 +101,17 @@ export async function PUT(request: Request) {
   }
 
   // Only the caller's own row; the row exists from signup (trigger in 007).
-  const { data: saved, error } = await admin
-    .from('user_settings')
-    .update(update)
-    .eq('user_id', user.id)
-    .select('ai_provider, ai_model, ai_api_key_enc')
-    .maybeSingle()
+  // The athlete saved these settings themselves, so admin default models never replace them, even when the
+  // model they saved is the built-in default (migration 034; without it the save works as before).
+  const withChosen = { ...update, ai_model_chosen: true }
+  const save = (row: object) =>
+    admin.from('user_settings').update(row).eq('user_id', user.id).select('ai_provider, ai_model, ai_api_key_enc').maybeSingle()
+  let { data: saved, error } = await save(withChosen)
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ data: saved, error } = await save(update))
   if (error) return failure('save failed', classifySaveError(error, 'save'), error, input.apiKey)
   if (!saved) return failure('save failed', ROW_MISSING, { code: null, message: 'no user_settings row' })
   const hasKey = !!saved.ai_api_key_enc
-  const key = input.apiKey ?? (hasKey ? (await resolveUserAISettings(user.id)).userApiKey : null)
+  const key = input.apiKey ?? (hasKey ? (await resolveUserAISettings(user.id, { applyAdminDefaults: false })).userApiKey : null)
   return NextResponse.json(view(saved.ai_provider, saved.ai_model, key, hasKey, verified), {
     headers: { 'Cache-Control': 'no-store' },
   })
@@ -121,12 +122,11 @@ export async function DELETE() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
   const admin = await createAdminClient()
-  const { error } = await admin
-    .from('user_settings')
-    .update({ ai_api_key_enc: null, ai_provider: 'openai', ai_model: DEFAULT_MODELS.openai, ...CLEARED_ROLE_COLUMNS })
-    .eq('user_id', user.id)
-    .select('user_id')
-    .maybeSingle()
+  const reset = { ai_api_key_enc: null, ai_provider: 'openai' as const, ai_model: DEFAULT_MODELS.openai, ...CLEARED_ROLE_COLUMNS }
+  const clear = (row: object) => admin.from('user_settings').update(row).eq('user_id', user.id).select('user_id').maybeSingle()
+  // Back to the app defaults: the athlete no longer chose a model, so admin default models apply again.
+  let { error } = await clear({ ...reset, ai_model_chosen: false })
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ error } = await clear(reset))
   if (error) return failure('remove failed', classifySaveError(error, 'save'), error)
   // No row means no saved key to remove, so the end state is already what DELETE asks for.
   return NextResponse.json(view('openai', DEFAULT_MODELS.openai, null, false), {

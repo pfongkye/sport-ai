@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/server', () => {
   const admin = {
     rpc: async (_fn: string, { key_text }: { key_text: string }) => ({ data: `enc:${key_text}`, error: null }),
     from: (table: string) => ({
-      select: async () => ({ data: [], error: null }),
+      select: () => Object.assign(Promise.resolve({ data: [], error: null }), { order: async () => ({ data: [], error: null }), eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
       upsert: async (row: Record<string, unknown>) => (upserts.push({ table, row }), { error: dbError }),
       delete: () => {
         const filters: Record<string, string> = {}
@@ -33,6 +33,9 @@ vi.mock('@/lib/i18n/api-error', () => ({
 vi.mock('@/lib/ai/verify-openrouter-key', () => ({ verifyOpenRouterKey: async () => 'valid' }))
 
 import { PUT as putFeature } from './features/route'
+import { PUT as putModels } from './models/route'
+import { PUT as putLimit } from './limits/route'
+import { PUT as putAllowed } from './allowed-emails/route'
 import { PUT as putKey, DELETE as deleteKey, GET as getKeys } from './keys/route'
 
 const json = (method: string, body: unknown, url = 'http://x/api/admin') =>
@@ -124,5 +127,68 @@ describe('/api/admin/keys', () => {
     const res = await putKey(json('PUT', { provider: 'openai', apiKey: 'sk-secret-12345678' }))
     expect(res.status).toBe(500)
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('sk-secret')
+  })
+})
+
+describe('PUT /api/admin/allowed-emails', () => {
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putAllowed(json('PUT', { email: 'a@x.com', allowed: true }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('adds a lowercase email and removes one', async () => {
+    const on = await putAllowed(json('PUT', { email: ' New@X.com ', allowed: true }))
+    expect(on.status).toBe(200)
+    expect(upserts).toEqual([{ table: 'allowed_emails', row: { email: 'new@x.com', added_by: 'boss@x.com' } }])
+    await putAllowed(json('PUT', { email: 'old@x.com', allowed: false }))
+    expect(deletes).toEqual([{ table: 'allowed_emails', filters: { email: 'old@x.com' } }])
+  })
+  it('rejects a bad body with 400', async () => {
+    expect((await putAllowed(json('PUT', { email: 'nope', allowed: true }))).status).toBe(400)
+    expect((await putAllowed(json('PUT', { email: 'a@x.com', allowed: 'yes' }))).status).toBe(400)
+  })
+})
+
+describe('PUT /api/admin/limits', () => {
+  const uid = '3f8c0a1e-5b7d-4c2a-9e11-0a1b2c3d4e5f'
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putLimit(json('PUT', { scope: 'global', cap: 5 }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('saves the global limit in app_settings', async () => {
+    const res = await putLimit(json('PUT', { scope: 'global', cap: 40 }))
+    expect(res.status).toBe(200)
+    expect(upserts[0].table).toBe('app_settings')
+    expect(upserts[0].row).toMatchObject({ key: 'ai_daily_cap', value: { cap: 40 }, updated_by: 'boss@x.com' })
+  })
+  it('saves an athlete limit and clears it with null', async () => {
+    await putLimit(json('PUT', { scope: 'user', userId: uid, cap: 0 }))
+    expect(upserts[0]).toMatchObject({ table: 'ai_user_limits', row: { user_id: uid, daily_cap: 0 } })
+    await putLimit(json('PUT', { scope: 'user', userId: uid, cap: null }))
+    expect(deletes).toEqual([{ table: 'ai_user_limits', filters: { user_id: uid } }])
+  })
+  it('rejects a bad body with 400', async () => {
+    expect((await putLimit(json('PUT', { scope: 'global', cap: -3 }))).status).toBe(400)
+    expect((await putLimit(json('PUT', { scope: 'user', userId: 'x', cap: 3 }))).status).toBe(400)
+  })
+})
+
+describe('PUT /api/admin/models', () => {
+  it('is admin only', async () => {
+    user = { id: 'u2', email: 'athlete@x.com' }
+    expect((await putModels(json('PUT', { provider: 'openai', models: { default: 'gpt-x' } }))).status).toBe(404)
+    expect(upserts).toEqual([])
+  })
+  it('replaces the defaults of one provider in app_settings', async () => {
+    const res = await putModels(json('PUT', { provider: 'openai', models: { default: ' gpt-x ', coach: 'gpt-c', meal: '' } }))
+    expect(res.status).toBe(200)
+    expect(upserts[0]).toMatchObject({ table: 'app_settings', row: { key: 'ai_default_models', value: { openai: { default: 'gpt-x', coach: 'gpt-c' } }, updated_by: 'boss@x.com' } })
+    expect(await res.json()).toEqual({ defaults: { openai: { default: 'gpt-x', coach: 'gpt-c' } } })
+  })
+  it('rejects a bad provider or model id with 400', async () => {
+    expect((await putModels(json('PUT', { provider: 'cohere', models: {} }))).status).toBe(400)
+    expect((await putModels(json('PUT', { provider: 'openai', models: { coach: 'bad id' } }))).status).toBe(400)
+    expect(upserts).toEqual([])
   })
 })

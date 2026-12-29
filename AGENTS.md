@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`027`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`033`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,54 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 127. Admin portal (`/admin`): who gets in, where each setting lives, how to test it
+
+- Access: `ADMIN_EMAILS` (server only, unset = nobody). `lib/admin/guard.ts`: `requireAdmin()` for `/api/admin/*` (401 signed out, 404 for a non-admin so the portal looks absent) and `requireAdminPage()` (`notFound()`). The email always comes from `supabase.auth.getUser()`.
+- Where things live, all service role only (RLS on, no grants to anon / authenticated): `global_ai_keys` (031, encrypted with `encrypt_api_key`, 30 s snapshot in `lib/ai/system-keys.ts`; order is athlete key, portal key, `*_API_KEY` env), `feature_access` (031, #116), `allowed_emails` (032, #122), `app_settings` + `ai_user_limits` + `ai_usage` (033, #123 and #124). Account actions (#125) and health (#126) have no table of their own.
+- Every admin write logs `[admin] ...` with the admin email and ids, never a key or a request body. `lib/admin/errors.ts` `adminDbError` maps a missing table (42P01 / PGRST205) to `api.adminMigrationMissing`.
+- UI: server page `(app)/admin/page.tsx` loads the data, client components in `components/admin/` call the API and keep their own state; the sidebar shows the link to admins only and Settings carries it on mobile.
+- e2e: the stub keeps the admin tables in memory and shared by every token, and the three viewport projects run in parallel. A spec must use its own athlete or provider per project (`athlete-<project>@`, `keyed-<project>@`), or write from the desktop project only (global limit, default models), and put back what it changed.
+- Running Playwright in a sandbox without a downloadable browser: point `PW_CHROMIUM_PATH` at a `chrome-headless-shell` binary. The full `chrome` build of the same install aborts on crashpad (`--database is required`).
+
+### 126. Admin health section: read-only, each block fails on its own
+
+- `lib/admin/health.ts` reads `weekly_agent_runs` (updated in the last 14 days, 1000 rows max) and `strava_webhook_events` (received in the last 7 days, 1000 rows max, through an untyped client like `integrations/strava/webhook.ts`) with the service role and summarizes in pure functions (`summarizeWeekly`, `summarizeStrava`). A query error shows "Could not load this section" for that block only, so a missing table never breaks `/admin`.
+- Counts are capped by the 1000-row limit: on a very busy install the totals are "at least". Failed runs list the athlete email (`auth.admin.getUserById`, at most 10) and `last_error` cut to 200 characters on one line. A webhook event counts as an error only while it is still pending (a processed row that kept an old `last_error` is not reported).
+- It shows what the tick and the webhook did, it does not run or retry anything. Retrying stays with the hourly GitHub tick (#115) and the next webhook call.
+
+### 125. Disabling an athlete = GoTrue ban, enforced in the proxy on every request
+
+- `POST /api/admin/athletes {userId, action: disable|enable|reset_ai}` (admin only). `disable` calls `auth.admin.updateUserById(id, {ban_duration: '876000h'})`, `enable` uses `'none'`. Nothing is deleted. An email in `ADMIN_EMAILS` cannot be disabled (409), which also stops an admin from disabling themselves. `reset_ai` clears `ai_api_key_enc`, provider, model and the role columns, same as Settings > Remove key.
+- GoTrue refuses sign-in and token refresh for a banned user, but an access token already issued stays valid until it expires. So `lib/supabase/middleware.ts` also checks `user.banned_until` on every request: API routes answer 403 `Account disabled`, pages sign out and redirect to `/login?error=account_disabled` (the login page itself is left alone to avoid a redirect loop). Covered by `middleware.test.ts`. NOT verified against a real GoTrue that `GET /auth/v1/user` returns `banned_until` for a banned user; if it does not, the ban still takes effect at the next token refresh (about one hour).
+- e2e stub: `PUT /auth/v1/admin/users/:id` remembers bans, `keyed-<project>@` athletes start with an own key that a service-role PATCH on `user_settings` clears.
+
+### 124. Admin default models: applied in `resolveUserAISettings`, settings screens opt out
+
+- Stored in `app_settings` key `ai_default_models` (`{[provider]: {default?, coach?, analyst?, nutrition?, meal?, habits?}}`, migration 033 table), 30 s per-instance snapshot (`lib/ai/default-models.ts`, `primeDefaultModels`), sanitized on read (unknown providers, keys and invalid ids are dropped so bad data never breaks a call).
+- Rule (`applyAdminDefaults` in `models.ts`, pure): only when `user_settings.ai_model_chosen` is false (migration 034, default false). The app records the athlete's choice: `PUT /api/settings/ai` always sets it (even when the saved model is the built-in default, which is the point), `PUT /api/settings/ai/models` sets it when a role field has a model (a blank field is not a choice), `DELETE /api/settings/ai` and the admin `reset_ai` clear it. Migration 034 backfills true for athletes with a non-default model, an own key or a role override. When the column is missing the old guess is used (`ai_model` equals the built-in default means not chosen), and every write retries without the column on 42703 / PGRST204 so saving settings never breaks before 034 is applied. Then `default` replaces `ai_model` and each empty role column takes the role default. Per-role overrides of the athlete always win.
+- `resolveUserAISettings(userId, { applyAdminDefaults: false })` returns what the athlete saved. The settings page and `api/settings/ai*` use it, otherwise saving Settings would copy the admin default into the athlete's row and stop following later changes. Every AI caller keeps the default (`true`).
+- Not checked: the meal role needs an image-capable model, the portal does not verify that (same as the athlete form); a wrong id fails at call time with `api.nutritionNoVision`.
+
+### 123. AI usage limits: one claim per user-facing AI request, only on the global key, fail open
+
+- Migration `033_ai_usage_limits.sql` (applied MANUALLY): `app_settings` (key/value, global cap under key `ai_daily_cap` as `{cap}`), `ai_user_limits` (per athlete, 0 blocks AI), `ai_usage` (per athlete and UTC day) and `claim_ai_call(user, cap, day)`, an atomic single-statement upsert that increments only while `calls < cap`. All service role only.
+- `lib/ai/usage-limit.ts` `enforceAiLimit(userId)` is called right after the 401 check in `ai/chat`, `activities/[id]/insight` (POST), `plan/generate`, `plan/replan` and `ai/voice/transcribe`; it answers 429 `api.aiLimitReached`. A new AI route that spends the global key should call it too. Athletes with `user_settings.ai_api_key_enc` are never counted. Not counted on purpose: nutrition analysis (own cap), `weekly-habits` cron, memory backfill, notes (embedding only).
+- FAIL OPEN: a missing table or function (033 not applied) or any database error lets the request through and logs `[ai/usage-limit]`. A cost cap must not take the app down. The global value is cached 30 s per instance (`invalidateGlobalCap` after a portal write), the per-athlete value is read on each call.
+- e2e: the stub's `claim_ai_call` always answers true, so the 429 path is unit-tested only (`usage-limit.test.ts`). The global limit is one shared value in the stub, so `admin-ai-limits.spec.ts` edits it from the desktop project only.
+
+### 128. AI provider failures get a plain message, and the portal shows when the limit is not enforced
+
+- The usage limit fails open (#123), so the AI provider's own quota, credit and rate limits are the last guard. `lib/ai/provider-errors.ts` `classifyProviderError` maps an error (AI SDK `statusCode`/`responseBody`, its `cause` and retry `lastError`, network codes) to `auth | quota | rate_limit | model | unavailable | unknown`; `providerErrorResponse` answers 429 for a rate limit and 502 for the rest with a translated `api.aiProvider*` message and `code: provider_<kind>`. Quota wins over rate limit when a 429 body says the quota is gone. It logs only kind and status, never the body (it can echo a key or the prompt).
+- Wired in `ai/chat` (also a mid-stream failure: the explanation is appended to the stream but not stored as an assistant message), `activities/[id]/insight`, `plan/generate` (`PlanGenerationError` now carries `cause`; GENERATION_FAILED with a recognised provider cause uses the provider message, otherwise the old body) and `ai/voice/transcribe`. A missing key answers 503 `api.aiNotConfigured` / `api.aiNoOpenAiKey` instead of a 500. Not wired: `plan/replan` (it falls back to the deterministic proposal on any AI failure, by design) and the weekly cron.
+- Portal: `limitsStatus()` (`lib/admin/data.ts`) probes `app_settings` and `claim_ai_call` (cap 0, writes nothing) and the AI limits section shows "Limit check is working" or, in red, why requests are currently not limited (migration 033 missing or database error). A 401/403 from the provider must never be returned as the HTTP status: the client treats it as an expired session.
+
+### 122. Login allow-list = the `allowed_emails` table only, cached 30 s, admins always in
+
+- `lib/auth/allow-list.ts` is async (`isEmailAllowed`, `allowListEnabled`) and queries `allowed_emails` (migration 032) through a 30 s per-instance snapshot, because the proxy runs it on every page request. There is NO env variable: `ALLOWED_EMAILS` is no longer read anywhere. An EMPTY table means the list is OFF (everyone with a Google login), so the emails must be copied into the table before a deploy of this version (SQL in the migration header), otherwise sign-in is open. `ADMIN_EMAILS` can always sign in, so an admin cannot lock themselves out from the portal.
+- Failure modes: table missing (42P01 / PGRST205) means the list is off, as before the table existed. Any other read error keeps the last snapshot for 5 minutes, and with none denies everyone except admins (fail closed).
+- Writes go through `PUT /api/admin/allowed-emails`, which calls `invalidateAllowList()`.
+- e2e: the stub seeds `allowed_emails` with the three fixture emails so the portal test can add and remove emails while other tests run in parallel without signing anyone out. The "list is open" note is covered by unit tests only.
 
 ### 121. Activity saved before the session sport was edited: re-match on edit and on day Sync
 
@@ -78,7 +126,7 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 - UI: `(app)/layout.tsx` computes the booleans for `Sidebar` and `MobileNav`; settings hides Dietary preferences, the Nutritionist and Meal photo roles and the meal-photo hints (`AIProviderSettings mealAnalysis`, `modelLabel`). The home location editor stays (weekly replan weather uses it).
 - AI: `buildCoachTools(..., features)` builds `askNutritionist` / `suggestRoute` only when enabled (`tools/routes.ts` is the only door to `lib/integrations/ors`), `buildCoachSystemPrompt({features})` drops their prompt text. `buildCoachAgent` takes `features` (default none). Callers (chat, insight routes) pass `enabledFeatures(user.email)`. `GET|PUT /api/settings/ai/models` use `rolesForFeatures`: PUT writes only visible roles and refuses a value for a hidden one (404 `role_unavailable`).
 - DATA IS NEVER DELETED when a module is revoked: no cleanup job, hidden roles' overrides stay untouched in `user_settings`. Keep it that way.
-- Tests: vitest sets both lists to `test@example.com` (`vitest.config.ts`), route tests use that email; toggle tests use `vi.stubEnv`. e2e: `playwright.config.ts` sets the lists, the stub maps tokens `e2e-nofeat-*` and `e2e-routesonly-*` to other emails (`e2e/feature-toggle.spec.ts`, shots in `docs/pr-screenshots/feature-toggle/`). `next build` offline fails on Google Fonts; use `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<js file>` for measuring. Details and bundle numbers: `docs/shipping-less-client-code.md`.
+- Tests: vitest replaces `lib/features/server` for the whole suite with `src/test/features-setup.ts` (`setupFiles` in `vitest.config.ts`): modules are on for the emails in `TEST_FEATURE_EMAILS` (set to `test@example.com` there) and off for everyone else, so route tests use that email and a test that needs another answer stubs `TEST_FEATURE_EMAILS`. `lib/features/server.test.ts` calls `vi.unmock` and tests the real `feature_access` lookup with a fake client. e2e: the stub (`e2e/support/stub-supabase.mjs`) seeds `feature_access` (e2e@ routes and nutrition, routesonly@ routes) and maps tokens `e2e-nofeat-*` and `e2e-routesonly-*` to other emails (`e2e/feature-toggle.spec.ts`, shots in `docs/pr-screenshots/feature-toggle/`). `next build` offline fails on Google Fonts; use `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<js file>` for measuring. Details and bundle numbers: `docs/shipping-less-client-code.md`.
 
 ### 115. Weekly recommendation run: migration 029 applies MANUALLY, hourly GitHub Actions tick, never applies
 
@@ -1044,12 +1092,11 @@ missing also surfaces as the same generic callback error (the upsert fails). Che
 #4) — a new migration file does nothing until you run it.
 
 ### 29. Login access allow-list is APP-side (Google has none), enforced in TWO places
-Google OAuth can't restrict which emails sign in, so access control is `ALLOWED_EMAILS` (an
-app-side env var in `app/.env.local`, read server-side) + `lib/auth/allow-list.ts`
-(`isEmailAllowed`, exact + case-insensitive). Current = option 1 (env var); option 2 (DB
-`allowed_emails` table, editable without redeploy) is the long-term plan.
-- **Fail-OPEN when unset**: empty/unset `ALLOWED_EMAILS` disables the gate (everyone with a
-  valid Google login is allowed) — intentional for local dev. Set it to turn gating on.
+Google OAuth can't restrict which emails sign in, so access control is the `allowed_emails` table
+(edited in the admin portal, see #122) + `lib/auth/allow-list.ts` (`isEmailAllowed`, exact +
+case-insensitive). The `ALLOWED_EMAILS` env var it used to read is gone.
+- **Fail-OPEN when the table is empty**: no saved email disables the gate (everyone with a
+  valid Google login is allowed) — intentional for local dev. Add an email to turn gating on.
 - **Enforced in TWO places, both needed**:
   1. OAuth callback (`api/auth/callback/route.ts`): by the time it runs,
      `exchangeCodeForSession` has ALREADY created the `auth.users` row + session + fired the
@@ -1060,8 +1107,8 @@ app-side env var in `app/.env.local`, read server-side) + `lib/auth/allow-list.t
      from the list kills their EXISTING session (signOut + bounce). Middleware uses the
      anon-key client so it canNOT delete the user — deletion only happens at the callback.
 - Login page maps `error=not_allowed` to a friendly message (else it renders the raw code).
-- `ALLOWED_EMAILS` lives in `app/.env.local`, NOT `docker/.env` (it's app logic, not GoTrue).
-  Changing it needs an app restart / Docker `app` rebuild (it's a plain env read).
+- The list is app logic in the database, NOT `docker/.env` (it's not GoTrue config). A change reaches
+  every instance within 30 s, no restart.
 
 ### 28. Strava is a DATA integration (import activities), NOT a login provider
 Login is **Google-only** now (login-form.tsx has a single Google button; Apple/Facebook/Strava

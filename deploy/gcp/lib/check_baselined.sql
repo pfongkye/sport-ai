@@ -43,4 +43,19 @@ UNION ALL
 SELECT '030_activity_title.sql',
   (EXISTS (SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'activities' AND column_name = 'title'))
+UNION ALL
+SELECT '031_admin_portal.sql',
+  (to_regclass('public.global_ai_keys') IS NOT NULL AND to_regclass('public.feature_access') IS NOT NULL)
+UNION ALL
+SELECT '032_allowed_emails.sql', (to_regclass('public.allowed_emails') IS NOT NULL)
+UNION ALL
+SELECT '033_ai_usage_limits.sql',
+  (to_regclass('public.app_settings') IS NOT NULL
+   AND to_regclass('public.ai_user_limits') IS NOT NULL
+   AND to_regclass('public.ai_usage') IS NOT NULL
+   AND to_regprocedure('public.claim_ai_call(uuid, integer, date)') IS NOT NULL)
+UNION ALL
+SELECT '034_ai_model_chosen.sql',
+  (EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_settings' AND column_name = 'ai_model_chosen'))
 ORDER BY 1;

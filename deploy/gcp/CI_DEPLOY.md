@@ -324,7 +324,6 @@ On github.com, open the repo **`pfongkye/sport-ai`** →
 | `ANON_KEY` | **required** | `eyJhbGciOi...` | Prod Supabase **anon** key. Public by design (baked into the browser bundle); matches the VM `docker/.env`. A variable, not a secret. |
 | `NEXT_PUBLIC_APP_URL` | **required** | `https://sportai-app-xxxx.europe-west1.run.app` | The Cloud Run app URL (auth redirects + Strava callback). Get it after the first deploy. |
 | `ADMIN_EMAILS` | optional | `you@example.com` | GitHub **variable**. Emails (comma-separated) allowed to open the admin portal (`/admin`). **Unset = nobody can.** |
-| `ALLOWED_EMAILS` | optional | `you@example.com,teammate@example.com` | Login allow-list (exact emails, comma-separated). **Leave unset to allow anyone with a Google login. If you set it, include your OWN email or you'll lock yourself out.** |
 | `STRAVA_CLIENT_ID` | optional | `123456` | Strava import client id (not sensitive). Only set it if you want Strava enabled — and make sure `STRAVA_CLIENT_SECRET` exists in Secret Manager. |
 
 | `APP_URL` | optional | `https://sportai-app-xxxx.europe-west1.run.app` | Base URL the weekly tick calls. Unset: the tick skips. |
@@ -379,7 +378,7 @@ Everything the workflow passes to gcloud is kept identical to
 | Image | `europe-west1-docker.pkg.dev/<project>/sportai/sportai-app` (tag `:<sha>`) |
 | Build | Cloud Build, `-f docker/Dockerfile --target runner`, context `app/`, `NEXT_PUBLIC_*` as build args |
 | Deploy flags | `--allow-unauthenticated --port 3000 --cpu 1 --memory 512Mi --min-instances 0 --max-instances 4` |
-| Runtime env | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`, (+`ALLOWED_EMAILS`, +`STRAVA_CLIENT_ID` when set) via `^|^` delimiter |
+| Runtime env | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`, (+`ADMIN_EMAILS`, +`STRAVA_CLIENT_ID` when set) via `^|^` delimiter |
 | Secrets | `OPENAI_API_KEY:latest`, `SUPABASE_SERVICE_ROLE_KEY:latest`, `ORS_API_KEY:latest` (+`STRAVA_CLIENT_SECRET:latest` when Strava enabled) |
 | `SUPABASE_INTERNAL_URL` | intentionally unset |
 

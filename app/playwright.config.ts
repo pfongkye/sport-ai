@@ -65,7 +65,7 @@ export default defineConfig({
         SUPABASE_INTERNAL_URL: '',
         SUPABASE_SERVICE_ROLE_KEY: 'e2e-service-key',
         NEXT_PUBLIC_APP_URL: baseURL,
-        ALLOWED_EMAILS: '',
+        // The login allow-list is the allowed_emails table: the stub seeds the three fixture emails.
         // Module access comes from the stub's seeded feature_access rows (e2e@ both, routesonly@ routes, nofeat@ none).
         // Admin portal (/admin). Only the fixture user is an admin; `nofeat@` and `routesonly@` get 404.
         ADMIN_EMAILS: 'e2e@example.com',

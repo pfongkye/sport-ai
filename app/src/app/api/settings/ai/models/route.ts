@@ -39,7 +39,7 @@ export async function GET() {
   const user = await currentUser()
   if (!user) return apiError('api.unauthorized', 401)
   const roles = rolesForFeatures(await enabledFeatures(user.email))
-  const { settings } = await resolveUserAISettings(user.id)
+  const { settings } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   return NextResponse.json({ models: view(settings, roles) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -53,7 +53,7 @@ export async function PUT(request: Request) {
   } catch {
     return apiError('api.invalidJson', 400)
   }
-  const { settings } = await resolveUserAISettings(user.id)
+  const { settings } = await resolveUserAISettings(user.id, { applyAdminDefaults: false })
   const roles = rolesForFeatures(await enabledFeatures(user.email))
   const input = parseRoleModelsInput(body, settings?.ai_provider ?? 'openai', roles)
   if (!input.ok) {
@@ -68,12 +68,13 @@ export async function PUT(request: Request) {
   for (const role of roles) update[ROLE_COLUMNS[role]] = input.models[role] ?? null
 
   const admin = await createAdminClient()
-  const { data: saved, error } = await admin
-    .from('user_settings')
-    .update(update)
-    .eq('user_id', user.id)
-    .select(roles.map((r) => ROLE_COLUMNS[r]).join(', '))
-    .maybeSingle()
+  const selected = roles.map((r) => ROLE_COLUMNS[r]).join(', ')
+  const save = (row: object) => admin.from('user_settings').update(row).eq('user_id', user.id).select(selected).maybeSingle()
+  // A model typed in a role field is the athlete's own choice, even when it is the default model: record it so
+  // admin default models do not replace it. Blank fields are not a choice and change nothing here.
+  const chose = roles.some((r) => input.models[r])
+  let { data: saved, error } = await save(chose ? { ...update, ai_model_chosen: true } : update)
+  if (chose && error && (error.code === '42703' || error.code === 'PGRST204')) ({ data: saved, error } = await save(update))
   if (error) return failure(classifySaveError(error, 'save'), error)
   if (!saved) return failure(ROW_MISSING, { code: null, message: 'no user_settings row' })
   return NextResponse.json({ models: view(saved as Row, roles) }, { headers: { 'Cache-Control': 'no-store' } })
