@@ -116,3 +116,25 @@ export async function allowListView(): Promise<AllowListView> {
 export async function globalAiCap(): Promise<number | null> {
   return readGlobalCap(true).catch(() => null)
 }
+
+export type LimitsStatus = { ok: true } | { ok: false; reason: 'migration' | 'database' }
+
+const MISSING = new Set(['42P01', 'PGRST205', '42883', 'PGRST202'])
+
+/**
+ * Can the usage limit be checked right now? The limit fails open, so when this is not ok the requests are
+ * NOT being limited and only the AI provider's own quota applies. Probes the table and the function
+ * (`claim_ai_call` with a cap of 0 answers false without writing anything).
+ */
+export async function limitsStatus(): Promise<LimitsStatus> {
+  try {
+    const admin = await createAdminClient()
+    const table = await admin.from('app_settings').select('key').limit(1)
+    if (table.error) return { ok: false, reason: MISSING.has(table.error.code ?? '') ? 'migration' : 'database' }
+    const fn = await admin.rpc('claim_ai_call', { p_user_id: '00000000-0000-0000-0000-000000000000', p_cap: 0, p_day: usageDay() })
+    if (fn.error) return { ok: false, reason: MISSING.has(fn.error.code ?? '') ? 'migration' : 'database' }
+    return { ok: true }
+  } catch {
+    return { ok: false, reason: 'database' }
+  }
+}

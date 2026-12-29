@@ -23,6 +23,8 @@ test('global limit: saves, validates and clears', async ({ page, baseURL }, test
   test.skip(testInfo.project.name !== 'desktop-1280x800', 'one shared global value: desktop only')
   await open(page, baseURL!)
   const box = page.getByTestId('admin-ai-limits')
+  await expect(box.getByText("only the AI provider's own quota and credit apply", { exact: false }).first()).toBeVisible()
+  await expect(box.getByTestId('admin-limits-status')).toHaveText('Limit check is working.')
   await box.getByLabel('Daily limit for every athlete').fill('forty')
   await box.getByRole('button', { name: 'Save limit' }).click()
   await expect(box.getByRole('alert')).toHaveText('Enter a whole number from 0 to 100000, or leave empty.')

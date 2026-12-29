@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { requireAdminPage } from '@/lib/admin/guard'
-import { allowListView, globalAiCap, globalKeys, listAthletes } from '@/lib/admin/data'
+import { allowListView, globalAiCap, globalKeys, limitsStatus, listAthletes } from '@/lib/admin/data'
 import { invalidateDefaultModels, primeDefaultModels } from '@/lib/ai/default-models'
 import { primeSystemKeys, invalidateSystemKeys } from '@/lib/ai/system-keys'
 import { GlobalKeys } from '@/components/admin/global-keys'
@@ -26,10 +26,11 @@ export default async function AdminPage() {
   await primeSystemKeys()
   invalidateDefaultModels()
   const defaultModels = await primeDefaultModels()
-  const [athletes, allowList, aiCap, weekly, strava] = await Promise.all([
+  const [athletes, allowList, aiCap, limits, weekly, strava] = await Promise.all([
     listAthletes().catch(() => []),
     allowListView(),
     globalAiCap(),
+    limitsStatus(),
     loadWeeklyHealth(),
     loadStravaHealth(),
   ])
@@ -63,7 +64,7 @@ export default async function AdminPage() {
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.limits.title')}</h2>
-        <AiLimits initialCap={aiCap} />
+        <AiLimits initialCap={aiCap} status={limits} />
       </section>
 
       <section className="space-y-3">

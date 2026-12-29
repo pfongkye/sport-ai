@@ -1,3 +1,4 @@
+import { classifyProviderError, providerErrorResponse } from '@/lib/ai/provider-errors'
 import { enforceAiLimit } from '@/lib/ai/usage-limit'
 import { NextResponse } from 'next/server'
 import { apiError } from '@/lib/i18n/api-error'
@@ -66,6 +67,10 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 201 })
   } catch (err) {
     if (err instanceof PlanGenerationError) {
+      // A provider problem (key, quota, rate limit, model) gets its own explanation instead of the generic text.
+      if (err.code === 'GENERATION_FAILED' && err.cause && classifyProviderError(err.cause).kind !== 'unknown') {
+        return providerErrorResponse(err.cause, 'plan/generate')
+      }
       return NextResponse.json(
         { error: err.message, code: err.code, issues: err.issues },
         { status: STATUS_BY_CODE[err.code] ?? 500 }

@@ -419,6 +419,11 @@ top of Settings on mobile.
   the global key, so athletes with their own key are never capped. Empty means no limit, 0 blocks AI. Counted:
   coach messages, activity insight, plan generation, replan preview, voice transcription. Not counted: nutrition
   analysis (its own `NUTRITION_ANALYZE_DAILY_CAP`), the weekly cron, the memory backfill. A reached cap answers 429.
+  **If the limit cannot be checked** (database error, migration 033 missing) the request goes through and only the
+  AI provider's own quota and credit apply. The portal shows that state in red under the limit field. When the
+  provider refuses a request (bad key, no credit, rate limit, unknown model, outage) the athlete sees a message
+  that says which one and who can fix it (`lib/ai/provider-errors.ts`), in the coach chat, activity insight,
+  plan generation and voice transcription.
 - **Default models**: per provider, a default model and a model per role (coach, analyst, nutritionist, meal
   photo, habits). They apply to athletes who never changed their model (saved model still equals the built-in
   default of their provider); an athlete who picked a model keeps it and every role default is skipped. An

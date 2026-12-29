@@ -1,4 +1,6 @@
 import { enforceAiLimit } from '@/lib/ai/usage-limit'
+import { providerErrorResponse, providerErrorText } from '@/lib/ai/provider-errors'
+import { apiError } from '@/lib/i18n/api-error'
 import type { ModelMessage } from 'ai'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { enabledFeatures } from '@/lib/features/server'
@@ -126,10 +128,7 @@ export async function POST(request: Request) {
     })
   } catch (err) {
     console.error('[ai/chat] failed to build agent', err)
-    return new Response(
-      JSON.stringify({ error: 'AI is not configured. Add an API key in Settings.' }),
-      { status: 500 }
-    )
+    return apiError('api.aiNotConfigured', 503, { code: 'ai_not_configured' })
   }
 
   // RAG: embed the user message ONCE (best-effort; null means no retrieval and no stored
@@ -193,11 +192,7 @@ export async function POST(request: Request) {
   try {
     result = await streamAgentText(agent, llmMessages, { withTables: true })
   } catch (err) {
-    console.error('[ai/chat] stream failed', err)
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : 'AI request failed' }),
-      { status: 502 }
-    )
+    return providerErrorResponse(err, 'ai/chat')
   }
 
   // Tee the text stream: forward to client, accumulate for persistence.
@@ -213,6 +208,9 @@ export async function POST(request: Request) {
         }
       } catch (err) {
         console.error('[ai/chat] mid-stream error', err instanceof Error ? err.stack || err.message : String(err))
+        // The reply already started, so the status cannot change: say what happened in the chat itself.
+        // Not added to `full`, so it is not stored as something the coach said.
+        controller.enqueue(encoder.encode(`${full ? '\n\n' : ''}${await providerErrorText(err, 'ai/chat stream')}`))
       } finally {
         controller.close()
         // Persist assistant reply (best-effort) using admin client so it isn't
