@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 126. Admin health section: read-only, each block fails on its own
+
+- `lib/admin/health.ts` reads `weekly_agent_runs` (updated in the last 14 days, 1000 rows max) and `strava_webhook_events` (received in the last 7 days, 1000 rows max, through an untyped client like `integrations/strava/webhook.ts`) with the service role and summarizes in pure functions (`summarizeWeekly`, `summarizeStrava`). A query error shows "Could not load this section" for that block only, so a missing table never breaks `/admin`.
+- Counts are capped by the 1000-row limit: on a very busy install the totals are "at least". Failed runs list the athlete email (`auth.admin.getUserById`, at most 10) and `last_error` cut to 200 characters on one line. A webhook event counts as an error only while it is still pending (a processed row that kept an old `last_error` is not reported).
+- It shows what the tick and the webhook did, it does not run or retry anything. Retrying stays with the hourly GitHub tick (#115) and the next webhook call.
+
 ### 125. Disabling an athlete = GoTrue ban, enforced in the proxy on every request
 
 - `POST /api/admin/athletes {userId, action: disable|enable|reset_ai}` (admin only). `disable` calls `auth.admin.updateUserById(id, {ban_duration: '876000h'})`, `enable` uses `'none'`. Nothing is deleted. An email in `ADMIN_EMAILS` cannot be disabled (409), which also stops an admin from disabling themselves. `reset_ai` clears `ai_api_key_enc`, provider, model and the role columns, same as Settings > Remove key.

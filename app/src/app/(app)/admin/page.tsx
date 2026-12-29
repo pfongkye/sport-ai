@@ -5,6 +5,8 @@ import { invalidateDefaultModels, primeDefaultModels } from '@/lib/ai/default-mo
 import { primeSystemKeys, invalidateSystemKeys } from '@/lib/ai/system-keys'
 import { GlobalKeys } from '@/components/admin/global-keys'
 import { DefaultModels } from '@/components/admin/default-models'
+import { HealthView } from '@/components/admin/health-view'
+import { loadStravaHealth, loadWeeklyHealth } from '@/lib/admin/health'
 import { AiLimits } from '@/components/admin/ai-limits'
 import { AllowList } from '@/components/admin/allow-list'
 import { AthleteAccessList } from '@/components/admin/athlete-access'
@@ -19,12 +21,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AdminPage() {
   await requireAdminPage()
-  const { t } = await getT()
+  const { t, locale } = await getT()
   invalidateSystemKeys()
   await primeSystemKeys()
   invalidateDefaultModels()
   const defaultModels = await primeDefaultModels()
-  const [athletes, allowList, aiCap] = await Promise.all([listAthletes().catch(() => []), allowListView(), globalAiCap()])
+  const [athletes, allowList, aiCap, weekly, strava] = await Promise.all([
+    listAthletes().catch(() => []),
+    allowListView(),
+    globalAiCap(),
+    loadWeeklyHealth(),
+    loadStravaHealth(),
+  ])
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-2xl">
@@ -36,6 +44,11 @@ export default async function AdminPage() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.keys.title')}</h2>
         <GlobalKeys initial={globalKeys()} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{t('admin.health.title')}</h2>
+        <HealthView weekly={weekly} strava={strava} locale={locale} />
       </section>
 
       <section className="space-y-3">

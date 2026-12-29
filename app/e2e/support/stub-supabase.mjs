@@ -72,6 +72,19 @@ const ADMIN_USERS = [
     last_sign_in_at: '2026-04-20T09:00:00Z',
   })),
 ]
+const ago = (ms) => new Date(Date.now() - ms).toISOString()
+const H = 3600_000
+/** Health data for the admin portal (service role reads only). */
+const HEALTH_RUNS = () => [
+  ...[0, 1, 2].map((i) => ({ user_id: ADMIN_USERS[i].id, status: 'succeeded', attempts: 1, last_error: null, updated_at: ago((i + 1) * H), week_start: '2026-05-04' })),
+  { user_id: ADMIN_USERS[3].id, status: 'failed', attempts: 2, last_error: 'OpenAI request failed: 429 rate limit reached', updated_at: ago(2 * H), week_start: '2026-05-04' },
+  { user_id: ADMIN_USERS[4].id, status: 'gave_up', attempts: 4, last_error: 'No AI key configured for the provider', updated_at: ago(5 * H), week_start: '2026-05-04' },
+]
+const HEALTH_EVENTS = () => [
+  ...[1, 2, 3, 4, 5].map((i) => ({ id: i, object_type: 'activity', aspect_type: 'create', received_at: ago(i * H), processed_at: ago(i * H - 5000), attempts: 1, last_error: null })),
+  { id: 6, object_type: 'activity', aspect_type: 'update', received_at: ago(30 * 60_000), processed_at: null, attempts: 0, last_error: null },
+  { id: 7, object_type: 'activity', aspect_type: 'create', received_at: ago(26 * H), processed_at: null, attempts: 3, last_error: 'Strava 401: token expired for athlete 4242' },
+]
 /** user id -> banned_until (auth admin updateUserById with ban_duration). */
 const banned = new Map()
 /** ids of athletes whose user_settings still has an own API key (cleared by a PATCH from the service role). */
@@ -249,6 +262,8 @@ http
         })
         return
       }
+      if (req.method === 'GET' && token === 'e2e-service-key' && table === 'weekly_agent_runs') return send(res, 200, HEALTH_RUNS())
+      if (req.method === 'GET' && token === 'e2e-service-key' && table === 'strava_webhook_events') return send(res, 200, HEALTH_EVENTS())
       if (req.method === 'PATCH' && table === 'user_settings' && token === 'e2e-service-key') {
         // Admin reset of an athlete's AI settings: forget the own key of the filtered user.
         const id = (url.searchParams.get('user_id') ?? '').replace(/^eq\./, '')

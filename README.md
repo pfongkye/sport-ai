@@ -425,6 +425,9 @@ top of Settings on mobile.
 - **Account actions** (per athlete, each asks for a confirmation): disable or enable the account (auth ban,
   no data deleted, an `ADMIN_EMAILS` account cannot be disabled) and reset AI settings (removes the athlete's
   own key, provider and model choices). A disabled athlete is signed out on their next request (page or API).
+- **Health** (read-only, no migration): weekly recommendation runs of the last 14 days by status with the
+  failed ones (email, attempts, error cut to 200 characters), and the Strava webhook inbox of the last 7 days
+  (processed, pending, pending with errors, age of the oldest pending event). Reload the page to refresh.
 - Requires migrations `031_admin_portal.sql` (keys, module access), `032_allowed_emails.sql` (allow-list) and
   `033_ai_usage_limits.sql` (limits, also creates `app_settings` used by later portal settings). Without it the portal shows an error on save and the app uses
   the env keys as before and no one has the routes or nutrition modules.
