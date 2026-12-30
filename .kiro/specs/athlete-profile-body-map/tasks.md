@@ -14,10 +14,14 @@
 - [ ] `docs/athlete-formulas.md` with references and limits (Req 8.1).
 - [ ] `lib/privacy/ai-context.ts` with allow-list test (Req 7.2, 7.3).
 - [ ] Export and delete endpoints (Req 7.5).
+- [ ] `RecommendationNote` component and wording test, estimate vs athlete-entered labels (Req 9).
+- [ ] Licence pass: code comments with citations, no pasted source text, neutral UI names (Req 10).
 
 ## Phase 2 — Nutrition targets
 - [ ] Targets from formulas wired into `lib/ai/data/nutrition.ts` and `day-type.ts` (Req 3).
-- [ ] Low energy availability flag, hidden when inputs are missing (Req 3.4).
+- [ ] Energy availability value with the 45 and 30 reference points and no pass/fail verdict, hidden when inputs are missing. Unit test: stand's example gives 39.6 (Req 3.4).
+- [ ] Hydration as typical ranges plus the sweat-rate method, never above sweat rate (Req 3.5).
+- [ ] Check for a newer ACSM/AND/DC position, since the 2016 stand runs to 2019 (Req 9.5).
 - [ ] Nutrition UI shows ranges with formula tooltips.
 
 ## Phase 3 — 2D body map and soreness

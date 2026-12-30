@@ -58,6 +58,14 @@
 3. Confirmation sends `confirmedDeviation: true`, stored on the row for traceability.
 4. Out-of-bounds values are rejected before this step.
 
+## Recommendation labelling and licensing
+
+- `components/athlete/RecommendationNote.tsx` renders the Req 9.2 sentence. Every screen that shows
+  a computed value includes it. A vitest check fails when a screen shows a formula value without it.
+- Formula results carry `{ kind: "estimate" | "athlete_entered", range, formula, inputs, source }`.
+  The UI reads `kind` to choose the wording, so an estimate can never appear as an athlete's value.
+- Source comments name author, year, journal and DOI only. No pasted text, tables or PDFs (Req 10).
+
 ## Medical warning placement
 
 First-use acknowledgement modal on the body map and injury screens, a persistent footer line on
