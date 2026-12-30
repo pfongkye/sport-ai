@@ -24,6 +24,12 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 128. Plan e2e fixtures depend on the weekday: a test that runs the day Sync or changes state needs its own token
+
+- Symptom: `calendar-completed.spec.ts` failed every Wednesday (UTC) and passed the other days. The relink test got `linked: 2` instead of 1, and the delete test lost its run card depending on test order. Every CI retry failed too.
+- Cause: `planFixtures` / `planActivities` (`e2e/support/fixtures.mjs`) place sessions and activities at fixed weekday offsets from Monday, while the Sync tests add theirs on today. On Wednesday the generic tempo session and unlinked run (offset 2) are also today, so Sync matched two runs. The stub keeps deletes, links and revealed activities per token for the whole run, so a test that shared `e2e-plan-<project>` changed what the next test saw, and a retry started from the changed state.
+- Fix: tokens starting `e2e-plan-relink-` or `e2e-plan-sync-` get `clearToday` (no generic fixture on today). Tests that delete, Sync or reveal use their own token with the retry and repeat index (`fresh()` in the spec). Check a fixture change on all seven weekdays: call `planFixtures(new Date(Date.UTC(2026, 11, 28 + i, 19)))` for i = 0 to 6.
+
 ### 127. Admin portal (`/admin`): who gets in, where each setting lives, how to test it
 
 - Access: `ADMIN_EMAILS` (server only, unset = nobody). `lib/admin/guard.ts`: `requireAdmin()` for `/api/admin/*` (401 signed out, 404 for a non-admin so the portal looks absent) and `requireAdminPage()` (`notFound()`). The email always comes from `supabase.auth.getUser()`.
