@@ -1,0 +1,89 @@
+# References and verification status
+
+Checked on the web through search results (PubMed, PMC, publisher pages, secondary summaries).
+Direct fetches of PubMed, PMC and the BMJ site returned HTTP 403, so full texts were not read.
+Status values:
+
+- **Confirmed**: the paper exists with this citation, and the abstract or a search snippet supports the claim.
+- **Corrected**: the paper exists, but our claim was wrong or too strong. The spec text is fixed.
+- **Secondary only**: the number appears only in a secondary page, not in the primary text. Read the paper before shipping.
+
+## Heart rate
+
+| Claim | Source | Status |
+|---|---|---|
+| Max HR = 208 − 0.7 × age, independent of sex and habitual activity | Tanaka, Monahan, Seals. J Am Coll Cardiol 2001;37(1):153-6 | Confirmed. Meta-analysis of 351 studies plus a lab study of 514 people. |
+| 220 − age has no scientific basis, and age-based equations err by 7–11 bpm (Sxy) | Robergs, Landwehr. J Exerc Physiol online 2002;5(2) | Confirmed. This replaces our earlier "SD about 10 bpm". |
+| Heart rate reserve zones | Karvonen et al. Ann Med Exp Biol Fenn 1957 | Confirmed that the paper exists. The 60% of reserve threshold comes from a secondary page. |
+
+## Energy and nutrition
+
+| Claim | Source | Status |
+|---|---|---|
+| Resting energy = 10 × kg + 6.25 × cm − 5 × age + 5 (male) or − 161 (female) | Mifflin et al. Am J Clin Nutr 1990;51(2):241-7 | Confirmed. The abstract gives the sex constants. |
+| Mifflin-St Jeor was the equation most likely to land within 10% of measured RMR | Frankenfield et al. J Am Diet Assoc 2005;105(5):775-89 | **Corrected.** We wrote "most accurate". The review says "more likely to be within 10%" and warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically. |
+| Net cost of running is about 1 kcal/kg/km and independent of speed | Margaria et al. J Appl Physiol 1963;18(2):367-70 | Confirmed that the net cost is independent of speed (two athletes, up to 22 km/h). "1 kcal/kg/km" is the usual rounding, from secondary pages. It is a **net** cost, so resting energy must not be counted twice. Athletes were 5–7% below non-athletes. |
+| Hall 2004 as the source of 1 kcal/kg/km | Hall et al. Med Sci Sports Exerc 2004;36(12):2128-34 | **Corrected.** This paper compared measured energy with prediction equations (ACSM, Léger, Pandolf) in 24 subjects at one speed. The ACSM running equation matched measured values. Cite it as a validation of the ACSM equation only. |
+| Daily carbohydrate 3–5 (light), 5–7 (about 1 h), 6–10 (1–3 h), 8–12 g/kg/day (more than 4–5 h) | Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-28 and Med Sci Sports Exerc 2016;48(3):543-68 | **Confirmed in the primary text** (Table 2 and summary; PDF supplied by the user). Burke 2011 is the source the stand cites for the table. |
+| Protein 1.2–2.0 g/kg/day, 0.25–0.3 g/kg after key sessions | Thomas 2016 (above) | **Confirmed in the primary text.** |
+| Protein 1.4–2.0 g/kg/day | Jäger et al. J Int Soc Sports Nutr 2017;14:20 | **Confirmed** from the text of the paper (hosted copy): 1.4–2.0 g/kg/day is sufficient for most exercising individuals for building and maintaining muscle. The paper adds 2.3–3.1 g/kg/day for resistance-trained people in a calorie deficit, which does not apply to this app. |
+| Fat 20–35% of energy | Thomas 2016 (above) | **Confirmed in the primary text.** The stand discourages chronic intakes under 20% and says an intake of 20% or less does not benefit performance. |
+| During exercise: none under 45 min, mouth rinse 45–75 min, 30–60 g/h for 1–2.5 h, up to 90 g/h beyond 2.5–3 h with multiple transportable carbohydrates | Thomas 2016, Table 2 | **Confirmed in the primary text.** This corrects my earlier wording. The 30 g/h and 60 g/h single figures I took from Jeukendrup 2014 and secondary pages are not used. Jeukendrup 2014 (Sports Med 44(Suppl 1):S25-33) remains the cited basis for the multiple-carbohydrate point. |
+| Fluid: individual sweat rates, weigh before and after exercise, avoid more than 2% body weight loss | Sawka et al. Med Sci Sports Exerc 2007;39(2):377-90 | Confirmed. |
+
+## Low energy availability
+
+| Claim | Source | Status |
+|---|---|---|
+| IOC consensus on RED-S | Mountjoy et al. Br J Sports Med 2018;52:687-97, and 2023 update Br J Sports Med 57(17):1073-98 | Both confirmed. I could not open the text to read their exact position on thresholds. |
+| Energy availability = (intake − exercise energy) / fat-free mass | Loucks 2011, J Sports Sci | Confirmed that the paper exists. |
+| 45 kcal/kg FFM/day for energy balance, below 30 linked to impaired function, no single threshold | Thomas 2016 (citing Loucks); Loucks & Thuma. J Clin Endocrinol Metab 2003;88(1):297-311 | **Confirmed in the primary text.** The stand says EA was first studied in females, and that impairments occur across a continuum, not at one threshold. The app shows 45 and 30 as reference points and gives no verdict. It also gives a worked example (60 kg, 20% body fat, intake 2400, exercise 500 gives 39.6) for the unit test. |
+
+## Training load and injury
+
+| Claim | Source | Status |
+|---|---|---|
+| Session RPE × minutes is a valid load measure | Foster et al. J Strength Cond Res 2001;15(1):109-15 | Confirmed. |
+| ACWR should not drive injury-prevention decisions | Impellizzeri et al. Int J Sports Physiol Perform 2020 (PubMed 32502973) | Confirmed. The paper states there is no evidence supporting ACWR for training-load systems or injury-risk recommendations. |
+| More than 30% progression is risky | Nielsen et al. J Orthop Sports Phys Ther 2014;44(10):739-47 | **Corrected.** The finding is for **novice runners**, a progression above 30% **over a 2-week period**, compared with below 10%, and it varies by injury type. It is an association. It is not a rule for experienced runners. |
+| Graded progression did not reduce injuries | Buist et al. Am J Sports Med 2008;36(1):33-9 | Confirmed (RCT, novice runners). |
+
+## Soreness and muscle load
+
+| Claim | Source | Status |
+|---|---|---|
+| Soreness follows unaccustomed or eccentric exercise | Clarkson & Hubal. Am J Phys Med Rehabil 2002;81(11 Suppl):S52-69 | Confirmed. |
+| Soreness peaks 24–72 h after exercise | Cheung, Hume, Maxwell. Sports Med 2003;33(2):145-64 | **Corrected.** The review is confirmed, but I attributed the timing to Clarkson & Hubal. The 24–72 h range is secondary only, and one review gives 24–48 h. Soreness depends on novelty and eccentric load, so a prompt should follow unaccustomed or eccentric-heavy sessions (long downhill, first long run after a break), not every hard session. |
+| Quadriceps dominate braking and support early in stance. Soleus and gastrocnemius dominate propulsion and support late in stance | Hamner, Seth, Delp. J Biomech 2010;43(14):2709-16 | Confirmed for these three muscle groups. Gluteal and hamstring roles were **not** confirmed. The exposure table lists only verified muscles until the full paper is read. It is a simulation at set speeds. |
+
+## Injury recording and running injuries
+
+| Claim | Source | Status |
+|---|---|---|
+| Body-region coding | SMDCS and OSIICS revised 2020 consensus versions. Br J Sports Med 2020;54(7):397 | **Corrected.** The title is as stated. I cited it as "Rae 2020". The author list was not confirmed. Groin and ankle were noted as hard-to-define regions. |
+| Injury recording method | IOC consensus statement, methods for recording and reporting injury and illness in sport 2020. Br J Sports Med 2020;54(7):372 | Confirmed (Bahr et al., IOC Consensus Group). |
+| Overuse injury questions | Clarsen et al. Br J Sports Med 2013;47(8):495, updated Br J Sports Med 2020;54(7):390 | Confirmed. Validated in 313 athletes from five sports (not running). The 2020 update is the version to follow. |
+| Knee is the most common running injury site | van Gent et al. Br J Sports Med 2007;41(8):469 | Review confirmed (rate 19.4–79.3%). "Knee most common" is secondary only. Videbæk 2015 (Sports Med, injuries per 1000 h) confirmed to exist. |
+| Pain level up to 5/10 allowed if it settles by next morning | Silbernagel et al. Am J Sports Med 2007;35(6):897-906 | Confirmed as a pain-monitoring model in an RCT on **Achilles tendinopathy**. It is not a general rule. |
+| Pain drawings localise pain reliably | Margolis et al. Pain 1986;24(1):57-65. Test-retest study, Pain 1988 (PubMed 3380550) | **Corrected.** Reliability was tested in 51 chronic pain patients, not athletes. Use drawings for location only and make no psychological or diagnostic inference. |
+
+## Other
+
+| Claim | Source | Status |
+|---|---|---|
+| Menstrual cycle effect on performance is trivial and variable | McNulty et al. Sports Med 2020;50(10):1813-27 | Confirmed. 78 studies. Performance might be trivially lower in the early follicular phase, with a credible interval that includes zero. This supports leaving the cycle log out of scope. |
+| Race time T2 = T1 × (D2/D1)^1.06 | Riegel. Am Sci 1981;69(3):285-90 | Confirmed. Riegel states the range as 3.5 to 230 minutes. A marathon slower than 3 h 50 min is outside it. The exponent comes from world-record data. |
+| VDOT: oxygen cost VO2 = −4.60 + 0.182258 v + 0.000104 v² (v in m/min), divided by the sustainable fraction of VO2max F = 0.8 + 0.1894393 e^(−0.012778 t) + 0.2989558 e^(−0.1932605 t) (t in minutes) | Daniels & Gilbert. *Oxygen Power: Performance Tables for Distance Runners*, 1979 | **Confirmed against a published VDOT table** (image supplied by the requester, "VDOT values associated with times raced over some popular distances", VDOT 30 to 60, nine distances from 1500 m to the marathon). I solved the equations for the race time at each of the 207 table values: mean absolute difference 0.06%, largest 0.20% (VDOT 42, 1500 m: 6:19 in the table, 6:18 computed). The computed times are on average 0.04% short, which fits rounding. Examples: VDOT 50 gives a 5 km of 19:56 (table 19:57) and a marathon of 3:10:40 (table 3:10:49). Limits: the table's provenance is not stated on the image, it covers VDOT 30 to 60 only, and it contains no training-pace zones, so the E/M/T/I/R percentages are still unverified. It shows the coefficients are right. It does not show that VDOT predicts any one athlete's race. |
+| Banister impulse-response (fitness and fatigue) model | Banister et al. 1975 | **Confirmed** as the origin of the model by several academic sources (a 2025 arXiv paper on the model, and Morton et al., J Appl Physiol 1990, "Modeling human performance in running"). I could not confirm the journal reference (I recall Aust J Sports Med 1975;7:57-61). The model needs individual fitting and is not used to change elite programmes, so show the load trend as information only. |
+
+## Additional findings from the ACSM/AND/DC 2016 stand (primary text)
+
+| Finding | Use in the spec |
+|---|---|
+| Resting energy: the stand cites Cunningham and Harris-Benedict for athletes, says RMR may be about 10% above BMR, and encourages population-specific equations. It does not mention Mifflin-St Jeor. | Req 3.1 now allows an FFM-based equation (Cunningham, Katch-McArdle) when body fat is known, and labels all values estimates. |
+| Hydration: sweat rates 0.3–2.4 L/h, limit loss to under 2% body weight, typical intake 0.4–0.8 L/h, 5–10 ml/kg 2–4 h before, 125–150% of deficit after, over-drinking causes hyponatraemia. | Req 3.5. The app never advises drinking above sweat rate. |
+| BMI is not appropriate for athletes. A single rigid optimal body composition should not be recommended. Use ranges and the athlete's own trend. | Req 3.7. |
+| Slow weight loss (under 1% per week, 250–500 kcal/day deficit) is described. | Out of scope (Req 3.8). |
+| Energy needs rise possibly in the luteal phase and fall possibly in the follicular phase. The stand says "possibly". | Supports leaving the cycle log out of scope. |
+| The stand is "in effect until December 31, 2019" and ends with the ACSM disclaimer that the information is not an absolute or universal recommendation. | Req 9.5 and Req 9.2. |
+| Copyright notice on every page: unauthorised reproduction is prohibited. | Req 10.2. The PDF is not stored in the repository. |
