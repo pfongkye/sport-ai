@@ -50,12 +50,19 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 
 ### Req 3 — Nutrition targets
 3.1 Resting energy: Mifflin-St Jeor, or Katch-McArdle when body fat is known.
-3.2 Running energy cost: about 1 kcal per kg per km for flat running, from logged distance.
-3.3 Carbohydrate 3–12 g/kg/day scaled to the day's training load. Protein 1.4–2.0 g/kg/day. Fat at
-    least 20% of energy. During-exercise carbohydrate 60–90 g/h only for efforts over 2.5 h.
-3.4 A low energy availability flag appears only when body fat and food logs exist. Energy
-    availability = (intake − exercise energy) / fat-free mass. Below about 30 kcal/kg FFM/day it
-    shows a warning that recommends talking to a clinician or dietitian.
+3.2 Running energy cost: about 1 kcal per kg per km of **net** cost for flat running, from logged
+    distance (Margaria 1963). Net means above resting, so resting energy is not counted twice. The
+    ACSM running equation covers speed and grade (validated in Hall 2004).
+3.3 Carbohydrate 3–12 g/kg/day scaled to the day's training load, protein 1.2–2.0 g/kg/day and fat
+    20–35% of energy (Thomas 2016, pending primary-text check). During exercise: about 60 g/h
+    for 2–3 h from one carbohydrate source, and up to about 90 g/h for ultra-endurance with several
+    transportable carbohydrates (Jeukendrup 2014). Each is shown as a range.
+3.4 Energy availability = (intake − exercise energy) / fat-free mass. It needs body fat and food logs
+    and is hidden otherwise. The app shows the value with a note: laboratory data in women place a
+    threshold near 30 kcal/kg FFM/day and a level of about 45 for maintenance (Loucks & Thuma 2003),
+    and recent reviews question a single cut-off. Below 30 the app says "this may be low, consider
+    talking to a clinician or dietitian". It never states a diagnosis. Free-text intake is imprecise,
+    so the flag is advisory.
 3.5 No hydration quantity is given as a universal value. Show guidance to measure sweat loss.
 3.6 Targets are ranges with the formula shown, never a single exact figure.
 
@@ -66,11 +73,12 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 4.3 Tapping a region opens a rating from 0 to 10 for soreness or fatigue, saved per day.
 4.4 Region colour shows the athlete's latest rating. A separate, visually distinct layer shows an
     **exposure hint** after a session: regions loaded by that activity type, labelled "estimated
-    load", never "fatigue". The mapping table is documented with its source (Hamner 2010 and
-    similar musculoskeletal modelling studies).
+    load", never "fatigue". The mapping table is documented with its source (Hamner 2010). Phase 3
+    lists only muscles confirmed there (quadriceps, soleus, gastrocnemius) until other sources are read.
 4.5 An accessible list view offers the same actions without the SVG, for screen readers and keyboards.
-4.6 Soreness is expected to peak 24–72 h after a session (Clarkson & Hubal 2002). The UI prompts a
-    rating the day after hard or long sessions.
+4.6 Soreness usually peaks 24–72 h after unaccustomed or eccentric-heavy exercise (Cheung 2003,
+    Clarkson & Hubal 2002). The UI prompts a rating the day after such sessions (long downhill, first
+    long run after a break), not after every hard session.
 
 ### Req 5 — Pain and injuries
 5.1 Tapping a region offers "add pain or injury": region, side, onset date, type (pain, stiffness,
@@ -78,6 +86,8 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 5.2 Status: `active`, `monitoring`, `resolved`. A persistent issue stays `active` until the athlete
     changes it.
 5.3 A pain log keeps dated pain levels, and the injury screen shows the trend.
+5.4a Pain-level guidance from Silbernagel 2007 applies to Achilles tendinopathy only. The app asks
+    "did it settle by the next morning?" as a data point and gives no loading instruction.
 5.4 **Medical advice warning** (all of these):
     - A notice on first use that the app is not medical advice, which the athlete must acknowledge.
     - A persistent line on every injury screen: "This app does not diagnose. If pain persists or

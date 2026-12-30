@@ -85,5 +85,5 @@ agent whenever an active injury is in its context (enforced in code, not left to
 - Observed max HR from wrist sensors can be wrong, so it is a suggestion only.
 - Red-flag thresholds need clinical review before release.
 - The exposure mapping is a model-based estimate. It is labelled as such.
-- Reference figures in `requirements.md` are cited from memory and must be checked against the
-  papers while writing `docs/athlete-formulas.md`.
+- Reference figures were checked on the web, see `references.md`. Items marked "secondary only" or
+  "not checked" must be read in the primary text before `docs/athlete-formulas.md` is written.
