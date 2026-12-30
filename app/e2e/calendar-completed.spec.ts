@@ -7,6 +7,10 @@ const STUB = `http://localhost:${process.env.STUB_SUPABASE_PORT || 54321}`
 const style = 'nextjs-portal { display: none !important }'
 const A = (n: number) => `00000000-0000-4000-8000-0000000004${n}`
 const token = (testInfo: TestInfo) => `e2e-plan-${testInfo.project.name}`
+// For tests that change the stub state (delete, Sync): the stub keeps it per token for the whole run, so a
+// retry or a repeat gets a fresh token and starts from the fixtures again.
+const fresh = (prefix: string, testInfo: TestInfo) =>
+  `${prefix}${testInfo.project.name}-r${testInfo.retry}-${testInfo.repeatEachIndex}`
 
 test.beforeEach(async ({ context, page, baseURL }, testInfo) => {
   await signIn(context, baseURL!, token(testInfo))
@@ -51,12 +55,16 @@ test('completed activities render before the planned session and link to the act
   await shot(page, testInfo, 'plan-completed-activities')
 })
 
-test('day Sync (not connected to Strava) announces and shows the newly available activity', async ({ page }, testInfo) => {
+test('day Sync (not connected to Strava) announces and shows the newly available activity', async ({ page, context, baseURL }, testInfo) => {
+  // Own token: the Sync links runs and reveals activities in the stub, which must not leak into the other
+  // tests. `e2e-plan-sync-` also keeps today free of the generic fixtures, so the result is the same every day.
+  const syncToken = fresh('e2e-plan-sync-', testInfo)
+  await signIn(context, baseURL!, syncToken)
   await page.goto('/plan')
   await expect(page.locator(`a[href="/activities/${A(12)}"]`)).toHaveCount(0)
   // Strava is called server-side and cannot be mocked from the browser: the real route runs its
   // not-connected path (stub strava_connections is empty); the stub then reveals the activity.
-  await fetch(`${STUB}/__e2e/reveal-activities?token=${token(testInfo)}`, { method: 'POST' })
+  await fetch(`${STUB}/__e2e/reveal-activities?token=${syncToken}`, { method: 'POST' })
 
   const today = page.getByRole('listitem').filter({ has: page.getByText('Today', { exact: true }) })
   const post = page.waitForResponse((r) => /\/api\/plan\/days\/[\d-]+\/sync$/.test(r.url()) && r.request().method() === 'POST')
@@ -68,7 +76,9 @@ test('day Sync (not connected to Strava) announces and shows the newly available
   await shot(page, testInfo, 'plan-after-sync')
 })
 
-test('deleting a planned session leaves the completed card on that day', async ({ page }) => {
+test('deleting a planned session leaves the completed card on that day', async ({ page, context, baseURL }, testInfo) => {
+  // Own token: the stub remembers the delete per token.
+  await signIn(context, baseURL!, fresh('e2e-plan-delete-', testInfo))
   await page.goto('/plan')
   const run = page.getByTestId('activity-card').filter({ has: page.locator(`a[href="/activities/${A(10)}"]`) })
   const day = page.getByRole('listitem').filter({ has: run })
@@ -86,7 +96,7 @@ test.describe('day Sync links an already saved run to the planned run', () => {
   for (const locale of ['en', 'fr'] as const) {
     test(`one completed card after Sync (${locale})`, async ({ page, context, baseURL }, testInfo) => {
       // One stub state per locale: the stub remembers the link per token.
-      await signIn(context, baseURL!, `e2e-plan-relink-${locale}-${testInfo.project.name}`)
+      await signIn(context, baseURL!, fresh(`e2e-plan-relink-${locale}-`, testInfo))
       if (locale === 'fr') await context.addCookies([{ name: 'lang', value: 'fr', url: baseURL! }])
       await page.goto('/plan')
       const run = page.getByTestId('activity-card').filter({ has: page.locator(`a[href="/activities/${A(30)}"]`) })

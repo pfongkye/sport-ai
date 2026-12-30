@@ -222,7 +222,10 @@ export const SUGGESTED_ROUTE = {
 const iso = (d) => d.toISOString().slice(0, 10)
 const addDaysIso = (date, n) => iso(new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000))
 
-export function planFixtures(now = new Date(), { relink = false } = {}) {
+// `clearToday`: drop the generic sessions and activities that land on today, so a test that runs the day
+// Sync only sees what it adds itself. Without it the result depends on the weekday: on a Wednesday the
+// generic tempo session and unlinked run (offset 2) are also today, and Sync links two runs instead of one.
+export function planFixtures(now = new Date(), { relink = false, clearToday = false } = {}) {
   const today = iso(now)
   const dow = (now.getUTCDay() + 6) % 7 // Monday = 0
   const monday = addDaysIso(today, -dow)
@@ -243,6 +246,7 @@ export function planFixtures(now = new Date(), { relink = false } = {}) {
     ai_notes: null,
     ...over,
   })
+  const relinkSession = relink ? session(30, dow, { session_type: 'Endurance fondamentale', description: 'Easy pace.' }) : null
   return {
     training_plans: [
       {
@@ -266,7 +270,7 @@ export function planFixtures(now = new Date(), { relink = false } = {}) {
     planned_sessions: [
       // `-relink-` tokens: a planned run today (it was football before the athlete edited it) while the
       // run done today (A(30), see planActivities) is already saved and not linked.
-      ...(relink ? [session(30, dow, { session_type: 'Endurance fondamentale', description: 'Easy pace.' })] : []),
+      ...(relinkSession ? [relinkSession] : []),
       session(1, 0, { status: 'completed', completed_activity_id: ACTIVITIES[0].id }),
       // Completion ring states (target 10 km): 70%, 100%, 110% by distance, and a completed session with nothing to compare.
       session(6, 3, { session_type: 'easy', target_distance_m: 10000, target_duration_s: null, status: 'completed', completed_activity_id: '00000000-0000-4000-8000-000000000420' }),
@@ -284,13 +288,13 @@ export function planFixtures(now = new Date(), { relink = false } = {}) {
         target_hr_zone: null,
       }),
       session(4, 5, { session_type: 'long run', target_distance_m: 18000, target_duration_s: 6480, target_hr_zone: 2 }),
-    ],
+    ].filter((s) => !clearToday || s === relinkSession || s.scheduled_date !== today),
   }
 }
 
 // Activities for `e2e-plan-` tokens, relative to the same week as planFixtures. `hidden` ones only appear
 // after POST /__e2e/reveal-activities (stands in for a Strava import triggered by the day Sync button).
-export function planActivities(now = new Date(), { relink = false } = {}) {
+export function planActivities(now = new Date(), { relink = false, clearToday = false } = {}) {
   const today = iso(now)
   const monday = addDaysIso(today, -((now.getUTCDay() + 6) % 7))
   const at = (offset, time) => `${addDaysIso(monday, offset)}T${time}Z`
@@ -300,8 +304,7 @@ export function planActivities(now = new Date(), { relink = false } = {}) {
     started_at,
     ...extra,
   })
-  return [
-    ...(relink ? [a(30, 'run', `${today}T07:00:00Z`, { distance_m: 8800, duration_s: 3020 })] : []),
+  const generic = [
     { ...ACTIVITIES[0], started_at: at(0, '09:30:00') }, // linked to the completed session on Monday
     a(10, 'run', at(2, '08:15:00')), // unlinked run on a day with a planned tempo session
     a(11, 'cycle', at(1, '16:00:00'), { distance_m: 42000, duration_s: 5400, avg_pace_s_per_km: null }), // rest day
@@ -309,6 +312,10 @@ export function planActivities(now = new Date(), { relink = false } = {}) {
     a(20, 'run', at(3, '07:00:00'), { distance_m: 7000, duration_s: 2300 }),
     a(21, 'run', at(5, '07:00:00'), { distance_m: 10000, duration_s: 3300 }),
     a(22, 'run', at(5, '17:00:00'), { distance_m: 11000, duration_s: 3700 }),
+  ].filter((x) => !clearToday || x.started_at.slice(0, 10) !== today)
+  return [
+    ...(relink ? [a(30, 'run', `${today}T07:00:00Z`, { distance_m: 8800, duration_s: 3020 })] : []),
+    ...generic,
     a(12, 'run', `${today}T12:00:00Z`, { hidden: true, distance_m: 5000, duration_s: 1500 }),
   ]
 }

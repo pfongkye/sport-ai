@@ -25,7 +25,8 @@
 //   other /rest/v1 writes  -> 201 with an empty body
 //
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
-// (planFixtures) and their deletes are remembered in memory; every other token sees no plan.
+// (planFixtures) and their deletes, links and revealed activities are remembered in memory; every
+// other token sees no plan. A test that changes that state (delete, Sync) uses its own token.
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
@@ -93,6 +94,12 @@ const keyed = new Set(ADMIN_USERS.filter((u) => u.email.startsWith('keyed-')).ma
 const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
 const MANY_TOKEN_PREFIX = 'e2e-many-'
 const isPlanToken = (t) => t.startsWith(PLAN_TOKEN_PREFIX)
+// `e2e-plan-relink-` adds a planned run and a saved run today. `e2e-plan-relink-` and `e2e-plan-sync-`
+// tokens see no generic fixture on today (see planFixtures), so a day Sync gives the same result every weekday.
+const planOptions = (t) => ({
+  relink: t.startsWith('e2e-plan-relink-'),
+  clearToday: t.startsWith('e2e-plan-relink-') || t.startsWith('e2e-plan-sync-'),
+})
 
 function applyFilters(rows, params) {
   return rows.filter((row) => {
@@ -207,7 +214,7 @@ http
     if (p.startsWith('/rest/v1/')) {
       const table = p.slice('/rest/v1/'.length)
       const token = tokenOf(req)
-      const plan = isPlanToken(token) ? planFixtures(new Date(), { relink: token.startsWith('e2e-plan-relink-') }) : null
+      const plan = isPlanToken(token) ? planFixtures(new Date(), planOptions(token)) : null
       const state = planState.get(token) ?? { deleted: new Set() }
       planState.set(token, state)
       const liveSessions = () =>
@@ -320,7 +327,7 @@ http
       if (token.startsWith('e2e-edit-') && table === 'activities') {
         rows = applyFilters(editActivities(), url.searchParams).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
       }
-      if (plan && table === 'activities') rows = planActivities(new Date(), { relink: token.startsWith('e2e-plan-relink-') }).filter((a) => !a.hidden || state.revealed)
+      if (plan && table === 'activities') rows = planActivities(new Date(), planOptions(token)).filter((a) => !a.hidden || state.revealed)
       if (plan && table === 'activities') {
         // started_at=gte.X / lte.Y like PostgREST, so the day relink after a Sync sees only that day's activities.
         for (const e of url.searchParams.getAll('started_at')) {
