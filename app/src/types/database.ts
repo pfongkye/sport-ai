@@ -28,6 +28,8 @@ export type _Database = {
           home_lat: number | null
           home_lng: number | null
           home_label: string | null
+          gender: AthleteGender | null
+          calc_constant: CalcConstant | null
           created_at: string
           updated_at: string
         }
@@ -44,6 +46,8 @@ export type _Database = {
           home_lat?: number | null
           home_lng?: number | null
           home_label?: string | null
+          gender?: AthleteGender | null
+          calc_constant?: CalcConstant | null
           created_at?: string
           updated_at?: string
         }
@@ -59,7 +63,60 @@ export type _Database = {
           home_lat?: number | null
           home_lng?: number | null
           home_label?: string | null
+          gender?: AthleteGender | null
+          calc_constant?: CalcConstant | null
           updated_at?: string
+        }
+      }
+      // 035: written by the server with the service role; the athlete reads and deletes own rows.
+      athlete_metrics: {
+        Row: {
+          user_id: string
+          date: string
+          metric: AthleteMetric
+          value: number
+          source: AthleteMetricSource
+          confirmed_deviation: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          date: string
+          metric: AthleteMetric
+          value: number
+          source: AthleteMetricSource
+          confirmed_deviation?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          value?: number
+          source?: AthleteMetricSource
+          confirmed_deviation?: boolean
+          updated_at?: string
+        }
+      }
+      // 035: consent records, written by the server; the athlete reads own rows.
+      health_consents: {
+        Row: {
+          id: string
+          user_id: string
+          kind: HealthConsentKind
+          version: string
+          granted_at: string
+          withdrawn_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          kind: HealthConsentKind
+          version: string
+          granted_at?: string
+          withdrawn_at?: string | null
+        }
+        Update: {
+          withdrawn_at?: string | null
         }
       }
       suggested_routes: {
@@ -730,8 +787,37 @@ export interface Profile {
   home_lat: number | null
   home_lng: number | null
   home_label: string | null
+  gender: AthleteGender | null
+  calc_constant: CalcConstant | null
   created_at: string
   updated_at: string
+}
+
+/** 035_athlete_metrics.sql. Same values as the CHECK constraints. */
+export type AthleteGender = 'female' | 'male' | 'other' | 'unspecified'
+export type CalcConstant = 'female' | 'male'
+export type AthleteMetric = 'weight_kg' | 'resting_hr' | 'max_hr' | 'body_fat_pct'
+export type AthleteMetricSource = 'formula' | 'activity_observed' | 'athlete_entered' | 'medical_test'
+export type HealthConsentKind = 'health_data' | 'ai_share'
+
+export interface AthleteMetricRow {
+  user_id: string
+  date: string
+  metric: AthleteMetric
+  value: number
+  source: AthleteMetricSource
+  confirmed_deviation: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface HealthConsent {
+  id: string
+  user_id: string
+  kind: HealthConsentKind
+  version: string
+  granted_at: string
+  withdrawn_at: string | null
 }
 
 export interface Activity {
