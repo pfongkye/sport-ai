@@ -2,7 +2,7 @@
 
 ## Existing code this extends
 
-- `profiles` (002): `date_of_birth`, `weight_kg`, `height_cm`. No sex field.
+- `profiles` (002): `date_of_birth`, `weight_kg`, `height_cm`. No gender field.
 - `daily_checkins` (027): one global `soreness` score, 1–5.
 - `activities.max_hr_bpm`.
 - `lib/plan/replan-rules.ts`, `lib/ai/workflows/generate-plan.ts`, `lib/ai/data/nutrition.ts`,
@@ -11,7 +11,7 @@
 
 ## Data model (migrations from `035`, idempotent, applied manually like 027)
 
-- `profiles`: add `sex_for_formulas text CHECK IN ('female','male','unspecified')`,
+- `profiles`: add `gender text CHECK IN ('female','male','other','unspecified')`, `calc_constant text CHECK IN ('female','male')` (nullable, used only when gender is `other` or `unspecified`),
   `health_consent_at timestamptz`, `health_consent_version text`,
   `ai_health_share_at timestamptz`. All nullable. Existing owner RLS applies.
 - `athlete_metrics(user_id, date, metric, value, source, confirmed_deviation bool, created_at)`

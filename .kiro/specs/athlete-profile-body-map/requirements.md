@@ -2,7 +2,7 @@
 
 ## Overview
 
-Add measured athlete parameters (age, sex for calculations, weight, height, HR values, body fat)
+Add measured athlete parameters (age, gender, weight, height, HR values, body fat)
 so that training and nutrition guidance is computed from published formulas and the athlete's own
 data. Add a 2D body map where the athlete rates soreness per region and records pain or injuries.
 
@@ -24,11 +24,16 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 ## Requirements
 
 ### Req 1 — Athlete parameters
-1.1 The profile stores date of birth, height, weight (time series), sex used for calculations
-    (`female` | `male` | `unspecified`), resting HR, measured max HR and body fat %. All optional.
-1.2 There is one sex field only. No gender identity field is collected, because no formula uses it.
-1.3 When sex is `unspecified`, Mifflin-St Jeor shows a range using both constants. If body fat is
-    known, Katch-McArdle is used instead and sex is not needed.
+1.1 The profile stores date of birth, height, weight (time series), gender
+    (`female` | `male` | `other` | `unspecified`), resting HR, measured max HR and body fat %.
+    All optional.
+1.2 There is one gender field only, and the athlete chooses the value. The app uses it for two things:
+    choosing the female or male constant in Mifflin-St Jeor, and the default body-map silhouette.
+    The form says so next to the field. The Mifflin-St Jeor constants come from a 1990 study of
+    men and women, and Tanaka 2001 found max HR independent of sex, so max HR ignores this field.
+1.3 When gender is `other` or `unspecified`, Mifflin-St Jeor shows a range using both constants,
+    and the athlete may pick one constant for calculations. If body fat is known, an FFM-based
+    equation is used instead and the field is not needed.
 1.4 Every derived value shows its formula name, its inputs and its source (see Req 2.3).
 
 ### Req 2 — Heart rate values and athlete override
@@ -86,8 +91,8 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 3.8 Weight-loss targets and deficit plans are out of scope.
 
 ### Req 4 — Body map (2D)
-4.1 Front and back SVG silhouettes, female and male variants chosen from the sex field. With
-    `unspecified`, the athlete picks either.
+4.1 Front and back SVG silhouettes, female and male variants. The default follows the gender field.
+    With `other` or `unspecified`, and at any time, the athlete picks either variant.
 4.2 Regions follow OSIICS body regions (Rae 2020), each with a stable ID and a left or right side.
 4.3 Tapping a region opens a rating from 0 to 10 for soreness or fatigue, saved per day.
 4.4 Region colour shows the athlete's latest rating. A separate, visually distinct layer shows an
