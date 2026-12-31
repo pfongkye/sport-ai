@@ -1,0 +1,55 @@
+import { NextResponse } from 'next/server'
+import { apiError } from '@/lib/i18n/api-error'
+import { createClient } from '@/lib/supabase/server'
+import { applyDelete, deleteRequestSchema } from '@/lib/privacy/delete'
+
+export const runtime = 'nodejs'
+
+/**
+ * DELETE /api/privacy/delete
+ * Body (one of):
+ *   { scope: 'metric', metric: 'weight_kg' | 'resting_hr' | 'max_hr' | 'body_fat_pct', date?: 'YYYY-MM-DD' }
+ *   { scope: 'profile', field: 'gender' | 'calc_constant' | 'date_of_birth' | 'height_cm' | 'weight_kg' }
+ *   { scope: 'all' }   every athlete_metrics row, and profile gender and calc_constant
+ * 200: { deleted: { metrics, profileFields }, consentsKept: true }
+ *
+ * health_consents rows are never deleted here. They are the record that consent was given
+ * (GDPR Art. 7(1)), `authenticated` has no DELETE on them, and they go with the account
+ * (ON DELETE CASCADE). Withdrawing consent is a separate endpoint.
+ *
+ * Logs carry the user id, scope and counts only (Req 7.6), never values, dates or the body.
+ */
+export async function DELETE(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    return apiError('api.privacyDeleteInvalid', 400)
+  }
+  const parsed = deleteRequestSchema.safeParse(raw)
+  if (!parsed.success) return apiError('api.privacyDeleteInvalid', 400)
+
+  const result = await applyDelete(supabase, user.id, parsed.data)
+  if (!result.ok) {
+    console.error('[privacy/delete] failed', {
+      userId: user.id,
+      scope: parsed.data.scope,
+      code: result.code,
+    })
+    return apiError('api.privacyDeleteFailed', 500)
+  }
+
+  console.info('[privacy/delete] ok', {
+    userId: user.id,
+    scope: parsed.data.scope,
+    metrics: result.counts.metrics,
+    profileFields: result.counts.profileFields,
+  })
+  return NextResponse.json({ deleted: result.counts, consentsKept: true })
+}
