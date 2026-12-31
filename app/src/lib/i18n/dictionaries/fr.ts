@@ -599,6 +599,8 @@ export const fr: Dictionary = {
   'recap.noteNoPace': '{pct} % des sorties n\'ont pas d\'allure exploitable',
   'recap.noteNoDistance': '{pct} % des sorties n\'ont pas de distance (tapis ou pas de GPS)',
   'recap.noteMaxHrAge': 'FC max estimée à 220 moins l\'âge (aucune FC max enregistrée)',
+  'recap.noteMaxHrTanaka': 'FC max estimée avec la formule de Tanaka (208 moins 0,7 fois l\'âge) ; aucune FC max saisie',
+  'recap.noteMaxHrObserved': 'FC max la plus haute enregistrée dans les activités : {bpm} bpm (observée dans les activités, non confirmée par vous, non utilisée pour les zones)',
   'recap.noteMaxHrUnknown': 'FC max inconnue, donc pas de répartition de l\'intensité',
   'recap.noteCapped': 'Une semaine très chargée a été plafonnée pour calculer votre base',
   'recap.noteNoWeeks': 'Aucune semaine éligible sur les 6 dernières semaines',

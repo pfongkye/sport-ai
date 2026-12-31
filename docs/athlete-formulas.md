@@ -33,6 +33,13 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
   - The measured value is the better input. The athlete's own measured or clinical value always wins (Req 2.1).
   - The activity-observed value is a suggestion the athlete accepts, because wrist sensors produce spikes (Req 2.2).
 
+### Max HR in the training recap
+
+- Code: `resolveRecapMaxHr` in `lib/ai/workflows/training-recap.ts`. It sets the max HR for the zones in the plan notes and the intensity split.
+- Order (Req 2.1): the athlete's stored `max_hr` (latest `athlete_metrics` row, with its source), else Tanaka rounded to a whole bpm (source `formula`), else unknown. The recap ignores a date of birth that gives an age outside 10 to 100.
+- The highest `max_hr_bpm` recorded in the recap window is `observedMaxHr`. It is an observation ("observed in activities, not confirmed by the athlete") and is never used for zones (Req 2.2).
+- AI prompt (Req 7.2): the plan prompt carries the stored value only when the athlete has an active `ai_share` consent. Without it the prompt is built from a recap computed without the stored value (Tanaka and the observation). The zones in the plan notes and the saved recap still use the stored value.
+
 ## Heart rate zones (Karvonen or % of max HR)
 
 - Function: `hrZones(maxHr, restingHr?)`. Constant: `HR_ZONE_BOUNDS`.

@@ -1,6 +1,8 @@
 import { generateObject } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Json } from '@/types/database'
+import type { AthleteMetricSource, Database, Json } from '@/types/database'
+import { loadRecapMaxHr } from '@/lib/athlete/recap-max-hr'
+import { AI_METRIC_SOURCE_LABEL } from '@/lib/privacy/ai-context'
 import { resolveUserAISettings, resolveModel } from '../provider'
 import { computeReadiness } from '../readiness'
 import { addDays, localDateInTz, mondayOf, weekdayIndex } from '@/lib/plan/dates'
@@ -15,7 +17,7 @@ import {
 import { raceDayBefore } from './plan-skeleton'
 import { applyRecapTargets } from './plan-recap-targets'
 import {
-  computeTrainingRecap,
+  computeTrainingRecaps,
   RECAP_WEEKS,
   type TrainingRecap,
 } from './training-recap'
@@ -152,14 +154,18 @@ export async function generateTrainingPlan(
     constraints.unavailableWeekdays
   )
   const availableDaysForRecap = trainingDays.length ? trainingDays : profile?.training_days
-  const recap = computeTrainingRecap(
+  // Max HR (Req 2.1): the athlete's stored value, else Tanaka. `recap` uses the stored value (zones,
+  // stored snapshot). `recapForAi` is what the prompt may carry: without the `ai_share` consent it is
+  // computed without the stored value (Req 7.2, see `computeTrainingRecaps`).
+  const { recap, forAi: recapForAi } = computeTrainingRecaps(
     recent ?? [],
     {
       dateOfBirth: profile?.date_of_birth,
       trainingDays: availableDaysForRecap,
       timezone: timeZone,
     },
-    today
+    today,
+    await loadRecapMaxHr(supabase, userId)
   )
   const readiness = await computeReadiness(supabase, userId)
 
@@ -212,7 +218,7 @@ export async function generateTrainingPlan(
     skeleton,
     sportPrefs: profile?.sport_prefs ?? ['run'],
     readiness,
-    recap,
+    recap: recapForAi,
     constraints,
   }
   const callModel = async (feedback: string[] | null): Promise<PlanDraft> => {
@@ -440,6 +446,12 @@ export async function persistPlan(
 
 // ── Prompt construction ─────────────────────────────────────────────────────
 
+/** Wording of the max HR source in the prompt. The stored sources reuse the AI context labels. */
+const MAX_HR_SOURCE_PROMPT: Record<AthleteMetricSource, string> = {
+  ...AI_METRIC_SOURCE_LABEL,
+  formula: 'Tanaka formula, 208 minus 0.7 times age',
+}
+
 const pace = (s: number | null) => (s == null ? 'unknown' : formatPace(s))
 
 /**
@@ -467,7 +479,7 @@ export function buildRecapBlock(recap: TrainingRecap): string {
     `Runs per week: ${t.runsPerWeek ?? 'unknown'}`,
     `Easy pace: ${pace(t.easyPaceSPerKm)}. Tempo/hard pace: ${pace(t.tempoPaceSPerKm)}.`,
     `Typical long run: ${t.longRunKm != null ? `${t.longRunKm} km at ${pace(t.longRunPaceSPerKm)}` : 'unknown'}`,
-    `Max HR: ${recap.maxHr ? `${recap.maxHr.bpm} bpm (${recap.maxHr.source === 'data' ? 'from data' : '220 minus age'})` : 'unknown'}`,
+    `Max HR (used for zones and the intensity split): ${recap.maxHr ? `${recap.maxHr.bpm} bpm (${MAX_HR_SOURCE_PROMPT[recap.maxHr.source]})` : 'unknown'}`,
     `Intensity split (runs with HR, easy/moderate/hard): ${
       recap.intensity
         ? `${Math.round(recap.intensity.easy * 100)}% / ${Math.round(recap.intensity.moderate * 100)}% / ${Math.round(recap.intensity.hard * 100)}% (${recap.intensity.runsWithHr} runs)`

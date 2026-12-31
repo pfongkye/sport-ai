@@ -3,7 +3,9 @@ import {
   computeTrainingRecap,
   fallbackWeeklyKm,
   hrZoneRange,
-  resolveMaxHr,
+  resolveRecapMaxHr,
+  computeTrainingRecaps,
+  type StoredMaxHr,
   asRecap,
   RECAP_SCHEMA_VERSION,
   RECAP_WEEKS,
@@ -21,6 +23,9 @@ import {
 const TODAY = '2026-10-12' // Monday: window = 2026-08-31 .. 2026-10-11
 const MONDAYS = ['2026-08-31', '2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28', '2026-10-05']
 const PROFILE = { trainingDays: ['monday', 'wednesday', 'friday', 'saturday'], timezone: 'UTC' }
+const STORED: StoredMaxHr = { bpm: 190, source: 'athlete_entered' }
+/** The athlete entered a max HR: zones and the intensity split use it. */
+const PROFILE_HR = { ...PROFILE, maxHr: STORED }
 
 function run(date: string, km: number, pace: number | null, hr: number | null, maxHr: number | null = null): RecapActivity {
   return {
@@ -65,10 +70,10 @@ const NORMAL: RecapActivity[] = [
 ]
 
 describe('computeTrainingRecap: normal 6 weeks', () => {
-  const r = computeTrainingRecap(NORMAL, PROFILE, TODAY)
+  const r = computeTrainingRecap(NORMAL, PROFILE_HR, TODAY)
   it('is deterministic (same inputs, same output)', () => {
-    expect(computeTrainingRecap(NORMAL, PROFILE, TODAY)).toEqual(r)
-    expect(computeTrainingRecap([...NORMAL].reverse(), PROFILE, TODAY)).toEqual(r)
+    expect(computeTrainingRecap(NORMAL, PROFILE_HR, TODAY)).toEqual(r)
+    expect(computeTrainingRecap([...NORMAL].reverse(), PROFILE_HR, TODAY)).toEqual(r)
   })
   it('uses the 6 complete Monday weeks before today', () => {
     expect(r.schemaVersion).toBe(RECAP_SCHEMA_VERSION)
@@ -93,7 +98,8 @@ describe('computeTrainingRecap: normal 6 weeks', () => {
     expect(r.typical.tempoPaceSPerKm).toBe(330)
     expect(r.typical.longRunKm).toBe(16)
     expect(r.typical.longRunPaceSPerKm).toBe(375)
-    expect(r.maxHr).toEqual({ bpm: 190, source: 'data' })
+    expect(r.maxHr).toEqual({ bpm: 190, source: 'athlete_entered' })
+    expect(r.observedMaxHr).toBeNull() // the recorded 190 equals the stored value
   })
   it('splits intensity by HR share of max HR (long runs are labelled by distance but still counted by HR)', () => {
     // 18 runs: 140/190 = 0.74 easy (11), 145/190 = 0.76 moderate (6), 160/190 = 0.84 moderate (1)
@@ -140,15 +146,17 @@ describe('computeTrainingRecap: edge cases', () => {
     expect(r.dataQuality.notes.join(' ')).toMatch(/Max heart rate unknown/)
   })
 
-  it('falls back to 220 minus age for max HR, and counts runs with no distance', () => {
+  it('falls back to Tanaka for max HR, and counts runs with no distance', () => {
     const acts = [
       ...NORMAL.map((a) => ({ ...a, max_hr_bpm: null })),
       { sport_type: 'run', started_at: '2026-10-07T07:00:00Z', distance_m: null, duration_s: 1800 },
     ]
     const r = computeTrainingRecap(acts, { ...PROFILE, dateOfBirth: '1990-10-13' }, TODAY)
-    expect(r.maxHr).toEqual({ bpm: 220 - 35, source: 'age' }) // birthday tomorrow: 35
+    expect(r.maxHr).toEqual({ bpm: 184, source: 'formula' }) // birthday tomorrow: 35, 208 - 0.7 x 35 = 183.5
+    expect(r.observedMaxHr).toBeNull()
     expect(r.dataQuality.noDistanceShare).toBe(0.05)
-    expect(r.dataQuality.notes.join(' ')).toMatch(/220 minus age/)
+    expect(r.dataQuality.notes.join(' ')).toMatch(/Tanaka formula \(208 minus 0\.7 times age\); none entered/)
+    expect(r.dataQuality.notes.join(' ')).not.toMatch(/220/)
     expect(r.dataQuality.notes.join(' ')).toMatch(/no distance/)
   })
 
@@ -243,23 +251,143 @@ describe('constants and helpers', () => {
     expect(fallbackWeeklyKm(['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'])).toBe(18)
     expect(fallbackWeeklyKm(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])).toBe(MAX_FALLBACK_KM)
   })
-  it('resolves max HR: data, then age, then unknown; ignores implausible samples', () => {
-    expect(resolveMaxHr([185, 192, 400], '1990-01-01', TODAY)).toEqual({ bpm: 192, source: 'data' })
-    expect(resolveMaxHr([60], '1990-01-01', TODAY)).toEqual({ bpm: 184, source: 'age' })
-    expect(resolveMaxHr([], null, TODAY)).toBeNull()
-    expect(resolveMaxHr([], 'garbage', TODAY)).toBeNull()
-  })
   it('computes bpm ranges per HR zone', () => {
     expect(hrZoneRange(2, 190)).toEqual({ low: 114, high: 133 })
     expect(hrZoneRange(5, 190)).toEqual({ low: 171, high: 190 })
     expect(hrZoneRange(0, 190)).toBeNull()
     expect(hrZoneRange(6, 190)).toBeNull()
   })
-  it('asRecap accepts the current schema only', () => {
+  it('asRecap accepts the current schema and converts version 1', () => {
     const r = computeTrainingRecap([], PROFILE, TODAY)
     expect(asRecap(JSON.parse(JSON.stringify(r)))).toEqual(r)
     expect(asRecap({ ...r, schemaVersion: 99 })).toBeNull()
     expect(asRecap(null)).toBeNull()
     expect(asRecap('x')).toBeNull()
+    expect(asRecap({ schemaVersion: 2 })).toBeNull()
+  })
+  it('asRecap converts a version 1 snapshot: the old max HR was not the athlete value', () => {
+    const r = computeTrainingRecap([], PROFILE, TODAY)
+    const v1 = (maxHr: unknown) => JSON.parse(JSON.stringify({ ...r, schemaVersion: 1, maxHr, observedMaxHr: undefined }))
+    expect(asRecap(v1({ bpm: 192, source: 'data' }))).toMatchObject({
+      schemaVersion: RECAP_SCHEMA_VERSION,
+      maxHr: null,
+      observedMaxHr: { bpm: 192 },
+    })
+    expect(asRecap(v1({ bpm: 185, source: 'age' }))).toMatchObject({ maxHr: null, observedMaxHr: null })
+    expect(asRecap(v1(null))).toMatchObject({ maxHr: null, observedMaxHr: null })
+  })
+})
+
+describe('max HR precedence (spec Req 2.1, 2.2)', () => {
+  const DOB = '1990-10-13' // 35 on TODAY: Tanaka 183.5 -> 184
+  const withObserved = (bpm: number) => NORMAL.map((a) => ({ ...a, max_hr_bpm: a.sport_type === 'run' ? bpm : null }))
+
+  describe('resolveRecapMaxHr', () => {
+    it.each([['athlete_entered'], ['medical_test'], ['activity_observed'], ['formula']] as const)(
+      '1: a stored value with source %s wins over the formula and keeps its source',
+      (source) => {
+        expect(resolveRecapMaxHr({ bpm: 178, source }, DOB, TODAY)).toEqual({ bpm: 178, source })
+      }
+    )
+    it('2: Tanaka from the date of birth without a stored value, rounded to a whole bpm', () => {
+      expect(resolveRecapMaxHr(null, DOB, TODAY)).toEqual({ bpm: 184, source: 'formula' })
+      expect(resolveRecapMaxHr(undefined, '1990-01-01', TODAY)).toEqual({ bpm: 183, source: 'formula' }) // age 36: 182.8
+    })
+    it('3: null with neither', () => {
+      expect(resolveRecapMaxHr(null, null, TODAY)).toBeNull()
+      expect(resolveRecapMaxHr(null, 'garbage', TODAY)).toBeNull()
+    })
+    it('ignores a stored value outside 120-230 bpm', () => {
+      expect(resolveRecapMaxHr({ bpm: 90, source: 'athlete_entered' }, DOB, TODAY)).toEqual({ bpm: 184, source: 'formula' })
+      expect(resolveRecapMaxHr({ bpm: 260, source: 'athlete_entered' }, null, TODAY)).toBeNull()
+      expect(resolveRecapMaxHr({ bpm: Number.NaN, source: 'athlete_entered' }, null, TODAY)).toBeNull()
+    })
+    it('keeps the 10-100 age guard of the recap', () => {
+      expect(resolveRecapMaxHr(null, '2017-10-12', TODAY)).toBeNull() // age 9
+      expect(resolveRecapMaxHr(null, '2016-10-12', TODAY)).toEqual({ bpm: 201, source: 'formula' }) // age 10
+      expect(resolveRecapMaxHr(null, '1926-10-12', TODAY)).toEqual({ bpm: 138, source: 'formula' }) // age 100
+      expect(resolveRecapMaxHr(null, '1925-10-12', TODAY)).toBeNull() // age 101
+    })
+    it('rejects a date that is not a real calendar date', () => {
+      expect(resolveRecapMaxHr(null, '1990-02-31', TODAY)).toBeNull()
+    })
+  })
+
+  it('stored value beats a higher recorded value, which stays an observation', () => {
+    const r = computeTrainingRecap(withObserved(201), { ...PROFILE, dateOfBirth: DOB, maxHr: { bpm: 188, source: 'medical_test' } }, TODAY)
+    expect(r.maxHr).toEqual({ bpm: 188, source: 'medical_test' })
+    expect(r.observedMaxHr).toEqual({ bpm: 201 })
+    expect(r.dataQuality.notes).toContain(
+      'Highest max heart rate recorded in activities: 201 bpm (observed in activities, not confirmed by the athlete)'
+    )
+    // a stored value gets no "estimated" note
+    expect(r.dataQuality.notes.join(' ')).not.toMatch(/Tanaka/)
+  })
+  it('without a stored value Tanaka drives the zones, not the recorded 201', () => {
+    const r = computeTrainingRecap(withObserved(201), { ...PROFILE, dateOfBirth: DOB }, TODAY)
+    expect(r.maxHr).toEqual({ bpm: 184, source: 'formula' })
+    expect(r.observedMaxHr).toEqual({ bpm: 201 })
+  })
+  it('the intensity split uses the used max HR, not the observed one', () => {
+    // runs at 140-160 bpm. Used 160: 145 is 0.91 (hard). Observed 201 would make them easy.
+    const used = computeTrainingRecap(withObserved(201), { ...PROFILE, maxHr: { bpm: 160, source: 'athlete_entered' } }, TODAY)
+    const observedOnly = computeTrainingRecap(withObserved(201), PROFILE, TODAY)
+    expect(used.intensity).not.toBeNull()
+    expect(used.intensity!.hard).toBeGreaterThan(0)
+    expect(observedOnly.maxHr).toBeNull()
+    expect(observedOnly.intensity).toBeNull()
+  })
+  it('without a stored value, a date of birth or a recorded value the max HR is unknown', () => {
+    const r = computeTrainingRecap(NORMAL.map((a) => ({ ...a, max_hr_bpm: null })), PROFILE, TODAY)
+    expect(r.maxHr).toBeNull()
+    expect(r.observedMaxHr).toBeNull()
+    expect(r.dataQuality.notes).toContain('Max heart rate unknown, so no intensity split')
+  })
+  it('ignores recorded spikes outside 120-230 bpm', () => {
+    const acts = NORMAL.map((a) => ({ ...a, max_hr_bpm: a.sport_type === 'run' ? 260 : null }))
+    expect(computeTrainingRecap(acts, { ...PROFILE, dateOfBirth: DOB }, TODAY).observedMaxHr).toBeNull()
+  })
+  it('only counts recorded values of qualifying weeks', () => {
+    const lone = [{ ...run('2026-10-07', 5, 360, 140, 205) }] // one activity: week does not qualify
+    const r = computeTrainingRecap(lone, { ...PROFILE, dateOfBirth: DOB }, TODAY)
+    expect(r.observedMaxHr).toBeNull()
+  })
+})
+
+describe('computeTrainingRecaps: what the AI provider may see (spec Req 7.2)', () => {
+  const DOB = '1990-10-13'
+  const profile = { ...PROFILE, dateOfBirth: DOB }
+  const stored: StoredMaxHr = { bpm: 187, source: 'athlete_entered' } // 187 appears nowhere else
+  const acts = NORMAL.map((a) => ({ ...a, max_hr_bpm: a.sport_type === 'run' ? 192 : null }))
+
+  it('with ai_share the recap for the AI is the recap, with the stored value', () => {
+    const { recap, forAi } = computeTrainingRecaps(acts, profile, TODAY, { stored, aiShare: true })
+    expect(forAi).toBe(recap)
+    expect(recap.maxHr).toEqual({ bpm: 187, source: 'athlete_entered' })
+  })
+  it('without ai_share the recap keeps the stored value but the AI copy has Tanaka and the observation', () => {
+    const { recap, forAi } = computeTrainingRecaps(acts, profile, TODAY, { stored, aiShare: false })
+    expect(recap.maxHr).toEqual({ bpm: 187, source: 'athlete_entered' })
+    expect(forAi.maxHr).toEqual({ bpm: 184, source: 'formula' })
+    expect(forAi.observedMaxHr).toEqual({ bpm: 192 })
+    expect(forAi).toEqual(computeTrainingRecap(acts, profile, TODAY))
+  })
+  it('without ai_share nothing derived from the stored value is in the AI copy (canary 187)', () => {
+    const { forAi } = computeTrainingRecaps(acts, profile, TODAY, { stored, aiShare: false })
+    const json = JSON.stringify(forAi)
+    expect(json).not.toContain('187')
+    expect(json).not.toContain('athlete_entered')
+  })
+  it('without a stored value the consent changes nothing', () => {
+    for (const aiShare of [true, false]) {
+      const { recap, forAi } = computeTrainingRecaps(acts, profile, TODAY, { stored: null, aiShare })
+      expect(forAi).toBe(recap)
+      expect(recap.maxHr).toEqual({ bpm: 184, source: 'formula' })
+    }
+  })
+  it('the baseline and the weeks do not depend on max HR', () => {
+    const { recap, forAi } = computeTrainingRecaps(acts, profile, TODAY, { stored, aiShare: false })
+    expect(forAi.baseline).toEqual(recap.baseline)
+    expect(forAi.weeks).toEqual(recap.weeks)
   })
 })

@@ -349,6 +349,10 @@ describe('training recap in the workflow', () => {
     { user_id: USER, sport_type: 'run', started_at: `${m}T17:00:00Z`, distance_m: 8000, duration_s: 2880, avg_hr_bpm: 140, max_hr_bpm: 190 },
     { user_id: USER, sport_type: 'run', started_at: `${m}T19:00:00Z`, distance_m: 16000, duration_s: 6000, avg_hr_bpm: 142, max_hr_bpm: 190 },
   ])
+  const maxHrRow = (value: number, source = 'athlete_entered', date = '2026-09-01') => ({
+    user_id: USER, date, metric: 'max_hr', value, source,
+  })
+  const consentRow = (kind: string, withdrawn_at: string | null = null) => ({ id: `c-${kind}`, user_id: USER, kind, withdrawn_at })
   beforeEach(() => {
     generateObjectMock.mockReset()
   })
@@ -368,17 +372,99 @@ describe('training recap in the workflow', () => {
     expect(system).toMatch(/ATHLETE TRAINING RECAP/)
     expect(r.recap.baseline.weeklyKm).toBe(32)
     const stored = tables.training_plans[0].recap as { schemaVersion: number; qualifyingWeeks: number; baseline: { weeklyKm: number } }
-    expect(stored).toMatchObject({ schemaVersion: 1, qualifyingWeeks: 4, baseline: { weeklyKm: 32 } })
+    expect(stored).toMatchObject({ schemaVersion: 2, qualifyingWeeks: 4, baseline: { weeklyKm: 32 } })
   })
 
   it('derives durations from the easy pace and adds the bpm range to descriptions', async () => {
     const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 32 })
     generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
-    const { client, tables } = seed({ activities: acts })
+    const { client, tables } = seed({ activities: acts, athlete_metrics: [maxHrRow(190)] })
     await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
     const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
     expect(easy.target_duration_s).toBe(Math.round(((easy.target_distance_m as number) / 1000) * 360))
     expect(easy.description).toMatch(/Target HR 114-133 bpm \(zone 2, from max HR 190\)\./)
+  })
+
+  describe('max HR precedence and the ai_share consent', () => {
+    // The recorded max HR is 190 in every run. 187 (stored) and 183 (Tanaka at 36) appear nowhere else.
+    const born = { id: USER, primary_goal: 'Marathon 3h30', training_days: ['monday', 'wednesday', 'friday', 'saturday'], sport_prefs: ['run'], date_of_birth: '1990-01-01' }
+    const run = async (extra: Record<string, Record<string, unknown>[]>) => {
+      const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 32 })
+      generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
+      const { client, tables } = seed({ activities: acts, profiles: [born], ...extra })
+      const r = await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
+      const { prompt } = generateObjectMock.mock.calls[0][0] as { prompt: string }
+      return { prompt, r, tables }
+    }
+
+    it('with ai_share the prompt carries the stored max HR and its source; the zones use it', async () => {
+      const { prompt, r, tables } = await run({
+        athlete_metrics: [maxHrRow(187, 'medical_test')],
+        health_consents: [consentRow('ai_share')],
+      })
+      expect(prompt).toMatch(/Max HR \(used for zones and the intensity split\): 187 bpm \(medical test\)/)
+      expect(r.recap.maxHr).toEqual({ bpm: 187, source: 'medical_test' })
+      const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
+      expect(easy.description).toMatch(/Target HR 112-131 bpm \(zone 2, from max HR 187\)\./)
+    })
+
+    it('without ai_share the prompt has no stored value: Tanaka and the observation instead; the zones still use the stored value', async () => {
+      const { prompt, r, tables } = await run({ athlete_metrics: [maxHrRow(187)], health_consents: [consentRow('health_data')] })
+      expect(prompt).not.toContain('187')
+      expect(prompt).toMatch(/Max HR \(used for zones and the intensity split\): 183 bpm \(Tanaka formula, 208 minus 0\.7 times age\)/)
+      expect(prompt).toMatch(/Highest max heart rate recorded in activities: 190 bpm \(observed in activities, not confirmed by the athlete\)/)
+      expect(r.recap.maxHr).toEqual({ bpm: 187, source: 'athlete_entered' })
+      const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
+      expect(easy.description).toMatch(/from max HR 187\)/)
+    })
+
+    it('a withdrawn ai_share does not count', async () => {
+      const { prompt } = await run({
+        athlete_metrics: [maxHrRow(187)],
+        health_consents: [consentRow('ai_share', '2026-09-30T00:00:00Z')],
+      })
+      expect(prompt).not.toContain('187')
+    })
+
+    it("another athlete's stored value and consent are never used", async () => {
+      const { prompt, r } = await run({
+        athlete_metrics: [{ ...maxHrRow(187), user_id: 'other' }],
+        health_consents: [{ ...consentRow('ai_share'), user_id: 'other' }],
+      })
+      expect(prompt).not.toContain('187')
+      expect(r.recap.maxHr).toEqual({ bpm: 183, source: 'formula' })
+    })
+
+    it('the latest stored value wins', async () => {
+      const { r } = await run({ athlete_metrics: [maxHrRow(180, 'athlete_entered', '2026-01-01'), maxHrRow(186, 'medical_test', '2026-08-01')] })
+      expect(r.recap.maxHr).toEqual({ bpm: 186, source: 'medical_test' })
+    })
+
+    it('no stored value: Tanaka in both, the recorded 190 is only an observation', async () => {
+      const { prompt, r } = await run({})
+      expect(r.recap.maxHr).toEqual({ bpm: 183, source: 'formula' })
+      expect(r.recap.observedMaxHr).toEqual({ bpm: 190 })
+      expect(prompt).toMatch(/183 bpm \(Tanaka formula/)
+      expect(prompt).toMatch(/not confirmed by the athlete/)
+    })
+
+    it('a failed read of the metrics falls back to Tanaka and shares nothing', async () => {
+      const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 32 })
+      generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
+      const { client } = makeFakeSupabase({
+        failOn: ['athlete_metrics.select', 'health_consents.select'],
+        tables: { profiles: [born], activities: acts, athlete_metrics: [maxHrRow(187)], health_consents: [consentRow('ai_share')], training_plans: [], planned_sessions: [] },
+      })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const r = await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
+        expect(r.recap.maxHr).toEqual({ bpm: 183, source: 'formula' })
+        expect((generateObjectMock.mock.calls[0][0] as { prompt: string }).prompt).not.toContain('187')
+        expect(JSON.stringify(warn.mock.calls)).not.toContain('187')
+      } finally {
+        warn.mockRestore()
+      }
+    })
   })
 
   it('tells the model history is sparse and starts at the training-day fallback', async () => {

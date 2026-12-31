@@ -7,9 +7,16 @@
  * guess (AGENTS.md #23). Intervals are not detected from streams.
  */
 import { addDays, localDateInTz, mondayOf } from '@/lib/plan/dates'
+import { ageYears, maxHrTanaka } from '@/lib/athlete/formulas'
+import type { AthleteMetricSource } from '@/types/database'
 import { normalizeTrainingDays } from './plan-skeleton'
 
-export const RECAP_SCHEMA_VERSION = 1
+/**
+ * 2: `maxHr` follows the spec precedence (stored athlete value, then Tanaka) and has the source of
+ * `athlete_metrics`; the highest recorded activity value moved to `observedMaxHr`. Version 1
+ * snapshots are converted by `asRecap`.
+ */
+export const RECAP_SCHEMA_VERSION = 2
 
 // ── Tunable constants (open points; every one is covered by tests) ──────────
 /** Complete Monday-based weeks analysed (the current partial week is not counted). */
@@ -68,8 +75,20 @@ export interface RecapActivity {
   training_load?: number | null
 }
 
+/** The athlete's stored max HR (`athlete_metrics`, latest row) with its source (Req 2.3). */
+export interface StoredMaxHr {
+  bpm: number
+  source: AthleteMetricSource
+}
+
 export interface RecapProfile {
   dateOfBirth?: string | null
+  /**
+   * Stored max HR of the athlete. It wins over the formula. The caller decides whether it may be
+   * passed at all: for a recap that goes to an AI provider it needs the `ai_share` consent
+   * (see `generate-plan.ts`). Absent means Tanaka from the date of birth.
+   */
+  maxHr?: StoredMaxHr | null
   trainingDays?: string[] | null
   /** IANA timezone used to assign activities to local days. */
   timezone?: string | null
@@ -119,7 +138,18 @@ export interface TrainingRecap {
     longRunKm: number | null
     longRunPaceSPerKm: number | null
   }
-  maxHr: { bpm: number; source: 'data' | 'age' } | null
+  /**
+   * Max HR used for the zones and the intensity split (Req 2.1): the stored value with its source,
+   * else Tanaka 2001 from the date of birth (source `formula`), else null.
+   */
+  maxHr: { bpm: number; source: AthleteMetricSource } | null
+  /**
+   * Highest plausible max HR recorded in the qualifying weeks of the window. An observation, not
+   * the athlete's value: wrist sensors spike (Req 2.2). Never used for zones. Null when there is
+   * none or when it equals `maxHr.bpm`. The window is the recap window, not the 12 months of the
+   * settings suggestion.
+   */
+  observedMaxHr: { bpm: number } | null
   /** Shares by run count; null without max HR or runs with HR. */
   intensity: { easy: number; moderate: number; hard: number; runsWithHr: number } | null
   trend: { direction: 'up' | 'down' | 'stable'; changePct: number } | null
@@ -170,26 +200,35 @@ function runPace(a: RecapActivity): number | null {
   return p != null && p >= MIN_PLAUSIBLE_PACE && p <= MAX_PLAUSIBLE_PACE ? p : null
 }
 
-/** Whole years between a YYYY-MM-DD birth date and `today`; null when unusable. */
-function ageYears(dob: string | null | undefined, today: string): number | null {
-  if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(dob)) return null
-  const [by, bm, bd] = dob.slice(0, 10).split('-').map(Number)
-  const [ty, tm, td] = today.split('-').map(Number)
-  let age = ty - by
-  if (tm < bm || (tm === bm && td < bd)) age -= 1
-  return age >= 10 && age <= 100 ? age : null
+/** Plausible age for the formula: the recap ignores a date of birth that gives an age outside 10-100. */
+function formulaDateOfBirth(dob: string | null | undefined, today: string): string | null {
+  const age = ageYears(dob, today)
+  return age != null && age >= 10 && age <= 100 ? (dob as string) : null
 }
 
-/** Max HR in bpm: highest recorded value in the window, else 220 minus age, else null. */
-export function resolveMaxHr(
-  maxHrSamples: number[],
+const isPlausibleMaxHr = (v: unknown): v is number =>
+  typeof v === 'number' &&
+  Number.isFinite(v) &&
+  v >= MIN_PLAUSIBLE_MAX_HR &&
+  v <= MAX_PLAUSIBLE_MAX_HR
+
+/**
+ * Max HR for the zones, in the order of spec Req 2.1: the athlete's stored value (athlete-entered,
+ * medical test, or an observed value the athlete accepted) with its source, else Tanaka 2001
+ * (`maxHrTanaka`, 208 - 0.7 x age, rounded to a whole bpm) with source `formula`, else null.
+ * A stored value outside 120-230 bpm is ignored. The highest value recorded in activities is not
+ * an input here: it is only an observation (`TrainingRecap.observedMaxHr`).
+ */
+export function resolveRecapMaxHr(
+  stored: StoredMaxHr | null | undefined,
   dateOfBirth: string | null | undefined,
   today: string
 ): TrainingRecap['maxHr'] {
-  const plausible = maxHrSamples.filter((v) => v >= MIN_PLAUSIBLE_MAX_HR && v <= MAX_PLAUSIBLE_MAX_HR)
-  if (plausible.length) return { bpm: Math.round(Math.max(...plausible)), source: 'data' }
-  const age = ageYears(dateOfBirth, today)
-  return age != null ? { bpm: 220 - age, source: 'age' } : null
+  if (stored && isPlausibleMaxHr(stored.bpm)) {
+    return { bpm: Math.round(stored.bpm), source: stored.source }
+  }
+  const est = maxHrTanaka(formulaDateOfBirth(dateOfBirth, today), today)
+  return est ? { bpm: Math.round(est.bpm), source: 'formula' } : null
 }
 
 /** bpm range of an HR zone (1-5) for a max HR; null for an invalid zone. */
@@ -249,7 +288,11 @@ export function computeTrainingRecap(
     }
   })
 
-  const maxHr = resolveMaxHr(allMaxHr, profile.dateOfBirth, today)
+  const maxHr = resolveRecapMaxHr(profile.maxHr, profile.dateOfBirth, today)
+  const plausibleObserved = allMaxHr.filter(isPlausibleMaxHr)
+  const observedBpm = plausibleObserved.length ? Math.round(Math.max(...plausibleObserved)) : null
+  const observedMaxHr: TrainingRecap['observedMaxHr'] =
+    observedBpm != null && observedBpm !== maxHr?.bpm ? { bpm: observedBpm } : null
 
   // ── Per-run labels, relative to the athlete's own distribution ────────────
   const medianKm = median(runs.flatMap((r) => (r.km != null ? [r.km] : [])))
@@ -428,8 +471,17 @@ export function computeTrainingRecap(
   if (n && missingHr / n > 0) notes.push(`${Math.round((missingHr / n) * 100)}% of runs have no heart rate`)
   if (n && missingPace / n > 0) notes.push(`${Math.round((missingPace / n) * 100)}% of runs have no usable pace`)
   if (n && noDistance / n > 0) notes.push(`${Math.round((noDistance / n) * 100)}% of runs have no distance (treadmill or no GPS)`)
-  if (maxHr?.source === 'age') notes.push('Max heart rate estimated as 220 minus age (no recorded max HR)')
+  if (maxHr?.source === 'formula' && !(profile.maxHr && isPlausibleMaxHr(profile.maxHr.bpm))) {
+    notes.push(
+      'Max heart rate estimated with the Tanaka formula (208 minus 0.7 times age); none entered'
+    )
+  }
   if (!maxHr) notes.push('Max heart rate unknown, so no intensity split')
+  if (observedMaxHr) {
+    notes.push(
+      `Highest max heart rate recorded in activities: ${observedMaxHr.bpm} bpm (observed in activities, not confirmed by the athlete)`
+    )
+  }
   if (weeks.some((w) => w.capped)) notes.push('A very large week was capped when computing your baseline')
   if (!qualWeeks.length) notes.push('No qualifying weeks in the last 6 weeks')
 
@@ -450,6 +502,7 @@ export function computeTrainingRecap(
       longRunPaceSPerKm: longPace != null ? Math.round(longPace) : null,
     },
     maxHr,
+    observedMaxHr,
     intensity,
     trend,
     layoff: { zeroActivityWeeks: weeks.filter((w) => w.activityCount === 0).length, longestGapWeeks: longestGap },
@@ -464,10 +517,53 @@ export function computeTrainingRecap(
   }
 }
 
-/** Parse a stored snapshot; null unless it is a recap of the current schema version. */
+/**
+ * The recap the plan is built from, and the recap the AI provider may see.
+ *
+ * Req 7.2: without an active `ai_share` consent the AI receives no health data from the athlete
+ * profile feature. A stored max HR is health data (it can only be stored under the `health_data`
+ * consent), so `forAi` is computed WITHOUT it: Tanaka from the date of birth, and the observed
+ * value as an observation. That also keeps the intensity split and the labelled paces in the
+ * prompt free of anything derived from the stored value. With the consent, or with no stored
+ * value, `forAi` is `recap`. `recap` itself (zones in the session notes, the stored snapshot, the
+ * screen) always uses the stored value: it stays with the athlete.
+ */
+export function computeTrainingRecaps(
+  activities: RecapActivity[],
+  profile: Omit<RecapProfile, 'maxHr'>,
+  today: string,
+  maxHr: { stored: StoredMaxHr | null | undefined; aiShare: boolean }
+): { recap: TrainingRecap; forAi: TrainingRecap } {
+  const recap = computeTrainingRecap(activities, { ...profile, maxHr: maxHr.stored ?? null }, today)
+  const shareStored = maxHr.aiShare || !maxHr.stored
+  const forAi = shareStored
+    ? recap
+    : computeTrainingRecap(activities, { ...profile, maxHr: null }, today)
+  return { recap, forAi }
+}
+
+/**
+ * Parse a stored snapshot; null unless it is a recap of a known schema version. A version 1
+ * snapshot (max HR taken from the highest recorded value, else 220 minus age) is converted: the
+ * old `maxHr` was not the athlete's value, so it is dropped, and a value that came from data
+ * becomes the observation. Its notes are kept as written.
+ */
 export function asRecap(value: unknown): TrainingRecap | null {
   if (!value || typeof value !== 'object') return null
-  const v = value as Partial<TrainingRecap>
-  if (v.schemaVersion !== RECAP_SCHEMA_VERSION || !Array.isArray(v.weeks) || !v.baseline) return null
-  return v as TrainingRecap
+  const v = value as Omit<Partial<TrainingRecap>, 'maxHr'> & {
+    maxHr?: { bpm?: number; source?: string } | null
+  }
+  if (!Array.isArray(v.weeks) || !v.baseline) return null
+  if (v.schemaVersion === RECAP_SCHEMA_VERSION) return v as TrainingRecap
+  if (v.schemaVersion === 1) {
+    const old = v.maxHr
+    const observed = old?.source === 'data' && typeof old.bpm === 'number' ? { bpm: old.bpm } : null
+    return {
+      ...(v as TrainingRecap),
+      schemaVersion: RECAP_SCHEMA_VERSION,
+      maxHr: null,
+      observedMaxHr: observed,
+    }
+  }
+  return null
 }

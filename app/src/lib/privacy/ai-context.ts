@@ -156,7 +156,7 @@ function latestMetrics(rows: readonly AiContextMetric[]): AiContextMetricEntry[]
   return out
 }
 
-const SOURCE_LABEL: Record<AthleteMetricSource, string> = {
+export const AI_METRIC_SOURCE_LABEL: Record<AthleteMetricSource, string> = {
   athlete_entered: 'entered by the athlete',
   medical_test: 'medical test',
   activity_observed: 'observed in activities',
@@ -183,7 +183,7 @@ export function renderAiHealthContext(ctx: AiHealthContext): string {
   if (ctx.weightKg !== undefined) lines.push(`- Weight: ${ctx.weightKg} kg`)
   for (const m of ctx.metrics) {
     const { name, unit } = METRIC_LABEL[m.metric]
-    lines.push(`- ${name}: ${m.value} ${unit} (${SOURCE_LABEL[m.source]})`)
+    lines.push(`- ${name}: ${m.value} ${unit} (${AI_METRIC_SOURCE_LABEL[m.source]})`)
   }
   lines.push(
     'Say which of these values drove a suggestion. Present numbers as suggestions, not orders. Never name a diagnosis.'
