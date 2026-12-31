@@ -1206,6 +1206,15 @@ export const en = {
   'analyst.title.nearest': 'No run fits. Closest runs:',
   'analyst.note.choose': 'Latest first. Tell me the number, or the date, of the run you mean.',
   'analyst.note.nearest': 'Nothing is within the usual margin of what you asked. Tell me if one of these is the run, or describe it differently.',
+  // Athlete values: recommendation note and value source labels (Req 9.2, 9.3, 2.3)
+  'athleteValues.recommendationNote':
+    'General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach.',
+  'athleteValues.estimate': 'Estimate: {formula}',
+  'athleteValues.sourceOn': '{source} on {date}',
+  'athleteValues.source.formula': 'Formula',
+  'athleteValues.source.activity_observed': 'From your activities',
+  'athleteValues.source.athlete_entered': 'Entered by you',
+  'athleteValues.source.medical_test': 'Medical test',
 } as const
 
 export type DictKey = keyof typeof en
