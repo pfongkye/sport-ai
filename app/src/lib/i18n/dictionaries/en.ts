@@ -73,6 +73,7 @@ export const en = {
   'api.athleteMetricNeedsConfirmation': "This value differs by 10% or more from the previous one. Please check it is correct.",
   'api.athleteMetricsMigrationMissing': "The server is not ready for athlete metrics yet (database update missing). Contact the administrator.",
   'api.athleteMetricsFailed': "Could not load or save your metrics. Try again.",
+  'api.energyAvailabilityInvalidDays': "The number of days must be a whole number from 1 to 28.",
   'api.athleteConsentInvalid': "Invalid consent request.",
   'api.athleteConsentFailed': "Could not save your consent choice. Try again.",
   'api.genderInvalid': "Invalid gender or calculation constant.",
@@ -1248,6 +1249,32 @@ export const en = {
   'athleteValues.source.activity_observed': 'From your activities',
   'athleteValues.source.athlete_entered': 'Entered by you',
   'athleteValues.source.medical_test': 'Medical test',
+  // Energy availability card (spec athlete-profile-body-map, Req 3.4, 9.1, 9.2)
+  'energyAvailability.title': 'Energy availability',
+  'energyAvailability.value': '{value} kcal/kg fat-free mass/day',
+  'energyAvailability.windowOne': 'Day with food logs: {date}.',
+  'energyAvailability.windowMany': 'Average over {used} days with food logs, within {start} to {end}.',
+  'energyAvailability.referencePoints':
+    'Reference points from published work: {balance} kcal/kg fat-free mass/day is associated with energy balance. Chronic reductions, particularly below {low}, are linked to impaired function.',
+  'energyAvailability.continuum':
+    'Impairments occur across a continuum of energy availability, not at a single threshold. Energy availability was first studied in females.',
+  'energyAvailability.clinician':
+    'This value is below {low}. Talk to a clinician or a dietitian about it.',
+  'energyAvailability.inputs':
+    'Inputs (daily average): intake {intake} kcal, exercise energy {exercise} kcal, weight {weight} kg, body fat {bodyFat}%.',
+  'energyAvailability.underReport':
+    'Food records tend to under-report intake, so this value is advisory.',
+  'energyAvailability.perDay': 'Per day',
+  'energyAvailability.dayValue': '{date}: {value}',
+  'energyAvailability.dayNoFood': '{date}: no food logged',
+  'energyAvailability.note.days_without_food_logs':
+    'Days without food logs are left out of the average: {count}.',
+  'energyAvailability.note.logs_without_kcal':
+    'Food logs without a calorie value are not counted: {count}.',
+  'energyAvailability.note.activities_without_energy':
+    'Activities with no distance or calories are not counted, so the exercise energy is a minimum: {count}.',
+  'energyAvailability.note.device_calories_assumed_gross':
+    'Calories from a device are taken to include resting energy, and resting energy is subtracted.',
   // Athlete parameters settings (spec athlete-profile-body-map, Req 1, 2, 7, 9). Texts under
   // athleteSettings.consent are the consent text: change them only together with HEALTH_CONSENT_VERSION.
   'athleteSettings.title': 'Athlete parameters',

@@ -71,6 +71,7 @@ export const fr: Dictionary = {
   'api.athleteMetricNeedsConfirmation': "Cette valeur diffère de 10 % ou plus de la précédente. Vérifiez qu'elle est correcte.",
   'api.athleteMetricsMigrationMissing': "Le serveur n'est pas encore prêt pour les mesures de l'athlète (mise à jour de la base manquante). Contactez l'administrateur.",
   'api.athleteMetricsFailed': "Impossible de charger ou d'enregistrer vos mesures. Réessayez.",
+  'api.energyAvailabilityInvalidDays': "Le nombre de jours doit être un entier de 1 à 28.",
   'api.athleteConsentInvalid': "Demande de consentement invalide.",
   'api.athleteConsentFailed': "Impossible d'enregistrer votre choix de consentement. Réessayez.",
   'api.genderInvalid': "Genre ou constante de calcul invalide.",
@@ -1257,6 +1258,32 @@ export const fr: Dictionary = {
   'athleteValues.source.activity_observed': 'Depuis vos activités',
   'athleteValues.source.athlete_entered': 'Saisi par vous',
   'athleteValues.source.medical_test': 'Test médical',
+  // Carte de disponibilité énergétique (spec athlete-profile-body-map, Req 3.4, 9.1, 9.2)
+  'energyAvailability.title': 'Disponibilité énergétique',
+  'energyAvailability.value': '{value} kcal/kg de masse maigre/jour',
+  'energyAvailability.windowOne': 'Jour avec repas enregistrés : {date}.',
+  'energyAvailability.windowMany': 'Moyenne sur {used} jours avec repas enregistrés, entre le {start} et le {end}.',
+  'energyAvailability.referencePoints':
+    'Repères issus de travaux publiés : {balance} kcal/kg de masse maigre/jour est associé à l’équilibre énergétique. Les réductions chroniques, en particulier sous {low}, sont liées à une altération des fonctions.',
+  'energyAvailability.continuum':
+    'Les altérations apparaissent sur un continuum de disponibilité énergétique, pas à un seuil unique. La disponibilité énergétique a d’abord été étudiée chez les femmes.',
+  'energyAvailability.clinician':
+    'Cette valeur est sous {low}. Parlez-en à un médecin ou à un diététicien.',
+  'energyAvailability.inputs':
+    'Données (moyenne quotidienne) : apport {intake} kcal, énergie d’exercice {exercise} kcal, poids {weight} kg, masse grasse {bodyFat} %.',
+  'energyAvailability.underReport':
+    'Les relevés alimentaires tendent à sous-estimer l’apport : cette valeur est indicative.',
+  'energyAvailability.perDay': 'Par jour',
+  'energyAvailability.dayValue': '{date} : {value}',
+  'energyAvailability.dayNoFood': '{date} : aucun repas enregistré',
+  'energyAvailability.note.days_without_food_logs':
+    'Les jours sans repas enregistré sont exclus de la moyenne : {count}.',
+  'energyAvailability.note.logs_without_kcal':
+    'Les repas sans valeur calorique ne sont pas comptés : {count}.',
+  'energyAvailability.note.activities_without_energy':
+    'Les activités sans distance ni calories ne sont pas comptées : l’énergie d’exercice est un minimum : {count}.',
+  'energyAvailability.note.device_calories_assumed_gross':
+    'Les calories d’un appareil sont supposées inclure l’énergie de repos, qui est soustraite.',
   // Paramètres de l'athlète (spec athlete-profile-body-map, Req 1, 2, 7, 9). Les textes athleteSettings.consent
   // sont le texte de consentement : ne les changer qu'avec HEALTH_CONSENT_VERSION.
   'athleteSettings.title': 'Paramètres de l’athlète',
