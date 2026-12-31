@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`035`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`036`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -24,12 +24,30 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 132. Auth callback `next` goes through `safeNextPath`
+
+- `app/src/lib/auth/safe-next.ts` (`safeNextPath`) checks the `next` parameter of the auth callback. Only same-origin paths that start with a single `/` pass. Anything else goes to `/dashboard`. The open redirect was fixed in #104.
+- Any new redirect parameter must go through `safeNextPath`.
+
+### 131. e2e gotchas from the account export and deletion specs (#103, #104)
+
+- The allow-list is on in e2e and cached 30 s. A test athlete that opens pages needs its email in `allowed_emails` at stub start. The stub seeds the `e2e-acct-*-ui-*` emails.
+- The stub ignored `offset`, so `.range()` loops never ended. It now answers `[]` for offset > 0.
+- With `reuseExistingServer` the stub keeps state across runs. Specs that delete users call `POST /__e2e/acct-reset {token}`.
+- In Playwright, `style` strings join CSS rules with a space. A stray `;` makes the browser drop the next rule.
+- The first `/api/account/export` call under `next dev` can take over 60 s to compile. Warm it up before waiting for a download.
+- `framenavigated` fires twice per navigation. Count document requests instead.
+- The default-state athlete-settings screenshot targets the consent block. The max HR label has its own `1b-max-hr-estimate` shot.
+- A full Playwright run rewrites tracked screenshots under `docs/pr-screenshots/` and creates `app/docs/`. Restore with `git checkout --` and `git clean` before committing.
+- Run parallel Playwright jobs on separate ports with `E2E_APP_PORT` and `STUB_SUPABASE_PORT`.
+- The chromium headless shell path in this sandbox is `/inner_container/opt/playwright/chromium_headless_shell-1232/chrome-headless-shell-linux64/chrome-headless-shell` (see #127).
+
 ### 130. e2e stub and service role; deleteUser reads first; explicit columns; Strava token grant
 
 - e2e stub: every service-role request carries the same key (`e2e-service-key`), so per-token state cannot tell which athlete a service-role write is for. Give each test token its own user id from `/auth/v1/user` and read the `user_id` from the body or the `eq` filter. The stub applies only `eq`, `in` and `is.null` filters.
 - `auth.admin.deleteUser` (auth-js 2.121) sends `GET /admin/users/:id` before the `DELETE`. "User not found" comes from that GET. A stub or mock must answer both.
 - Always list columns in selects. Since 025 a `select('*')` with the cookie client fails on `user_settings`, and an explicit list that includes a column without a grant (for example `weekly_agent_runs.last_error`) fails with 42501.
-- `strava_connections` (011) never had its table-level SELECT revoked, so the cookie client can read `access_token_enc` and `refresh_token_enc` of the athlete's own row (encrypted, owner only). Only explicit column lists keep them out today. To close with a column-grant migration.
+- `strava_connections` (011) never had its table-level SELECT revoked, so the cookie client can read `access_token_enc` and `refresh_token_enc` of the athlete's own row (encrypted, owner only). Closed by migration 036 (#102): `authenticated` has SELECT only on `user_id, athlete_id, scope, athlete_firstname, athlete_lastname, athlete_username, last_synced_at, created_at, updated_at` and DELETE; `anon` has none. `getConnection` (cookie client) must not select `expires_at` or token columns.
 - `Database` in `types/database.ts` has no `strava_connections`, `recipes`, `recipe_*` or `user_nutrition_preferences`. Code reading them uses the untyped client, so the column lists are the contract.
 
 ### 129. Athlete metrics (035): server-only writes, two meanings of weight, fakes must project columns

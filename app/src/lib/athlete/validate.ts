@@ -6,7 +6,11 @@
 export const METRICS = ['max_hr', 'resting_hr', 'weight_kg', 'height_cm', 'body_fat_pct'] as const
 export type MetricName = (typeof METRICS)[number]
 
-/** Hard bounds, inclusive. Values outside are rejected (Req 2.6). */
+/**
+ * Hard bounds, inclusive. Values outside are rejected (Req 2.6).
+ * App design values to catch typing errors and impossible entries. They are not published
+ * findings and have no source (docs/athlete-formulas.md, "Input validation").
+ */
 export const METRIC_BOUNDS: Record<MetricName, { min: number; max: number }> = {
   max_hr: { min: 120, max: 230 }, // bpm
   resting_hr: { min: 25, max: 120 }, // bpm
@@ -15,7 +19,7 @@ export const METRIC_BOUNDS: Record<MetricName, { min: number; max: number }> = {
   body_fat_pct: { min: 3, max: 60 },
 }
 
-/** A deviation at or above this fraction of the reference asks for confirmation. */
+/** A deviation at or above this fraction of the reference asks for confirmation. App design value, not a published finding. */
 export const DEVIATION_THRESHOLD = 0.1
 
 export type BoundsResult =

@@ -7,6 +7,8 @@
  *   never show a computed value as the athlete's own (Req 9.1, 1.4).
  * - Source comments give author, year, journal and DOI only. No text or tables from the papers
  *   are copied here (Req 10.1, 10.2).
+ * - A DOI appears only where it was checked. Where none is given, the DOI was not checked
+ *   (licence pass, Req 10): see references.md.
  */
 
 import type { AthleteGender, CalcConstant } from '@/types/database'
@@ -212,6 +214,7 @@ export interface RestingEnergyEstimate extends EstimateMeta<{
  * Sources:
  * - Mifflin MD, St Jeor ST, et al. Am J Clin Nutr 1990;51(2):241-247. doi:10.1093/ajcn/51.2.241
  * - McArdle WD, Katch FI, Katch VL. Exercise Physiology (textbook), Katch-McArdle equation.
+ *   Edition, year and the constants 370 and 21.6 are not checked against the book (references.md).
  * - Cunningham JJ. Am J Clin Nutr 1980;33(11):2372-2374 (comment only).
  * The result is an estimate: the ACSM/AND/DC 2016 stand says RMR may be about 10% above BMR.
  */
@@ -307,7 +310,11 @@ export function runningEnergyNet(
 // Energy availability
 // ---------------------------------------------------------------------------------------------
 
-/** Reference points in kcal/kg FFM/day. Data only: no pass/fail verdict (Req 3.4). */
+/**
+ * Reference points in kcal/kg FFM/day. Data only: no pass/fail verdict (Req 3.4).
+ * Source: Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-528, citing Loucks (see
+ * `energyAvailability`).
+ */
 export const ENERGY_AVAILABILITY_REFERENCE_POINTS = {
   /** Energy balance in the cited work. */
   energyBalance: 45,
@@ -366,13 +373,14 @@ export function energyAvailability(input: {
 export const TRAINING_LOADS = ['light', 'moderate', 'high', 'very_high'] as const
 export type TrainingLoad = (typeof TRAINING_LOADS)[number]
 
-/** Carbohydrate g/kg/day by training load. Thomas, Erdman, Burke 2016, Table 2. */
+/** Carbohydrate g/kg/day by training load. Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-528, Table 2. */
 const CARB_G_PER_KG: Record<TrainingLoad, NumberRange> = {
   light: { min: 3, max: 5 },
   moderate: { min: 5, max: 7 }, // about 1 h/day
   high: { min: 6, max: 10 }, // 1-3 h/day
   very_high: { min: 8, max: 12 }, // more than 4-5 h/day
 }
+// Protein and fat ranges: Thomas, Erdman, Burke 2016 (same source as the carbohydrate ranges).
 const PROTEIN_G_PER_KG: NumberRange = { min: 1.2, max: 2.0 }
 const FAT_PCT_OF_ENERGY: NumberRange = { min: 20, max: 35 }
 

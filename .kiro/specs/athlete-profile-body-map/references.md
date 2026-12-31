@@ -24,7 +24,7 @@ Status values:
 | Mifflin-St Jeor was the equation most likely to land within 10% of measured RMR | Frankenfield et al. J Am Diet Assoc 2005;105(5):775-89 | **Corrected.** We wrote "most accurate". The review says "more likely to be within 10%" and warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically. |
 | Net cost of running is about 1 kcal/kg/km and independent of speed | Margaria et al. J Appl Physiol 1963;18(2):367-70 | Confirmed that the net cost is independent of speed (two athletes, up to 22 km/h). "1 kcal/kg/km" is the usual rounding, from secondary pages. It is a **net** cost, so resting energy must not be counted twice. Athletes were 5–7% below non-athletes. |
 | Hall 2004 as the source of 1 kcal/kg/km | Hall et al. Med Sci Sports Exerc 2004;36(12):2128-34 | **Corrected.** This paper compared measured energy with prediction equations (ACSM, Léger, Pandolf) in 24 subjects at one speed. The ACSM running equation matched measured values. Cite it as a validation of the ACSM equation only. |
-| Daily carbohydrate 3–5 (light), 5–7 (about 1 h), 6–10 (1–3 h), 8–12 g/kg/day (more than 4–5 h) | Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-28 and Med Sci Sports Exerc 2016;48(3):543-68 | **Confirmed in the primary text** (Table 2 and summary; PDF supplied by the user). Burke 2011 is the source the stand cites for the table. |
+| Daily carbohydrate 3–5 (light), 5–7 (about 1 h), 6–10 (1–3 h), 8–12 g/kg/day (more than 4–5 h) | Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-28 and Med Sci Sports Exerc 2016;48(3):543-68 | **Confirmed in the primary text** (Table 2 and summary; PDF supplied by the user). Burke 2011 is the source the stand cites for the table. **Update status (checked 31 Dec 2026):** no newer version is published. An update to the 2016 stand was approved in 2026 and authors were being recruited (ACSM Science Spotlight, May/June 2026: https://acsm.org/science-spotlight-may-2026/ ; Dietitians of Canada call for a lead author, 12 May 2026: https://www.dietitians.ca/News/2026). Re-check when the update is published. |
 | Protein 1.2–2.0 g/kg/day, 0.25–0.3 g/kg after key sessions | Thomas 2016 (above) | **Confirmed in the primary text.** |
 | Protein 1.4–2.0 g/kg/day | Jäger et al. J Int Soc Sports Nutr 2017;14:20 | **Confirmed** from the text of the paper (hosted copy): 1.4–2.0 g/kg/day is sufficient for most exercising individuals for building and maintaining muscle. The paper adds 2.3–3.1 g/kg/day for resistance-trained people in a calorie deficit, which does not apply to this app. |
 | Fat 20–35% of energy | Thomas 2016 (above) | **Confirmed in the primary text.** The stand discourages chronic intakes under 20% and says an intake of 20% or less does not benefit performance. |
@@ -87,3 +87,49 @@ Status values:
 | Energy needs rise possibly in the luteal phase and fall possibly in the follicular phase. The stand says "possibly". | Supports leaving the cycle log out of scope. |
 | The stand is "in effect until December 31, 2019" and ends with the ACSM disclaimer that the information is not an absolute or universal recommendation. | Req 9.5 and Req 9.2. |
 | Copyright notice on every page: unauthorised reproduction is prohibited. | Req 10.2. The PDF is not stored in the repository. |
+
+## Licence pass (Req 10), 31 Dec 2026
+
+Scope: the code and UI of the athlete-profile and account-deletion work up to 45bf225 (`lib/athlete`, `lib/privacy`, `lib/account`, `components/athlete`, the athlete and delete-account settings components, `api/athlete`, `api/privacy`, `api/account`, the `athleteValues.`, `athleteSettings.`, `accountDelete.` and `accountDeleted.` dictionary keys, `docs/athlete-formulas.md`).
+
+### Citations still missing a DOI or a check (Req 10.1)
+
+DOIs are given in the code only where they were checked. The sandbox could not reach Crossref or the publishers on 31 Dec 2026, so none were added from memory.
+
+| Formula | In code | Missing |
+|---|---|---|
+| Karvonen 1957 | author, journal, year, volume, pages | DOI not checked |
+| Margaria 1963 | author, journal, year, volume, pages | DOI not checked |
+| Riegel 1981 | author, journal, year, volume, pages | DOI not checked |
+| Loucks 2011 and Loucks & Thuma 2003 | author, journal, year, volume, pages | DOI not checked |
+| Cunningham 1980 (comment only, not implemented) | author, journal, year, volume, pages | DOI not checked |
+| Daniels & Gilbert 1979 | book title and year | Publisher and page not recorded. A book has no DOI. |
+| Katch-McArdle (370 + 21.6 × fat-free mass) | textbook title and authors | **Edition, year and the constants are not checked against the book.** Decision needed before release: find a primary or verifiable source, or replace it with Cunningham once its constants are confirmed. |
+| Heart rate zone split (50–60% … 90–100%) | marked as a convention | No source. It is shown as a convention in the code, the docs and the UI. |
+| Plausibility bounds and the 10% deviation rule (`validate.ts`) | marked as app design values | No source and none claimed. |
+
+### Product names (Req 10.4)
+
+| Name | Finding | Source | Use in this app |
+|---|---|---|---|
+| VDOT | Described as a registered trademark of The Run SMART Project. This is a third-party statement. The trademark register was not searched. | https://hardlooptempo.nl/ (secondary) | Not in the UI, the API or the dictionaries. One code comment and the docs say the Daniels-Gilbert equations are "the basis of the VDOT tables". Kept: they reach no user. |
+| Normalized Power, Intensity Factor, Training Stress Score (TSS) | Registered trademarks of Peaksware (TrainingPeaks). | https://support.garmin.com/en-US/?faq=9EOIDzMcjx7kFqTJUGqHj5 ; https://www.trainingpeaks.com/learn/articles/glossary-of-trainingpeaks-metrics/ | Not used anywhere in `app/src`. |
+| CTL, ATL, TSB | Common abbreviations of the fitness-fatigue model. Neither source above shows them as registered marks. | same two pages | Used in the older readiness code (`lib/ai/readiness.ts`, the coach prompt and tool text, `types/activity.ts`). Not shown in the UI or the dictionaries. Not part of the athlete-profile work. |
+| Firstbeat, Body Battery | Not found in `app/src`. | none | None. |
+
+A trademark check before release (Req 10.4) is still open: no register was searched and there was no legal review.
+
+### Licences of lists and artwork (Req 10.5)
+
+| Material | Phase | Licence checked | Status |
+|---|---|---|---|
+| OSIICS body-region and diagnosis lists | 3 and 4 | No | Not used yet. Check the licence before Phase 3. |
+| OSTRC overuse injury questions | 4 | No | Not used yet. Check the licence before Phase 3. |
+| Body-map artwork | 3 | No | Not used yet. Silhouettes are to be drawn in-house. BodyParts3D and Z-Anatomy are CC BY-SA, so derived assets would need the same licence. Check before Phase 3. |
+
+### Repository content (Req 10.2, 10.3)
+
+- No PDF, CSV or spreadsheet is tracked (`git ls-files`).
+- The Daniels-Gilbert test holds five spot values. No part of a published table is committed.
+- Source comments, `docs/athlete-formulas.md` and the dictionaries use our own wording. No long passage matches a source. The sentence "General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach." is our own wording for Req 9.2.
+- No calculator URL, calculator header comment or copied calculator code is present.
