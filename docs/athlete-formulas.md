@@ -1,0 +1,185 @@
+# Athlete formulas, sources and limits
+
+This page lists every formula and rule in `app/src/lib/athlete/formulas.ts` and `validate.ts`. Each section gives the formula, the function name, inputs and units, the source, the verification status, and the known limits. It covers Req 8.1 of the spec in [`.kiro/specs/athlete-profile-body-map/`](../.kiro/specs/athlete-profile-body-map/requirements.md).
+
+Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-body-map/references.md). That file records what was checked and how. Papers were not re-read for this page. Doc written 2026-12-31. The ACSM/AND/DC stand cited below says it is in effect until 31 December 2019. A check for a newer version is part of Phase 2 (Req 9.5).
+
+## Read this first
+
+- Every computed value is an estimate or a general recommendation. The app shows this text beside it: "General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach." (Req 9.2). The app gives no medical or dietary advice.
+- Every formula result carries `kind: 'estimate'`, the formula name, the inputs used and a short source (`EstimateMeta` in `formulas.ts`).
+- A value the athlete enters overrides a formula value. It is shown as theirs, with its source (Req 2.1, 2.3, 9.3).
+- A missing or unusable input gives `null`. No function invents a default.
+- Source comments in the code give author, year, journal and DOI. No text, table or figure from a paper is copied into the code or this page (Req 10.1, 10.2). The wording here is our own.
+
+### How to change a formula
+
+1. Change the function in `app/src/lib/athlete/formulas.ts` or `validate.ts`. Update the source comment (author, year, journal, DOI).
+2. Change or add the unit test in the matching `.test.ts` file. Test against a worked example from the source (Req 10.3).
+3. Update the section in this page.
+4. Update the row in `references.md` and set its verification status.
+
+## Maximum heart rate (Tanaka)
+
+- Function: `maxHrTanaka(dateOfBirth, asOf)`. Age comes from `ageYears(dateOfBirth, asOf)`.
+- Formula: max HR = 208 − 0.7 × age. Result in beats per minute (bpm), rounded to 1 decimal.
+- Inputs: date of birth and the reference date, both `YYYY-MM-DD`. The caller supplies `asOf`. Age is in completed years. An invalid date, or an `asOf` before the birth date, gives `null`.
+- No gender input. The study found the result independent of sex (Req 1.2).
+- Source: Tanaka H, Monahan KD, Seals DR. J Am Coll Cardiol 2001;37(1):153-156. DOI 10.1016/S0735-1097(00)01054-8.
+- Status: Confirmed. The paper combines a meta-analysis of 351 studies with a laboratory study of 514 people. It found the result independent of sex and of habitual activity.
+- Limits:
+  - Individual error is large. Robergs and Landwehr (J Exerc Physiol online 2002;5(2)) report 7 to 11 bpm for age-based equations (Confirmed).
+  - The measured value is the better input. The athlete's own measured or clinical value always wins (Req 2.1).
+  - The activity-observed value is a suggestion the athlete accepts, because wrist sensors produce spikes (Req 2.2).
+
+## Heart rate zones (Karvonen or % of max HR)
+
+- Function: `hrZones(maxHr, restingHr?)`. Constant: `HR_ZONE_BOUNDS`.
+- Method choice:
+  - Resting HR given, above 0 and below max HR: Karvonen (heart rate reserve). Boundary = rest + fraction × (max − rest).
+  - Otherwise: % of max HR. Boundary = fraction × max.
+  - Max HR missing or 0 or below gives `null`.
+- Inputs: max HR and resting HR in bpm. Boundaries are rounded to the nearest beat.
+- Zone split: five zones with these fractions of the base: 0.50–0.60, 0.60–0.70, 0.70–0.80, 0.80–0.90, 0.90–1.00. **This split is a coaching convention, not a cited finding.** It is not verified against any source. It is kept in the one constant `HR_ZONE_BOUNDS` so it can be replaced once a source is checked. The upper bound of one zone and the lower bound of the next are the same number of bpm.
+- Source for the reserve method: Karvonen MJ, Kentala E, Mustala O. Ann Med Exp Biol Fenn 1957;35(3):307-315.
+- Status: Confirmed that the paper exists. The 60% of reserve threshold comes from a secondary page. The zone percentages: not verified.
+- Limits: zones are only as good as the max HR and resting HR entered. Max HR carries the error described above. The app shows the method used, either `karvonen` or `percent_max_hr`.
+
+## Resting energy (Mifflin-St Jeor, Katch-McArdle)
+
+- Function: `restingEnergy(input)`. Result in kcal per day, as a range `{ min, max }`. Values are rounded to 1 decimal.
+- Inputs: `weightKg`, `heightCm`, `ageYears`, `gender`, `calcConstant`, `bodyFatPct`.
+- Without body fat: Mifflin-St Jeor.
+  - Formula: 10 × weight (kg) + 6.25 × height (cm) − 5 × age (years) + 5 for male, or − 161 for female.
+  - Weight must be above 0, height above 0 and age 0 or above. Otherwise `null`.
+  - Gender rules:
+    - `female` or `male`: that constant. The range has one value (min equals max).
+    - `other` or `unspecified` (a missing gender counts as `unspecified`): if the athlete chose `calcConstant` as `female` or `male`, that constant is used. If not, the range spans both constants (min is the female value, max is the male value).
+  - Source: Mifflin MD, St Jeor ST, et al. Am J Clin Nutr 1990;51(2):241-247. DOI 10.1093/ajcn/51.2.241.
+  - Status: Confirmed. The abstract gives the sex constants.
+- With body fat known (0 or above and below 100): Katch-McArdle replaces Mifflin-St Jeor, and gender is not needed.
+  - Formula: 370 + 21.6 × fat-free mass (kg). Fat-free mass = weight × (1 − body fat % / 100).
+  - Source: McArdle WD, Katch FI, Katch VL. Exercise Physiology (textbook), Katch-McArdle equation.
+  - Status: **Not checked.** `references.md` has no entry for the Katch-McArdle equation or its constants. The ACSM/AND/DC stand cites Cunningham and Harris-Benedict for athletes and does not name Katch-McArdle. Cunningham (500 + 22 × fat-free mass, Am J Clin Nutr 1980;33(11):2372-2374) is named in a code comment and is not implemented.
+- Limits:
+  - Mifflin-St Jeor: the constants come from a 1990 study of men and women. Frankenfield et al. (J Am Diet Assoc 2005;105(5):775-89) found it landed within 10% of measured resting metabolic rate more often than the other equations compared. The review warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically (status: Corrected from "most accurate").
+  - The ACSM/AND/DC stand says resting metabolic rate may be about 10% above basal metabolic rate, and encourages population-specific equations.
+  - Both equations give an estimate, not a measurement.
+
+## Net running energy (Margaria)
+
+- Function: `runningEnergyNet(weightKg, distanceKm)`.
+- Formula: net kcal = weight (kg) × distance (km), rounded to 1 decimal. This is about 1 kcal per kg per km on flat ground, independent of speed.
+- Inputs: weight above 0, distance 0 or above. Otherwise `null`.
+- The result is a **net** cost, above resting energy. Do not add resting energy for the same minutes a second time.
+- Source: Margaria R, Cerretelli P, Aghemo P, Sassi G. J Appl Physiol 1963;18(2):367-370.
+- Status: Confirmed that the net cost is independent of speed (two athletes, up to 22 km/h). The value "1 kcal/kg/km" is the usual rounding and comes from secondary pages.
+- Limits:
+  - Athletes measured 5 to 7% below non-athletes.
+  - Hills, wind and terrain are not modelled.
+  - Hall et al. (Med Sci Sports Exerc 2004;36(12):2128-34) is not a source for the 1 kcal/kg/km figure. It validates the ACSM running equation in 24 subjects at one speed (status: Corrected). It is not used in the code.
+
+## Energy availability
+
+- Function: `energyAvailability(input)`. Constant: `ENERGY_AVAILABILITY_REFERENCE_POINTS`.
+- Formula: energy availability = (energy intake − exercise energy) / fat-free mass. Unit: kcal per kg of fat-free mass per day. Fat-free mass = weight × (1 − body fat % / 100).
+- Inputs: `intakeKcal` and `exerciseKcal` (0 or above), `weightKg` (above 0), `bodyFatPct` (0 or above, below 100). Otherwise `null`. The result is not rounded. The display rounds it.
+- Worked example: weight 60 kg, body fat 20%, intake 2400 kcal, exercise energy 500 kcal. Fat-free mass = 48 kg. (2400 − 500) / 48 = 39.58, shown as 39.6. A unit test checks this value.
+- Reference points, returned as data: 45 (energy balance in the cited work) and 30 (below this, impaired function was linked to low availability). **The function gives no verdict.** It never says "adequate" or "low".
+- Continuum: impairments occur across a continuum of availability. There is no single threshold. The stand also says energy availability was first studied in females.
+- Sources:
+  - Thomas DT, Erdman KA, Burke LM. J Acad Nutr Diet 2016;116(3):501-528. DOI 10.1016/j.jand.2015.12.006.
+  - Loucks AB, Kiens B, Wright HH. J Sports Sci 2011;29(S1):S7-S15.
+  - Loucks AB, Thuma JR. J Clin Endocrinol Metab 2003;88(1):297-311.
+- Status: Confirmed in the primary text for the stand and for the 45 and 30 reference points. Loucks 2011: Confirmed that the paper exists. The IOC consensus statements on RED-S (Mountjoy 2018 and 2023) are Confirmed to exist. Their exact position on thresholds was not read.
+- Limits: the result depends on food logs and on exercise energy, which are both estimates. Body fat is an input with its own error.
+
+## Daily macronutrient ranges
+
+- Function: `dailyMacroRanges(weightKg, load)`. `load` is one of `light`, `moderate`, `high`, `very_high` (`TRAINING_LOADS`).
+- Output: ranges, not targets. Grams are rounded to 1 decimal.
+
+| Item | Range | Unit |
+|---|---|---|
+| Carbohydrate, `light` | 3–5 | g/kg/day |
+| Carbohydrate, `moderate` (about 1 h per day) | 5–7 | g/kg/day |
+| Carbohydrate, `high` (1–3 h per day) | 6–10 | g/kg/day |
+| Carbohydrate, `very_high` (more than 4–5 h per day) | 8–12 | g/kg/day |
+| Protein | 1.2–2.0 | g/kg/day |
+| Fat | 20–35 | % of energy |
+
+- Fat is returned as a percentage of energy. The function takes no total energy figure, so it gives no grams of fat.
+- Example: 70 kg at `moderate` gives carbohydrate 350–490 g and protein 84–140 g per day.
+- Source: Thomas DT, Erdman KA, Burke LM. J Acad Nutr Diet 2016;116(3):501-528 (DOI 10.1016/j.jand.2015.12.006) and Med Sci Sports Exerc 2016;48(3):543-568. The ACSM/AND/DC position stand.
+- Status: Confirmed in the primary text (the stand's Table 2 and summary, read from a PDF supplied by the user). The PDF is not stored in the repository. Burke 2011 is the source the stand cites for the carbohydrate table.
+- Limits:
+  - The stand says its ranges are not absolute or universal recommendations. It says athletes are to be referred to a registered dietitian for a personalised plan.
+  - The stand says chronic fat intakes under 20% of energy are discouraged.
+  - A second source, Jäger et al. (J Int Soc Sports Nutr 2017;14:20), gives 1.4 to 2.0 g/kg/day of protein as sufficient for most exercising people (Confirmed). It is not used in the code. Its higher range for resistance-trained people in a calorie deficit does not apply to this app.
+  - The app sets no body-weight or body-fat target and does not use BMI (Req 3.7). Weight-loss plans are out of scope (Req 3.8).
+
+## Race time equivalence (Riegel)
+
+- Function: `riegelTime(knownDistanceM, knownTimeS, targetDistanceM)`.
+- Formula: T2 = T1 × (D2 / D1)^1.06. T is time in seconds, D is distance in metres. All three inputs must be above 0. Otherwise `null`.
+- Example: a 10 km race in 3000 s gives 6619 s for 21 097.5 m (half marathon).
+- Source: Riegel PS. Athletic records and human endurance. Am Sci 1981;69(3):285-290.
+- Status: Confirmed. Riegel states the range as 3.5 to 230 minutes. The exponent comes from world-record data.
+- Limits:
+  - The code does not check the range. Outside 3.5 to 230 minutes the result is outside what Riegel states. A marathon slower than 3 h 50 min is outside it.
+  - The exponent is a population figure. It does not fit every athlete.
+
+## Estimated VO2max from a race (Daniels-Gilbert)
+
+The app names this value "estimated VO2max from a race". It does not use the name VDOT (Req 10.4).
+
+- Functions:
+  - `estimatedVo2maxFromRace(distanceM, timeS)` gives the estimated VO2max in ml/kg/min.
+  - `raceTimeForEstimatedVo2max(estimatedVo2max, distanceM)` is the inverse. It finds the time by bisection between 30 s and 100 h (360 000 s) and gives `null` when the value cannot be reached in that span.
+- Formula: oxygen cost divided by the sustainable fraction of VO2max.
+  - Speed v in m/min = distance / time in minutes. Time t in minutes.
+  - Oxygen cost = −4.60 + 0.182258 × v + 0.000104 × v².
+  - Sustainable fraction F = 0.8 + 0.1894393 × e^(−0.012778 × t) + 0.2989558 × e^(−0.1932605 × t).
+  - Estimated VO2max = oxygen cost / F.
+- Inputs: distance in metres and time in seconds, both above 0. Otherwise `null`.
+- Source: Daniels J, Gilbert J. Oxygen Power: Performance Tables for Distance Runners. 1979.
+- Status: Confirmed against a published VDOT table (an image supplied by the requester, covering values 30 to 60 and nine distances from 1500 m to the marathon). The equations were solved for the race time at each of the 207 table values. Mean absolute difference 0.06%, largest 0.20% (value 42 at 1500 m: table 6:19, computed 6:18). Computed times are on average 0.04% short, which fits rounding. Example: value 50 gives a 5 km time of 19:56 (table 19:57).
+- Limits:
+  - The table's provenance is not stated on the image. It covers values 30 to 60 only.
+  - The check shows the coefficients are right. It does not show that the value predicts the race of any one athlete.
+  - The code comment gives the valid range as roughly 1500 m to the marathon. The function does not enforce it.
+  - The training-pace percentages from the same system are not implemented and are unverified.
+
+## Input validation (`validate.ts`)
+
+These are design rules from the spec (Req 2.5, 2.6). They have no external source.
+
+Hard bounds, inclusive (`METRIC_BOUNDS`, `checkBounds(metric, value)`). A value outside the bounds, or not a finite number, is rejected.
+
+| Metric (`MetricName`) | Min | Max | Unit |
+|---|---|---|---|
+| `max_hr` | 120 | 230 | bpm |
+| `resting_hr` | 25 | 120 | bpm |
+| `weight_kg` | 25 | 250 | kg |
+| `height_cm` | 100 | 250 | cm |
+| `body_fat_pct` | 3 | 60 | % |
+
+Deviation rule:
+
+- `deviation(reference, next)` = |next − reference| / reference.
+- It returns `null` when there is nothing to compare: the reference is missing, not finite, zero or negative, or `next` is not finite. It never divides by zero.
+- `isDeviating(reference, next)` is true when the deviation is 10% or more (`DEVIATION_THRESHOLD` = 0.1), in either direction. A tolerance of 1e-9 keeps an exact 10% change (50 to 55) from slipping under the threshold through floating-point error.
+- With no usable reference, `isDeviating` is false. There is nothing to confirm.
+- The reference is the previous stored value, or the formula value when none exists.
+
+Decision (`decideMetricWrite({ metric, reference, next, confirmedDeviation })`):
+
+1. Out of bounds: `reject` with reason `out_of_bounds` and the bounds. Confirmation does not override bounds.
+2. Deviation of 10% or more without `confirmedDeviation: true`: `needs_confirmation`, with the deviation. The server answers with an error, so a client cannot skip the dialog.
+3. Otherwise: `accept`.
+
+Limits: the bounds catch typing errors and impossible values. A value inside the bounds can still be wrong for the athlete. The 10% rule asks for confirmation. It does not judge the value.
+
+## Not implemented
+
+These appear in `references.md` or the spec. No code exists for them, so they have no section here: Cunningham equation, hydration ranges, intake during exercise, training load and progression rules, soreness timing, injury recording and body-map rules. Add a section here when the code lands.
