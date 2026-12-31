@@ -419,7 +419,11 @@ describe('GET /api/athlete/metrics', () => {
   it('returns the Tanaka estimate for max HR when nothing is stored', async () => {
     const body = await (await GET()).json()
     expect(body.asOf).toBe(today)
-    expect(body.metrics.max_hr).toMatchObject({ kind: 'estimate', source: 'formula' })
+    expect(body.metrics.max_hr).toMatchObject({
+      kind: 'estimate',
+      source: 'formula',
+      formulaId: 'tanaka_max_hr',
+    })
     expect(body.metrics.max_hr.value).toBeGreaterThan(150)
     expect(body.metrics.weight_kg).toBeNull()
     expect(body.metrics.resting_hr).toBeNull()

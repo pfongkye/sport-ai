@@ -5,7 +5,7 @@ import type {
   AthleteMetricSource,
   Database,
 } from '@/types/database'
-import { maxHrTanaka } from './formulas'
+import { maxHrTanaka, type FormulaId } from './formulas'
 import type { ObservedMaxHr } from './observed-hr'
 
 /**
@@ -41,6 +41,7 @@ export interface EstimatedMetricValue {
   kind: 'estimate'
   value: number
   source: 'formula'
+  formulaId: FormulaId
   formula: string
   citation: string
 }
@@ -96,6 +97,7 @@ export function resolveMaxHr(input: {
         kind: 'estimate',
         value: est.bpm,
         source: 'formula',
+        formulaId: est.formulaId,
         formula: est.formula,
         citation: est.source,
       }

@@ -54,6 +54,15 @@ describe('ValueSourceLabel', () => {
     expect(label(estimate, 'en')).toBe('Estimate: Tanaka 2001')
     expect(label(estimate, 'fr')).toBe('Estimation : Tanaka 2001')
   })
+  it('shows the translated formula name when an id is present', () => {
+    const estimate = {
+      kind: 'estimate',
+      formula: 'Tanaka 2001: 208 − 0.7 × age',
+      formulaId: 'tanaka_max_hr',
+    } as const
+    expect(label(estimate, 'en')).toBe('Estimate: Tanaka 2001: 208 − 0.7 × age')
+    expect(label(estimate, 'fr')).toBe('Estimation : Tanaka 2001 : 208 − 0,7 × âge')
+  })
   it('accepts a full formula result', () => {
     const result = {
       kind: 'estimate' as const,
@@ -84,7 +93,9 @@ describe('ValueSourceLabel', () => {
     const missing: ValueSource = { kind: 'athlete_entered' }
     // @ts-expect-error an unknown kind is rejected
     const unknown: ValueSource = { kind: 'measured', formula: 'x' }
-    expect([missing, unknown]).toHaveLength(2)
+    // @ts-expect-error an unknown formula id is rejected
+    const badId: ValueSource = { kind: 'estimate', formula: 'x', formulaId: 'nope' }
+    expect([missing, unknown, badId]).toHaveLength(3)
   })
   it('has a French string for every English one', () => {
     for (const key of Object.keys(en).filter((k) => k.startsWith('athleteValues.'))) {

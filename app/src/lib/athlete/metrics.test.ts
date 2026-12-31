@@ -153,7 +153,13 @@ describe('resolveMaxHr (Req 2.1-2.3)', () => {
 
   it('falls back to the Tanaka estimate, labelled an estimate, when nothing is stored', () => {
     const r = resolveMaxHr({ stored: null, observed: null, dateOfBirth: DOB, asOf: AS_OF })
-    expect(r.current).toMatchObject({ kind: 'estimate', value: 180, source: 'formula' })
+    expect(r.current).toMatchObject({
+      kind: 'estimate',
+      value: 180,
+      source: 'formula',
+      formulaId: 'tanaka_max_hr',
+      formula: 'Tanaka 2001: 208 − 0.7 × age',
+    })
     expect(r.current && 'citation' in r.current && r.current.citation).toMatch(/Tanaka/)
     expect(r.suggestion).toBeNull()
   })

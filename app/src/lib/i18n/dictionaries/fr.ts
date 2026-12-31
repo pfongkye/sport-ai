@@ -1237,6 +1237,21 @@ export const fr: Dictionary = {
   'athleteValues.recommendationNote':
     'Recommandation générale issue de recommandations publiées. Elle ne remplace pas l’avis d’un diététicien, d’un médecin ou d’un coach.',
   'athleteValues.estimate': 'Estimation : {formula}',
+  'athleteValues.formula.tanaka_max_hr': 'Tanaka 2001 : 208 − 0,7 × âge',
+  'athleteValues.formula.percent_max_hr': '% de la FC max',
+  'athleteValues.formula.karvonen_hrr': 'Karvonen (réserve de fréquence cardiaque)',
+  'athleteValues.formula.katch_mcardle': 'Katch-McArdle : 370 + 21,6 × masse maigre (kg)',
+  'athleteValues.formula.mifflin_st_jeor':
+    'Mifflin-St Jeor : 10 × kg + 6,25 × cm − 5 × âge + (5 homme | −161 femme)',
+  'athleteValues.formula.running_net_cost':
+    'Coût net de la course à plat : environ 1 kcal × kg × km',
+  'athleteValues.formula.energy_availability':
+    'Disponibilité énergétique : (apport − énergie dépensée à l’exercice) / masse maigre',
+  'athleteValues.formula.daily_macro_ranges':
+    'Plages quotidiennes de glucides, protéines et lipides selon la charge d’entraînement',
+  'athleteValues.formula.riegel': 'Riegel : T2 = T1 × (D2 / D1)^1,06',
+  'athleteValues.formula.daniels_gilbert':
+    'Daniels-Gilbert : coût en oxygène de la course divisé par la fraction soutenable de la VO2max',
   'athleteValues.sourceOn': '{source} le {date}',
   'athleteValues.source.formula': 'Formule',
   'athleteValues.source.activity_observed': 'Depuis vos activités',

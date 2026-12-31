@@ -52,6 +52,7 @@ const TXT = {
     sourceObserved: 'From your activities',
     sourceEntered: 'Entered by you',
     estimateLabel: 'Estimate: Tanaka',
+    estimateFull: 'Estimate: Tanaka 2001: 208 − 0.7 × age',
   },
   fr: {
     section: 'Paramètres de l’athlète',
@@ -89,6 +90,7 @@ const TXT = {
     sourceObserved: 'Depuis vos activités',
     sourceEntered: 'Saisi par vous',
     estimateLabel: 'Estimation : Tanaka',
+    estimateFull: 'Estimation : Tanaka 2001 : 208 − 0,7 × âge',
   },
 } as const
 
@@ -147,6 +149,9 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.getByTestId('current-max_hr')).toContainText('180')
       await expect(page.getByTestId('current-max_hr')).toContainText(L.estimateLabel)
       await shot(page, info, lang, '1-default-no-consent', page.getByTestId('athlete-consent'))
+      await shot(page, info, lang, '1b-max-hr-estimate', page.getByTestId('metric-max_hr'))
+      // The formula name is translated too (French: decimal comma, space before the colon).
+      await expect(page.getByTestId('current-max_hr')).toContainText(L.estimateFull)
 
       // Two separate consents, each with its own text and button.
       await expect(page.getByTestId('consent-health_data').getByRole('button', { name: L.grant })).toBeVisible()

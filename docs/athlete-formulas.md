@@ -8,6 +8,7 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
 
 - Every computed value is an estimate or a general recommendation. The app shows this text beside it: "General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach." (Req 9.2). The app gives no medical or dietary advice.
 - Every formula result carries `kind: 'estimate'`, the formula name, the inputs used and a short source (`EstimateMeta` in `formulas.ts`).
+- Every result also carries a stable `formulaId` (`FORMULA_IDS` in `formulas.ts`). The `formula` string stays English (docs, tests, AI text). The UI shows the name from `athleteValues.formula.<formulaId>` in the dictionaries, so a new formula needs an id and an en and fr name.
 - A value the athlete enters overrides a formula value. It is shown as theirs, with its source (Req 2.1, 2.3, 9.3).
 - A missing or unusable input gives `null`. No function invents a default.
 - Source comments in the code give author, year, journal and DOI. No text, table or figure from a paper is copied into the code or this page (Req 10.1, 10.2). The wording here is our own.
