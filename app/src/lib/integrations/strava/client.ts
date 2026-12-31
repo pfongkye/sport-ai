@@ -11,6 +11,9 @@
 const STRAVA_OAUTH_BASE = 'https://www.strava.com/oauth'
 const STRAVA_API_BASE = 'https://www.strava.com/api/v3'
 
+/** Revoking must not hold up a disconnect or an account deletion. */
+const DEAUTHORIZE_TIMEOUT_MS = 8000
+
 /** Scopes we request — read activities (incl. private) so import is complete. */
 export const STRAVA_SCOPE = 'read,activity:read_all'
 
@@ -163,9 +166,12 @@ export async function exchangeCodeForToken(code: string): Promise<StravaTokenRes
 }
 
 /** Refresh an expired access token using the stored refresh token. */
-export async function refreshAccessToken(refreshToken: string): Promise<StravaTokenResponse> {
+export async function refreshAccessToken(
+  refreshToken: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<StravaTokenResponse> {
   const { clientId, clientSecret } = requireCreds()
-  const res = await fetch(`${STRAVA_OAUTH_BASE}/token`, {
+  const res = await fetchImpl(`${STRAVA_OAUTH_BASE}/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -179,6 +185,23 @@ export async function refreshAccessToken(refreshToken: string): Promise<StravaTo
     throw new Error(`Strava token refresh failed (${res.status}): ${await res.text()}`)
   }
   return (await res.json()) as StravaTokenResponse
+}
+
+/**
+ * Revoke the app's access to the athlete's Strava account (`POST /oauth/deauthorize`).
+ * Strava then stops sending events for the athlete. Returns the raw Response so the
+ * caller can map the status; the body is never read here.
+ */
+export function deauthorizeAccessToken(
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  return fetchImpl(`${STRAVA_OAUTH_BASE}/deauthorize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ access_token: accessToken }).toString(),
+    signal: AbortSignal.timeout(DEAUTHORIZE_TIMEOUT_MS),
+  })
 }
 
 /**
