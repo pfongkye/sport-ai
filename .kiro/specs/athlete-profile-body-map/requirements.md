@@ -139,7 +139,9 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
     (for example "age band 40–44", "active injury: left knee, 4/10"). It never sends date of birth,
     free-text notes or raw timestamps.
 7.4 Owner-only RLS on every new table. No admin portal, usage or health screen reads these tables.
-    Service role access is limited to account export and deletion.
+    The service role is used only for server-checked writes of the athlete's own data (metrics and
+    consents, after the bounds, consent and deviation checks) and for account export and deletion.
+    It always acts on the signed-in athlete's id, never on an id from the request.
 7.5 Per-field and full delete, and a JSON export of the athlete's health data.
 7.6 Logs never contain health values or notes. Log ids and counts only.
 7.7 `ON DELETE CASCADE` from `auth.users` on all new tables.
