@@ -1215,4 +1215,13 @@ export const fr: Dictionary = {
   'analyst.title.nearest': 'Aucune sortie ne correspond. Les plus proches :',
   'analyst.note.choose': 'La plus récente d’abord. Indiquez le numéro, ou la date, de la sortie voulue.',
   'analyst.note.nearest': 'Rien n’est dans la marge habituelle de votre demande. Dites-moi si l’une de ces sorties est la bonne, ou décrivez-la autrement.',
+  // Valeurs de l'athlète : note de recommandation et sources (Req 9.2, 9.3, 2.3)
+  'athleteValues.recommendationNote':
+    'Recommandation générale issue de recommandations publiées. Elle ne remplace pas l’avis d’un diététicien, d’un médecin ou d’un coach.',
+  'athleteValues.estimate': 'Estimation : {formula}',
+  'athleteValues.sourceOn': '{source} le {date}',
+  'athleteValues.source.formula': 'Formule',
+  'athleteValues.source.activity_observed': 'Depuis vos activités',
+  'athleteValues.source.athlete_entered': 'Saisi par vous',
+  'athleteValues.source.medical_test': 'Test médical',
 }
