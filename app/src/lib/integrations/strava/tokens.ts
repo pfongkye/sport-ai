@@ -121,7 +121,8 @@ export async function getConnection(
  */
 export async function getValidAccessToken(
   admin: SupabaseClient<Database>,
-  userId: string
+  userId: string,
+  fetchImpl: typeof fetch = fetch
 ): Promise<string> {
   const { data, error } = await admin
     .from('strava_connections')
@@ -145,7 +146,7 @@ export async function getValidAccessToken(
 
   // Expired → refresh with the (decrypted) refresh token, then persist.
   const refreshToken = await decrypt(admin, row.refresh_token_enc)
-  const refreshed = await refreshAccessToken(refreshToken)
+  const refreshed = await refreshAccessToken(refreshToken, fetchImpl)
   await saveConnection(admin, userId, refreshed)
   return refreshed.access_token
 }
