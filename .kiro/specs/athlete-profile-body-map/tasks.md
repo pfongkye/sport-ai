@@ -9,12 +9,12 @@
 - [x] `lib/athlete/formulas.ts` and tests against published values (Req 8.2). For the Daniels-Gilbert race-equivalence equations, test five spot values (for example VDOT 50 gives a 5 km near 19:57 and a marathon near 3:10:49) with a 0.3% tolerance. Do not copy the published table into the repo (Req 10.2).
 - [x] `lib/athlete/validate.ts`: bounds and 10% deviation rule, with tests (Req 2.5, 2.6).
 - [x] `lib/athlete/metrics.ts` and `observed-hr.ts` (Req 2.1–2.3).
-- [ ] API `/api/athlete/metrics` with server-side deviation check.
+- [x] API `/api/athlete/metrics` with server-side deviation check.
 - [ ] Settings UI: parameters form, source badges, deviation dialog, HR zones, consent screen (fr/en).
-- [ ] `docs/athlete-formulas.md` with references and limits (Req 8.1).
-- [ ] `lib/privacy/ai-context.ts` with allow-list test (Req 7.2, 7.3).
-- [ ] Export and delete endpoints (Req 7.5).
-- [ ] `RecommendationNote` component and wording test, estimate vs athlete-entered labels (Req 9).
+- [x] `docs/athlete-formulas.md` with references and limits (Req 8.1).
+- [x] `lib/privacy/ai-context.ts` with allow-list test (Req 7.2, 7.3).
+- [x] Export and delete endpoints (Req 7.5).
+- [x] `RecommendationNote` component and wording test, estimate vs athlete-entered labels (Req 9).
 - [ ] Licence pass: code comments with citations, no pasted source text, neutral UI names (Req 10).
 
 ## Phase 2 — Nutrition targets

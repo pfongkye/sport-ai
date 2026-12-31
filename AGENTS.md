@@ -24,6 +24,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 129. Athlete metrics (035): server-only writes, two meanings of weight, fakes must project columns
+
+- `athlete_metrics` and `health_consents` writes are service role only. `POST /api/athlete/metrics` checks bounds, then consent, then the 10% deviation (`lib/athlete/validate.ts`) before it writes; the browser can only read and delete own rows. The service role always uses the session user id. A trigger rejects any metric except weight without an active `health_data` consent.
+- "Weight" is both `profiles.weight_kg` (used by plan generation and nutrition) and the `athlete_metrics` metric `weight_kg` (history). The metrics API updates `profiles.weight_kg` when the written date is the latest weight date and reports `profileSync: synced|skipped|failed`. Any new API taking a weight must say which one it means. `DELETE /api/privacy/delete` uses `scope: 'metric' | 'profile' | 'all'` for that reason.
+- The SQL bounds of `athlete_metrics_bounds` must equal `METRIC_BOUNDS` in `validate.ts`; `metrics-migration.test.ts` fails otherwise. Values are rounded to 2 decimals before the bounds check because the column is `numeric(6,2)`.
+- In-memory Supabase fakes in tests must apply `.select(cols)`. A fake that returns whole rows hides a route that leaks columns (found while writing the health export).
+
 ### 128. Plan e2e fixtures depend on the weekday: a test that runs the day Sync or changes state needs its own token
 
 - Symptom: `calendar-completed.spec.ts` failed every Wednesday (UTC) and passed the other days. The relink test got `linked: 2` instead of 1, and the delete test lost its run card depending on test order. Every CI retry failed too.
