@@ -1325,6 +1325,20 @@ export const en = {
   'athleteSettings.zones.unit': '{from} to {to} bpm',
   'athleteSettings.zones.empty':
     'Zones need a maximum heart rate. Enter one above. With a date of birth in your profile, an estimate is shown instead.',
+  // Account deletion: confirmation page and API errors (spec account-deletion)
+  'accountDeleted.metaTitle': 'Account deleted — SportAI',
+  'accountDeleted.metaDescription': 'Your SportAI account and your data have been deleted',
+  'accountDeleted.title': 'Your account has been deleted',
+  'accountDeleted.body':
+    'Your SportAI account and all the data stored with it have been deleted. This cannot be undone.',
+  'accountDeleted.again': 'To use SportAI again you need a new invitation. A new account starts empty.',
+  'accountDeleted.toLogin': 'Go to the sign-in page',
+  'api.accountReauthRequired': 'For your security, sign in with Google again, then delete your account.',
+  'api.accountConfirmMismatch': 'Type the confirmation word exactly to delete your account.',
+  'api.accountAdminCannotDelete':
+    'An administrator account cannot be deleted here. Ask the owner to remove it from the administrator list first.',
+  'api.accountDeleteFailed':
+    'Your account could not be fully deleted. Nothing more was removed after the failed step. Try again.',
 } as const
 
 export type DictKey = keyof typeof en

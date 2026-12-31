@@ -51,3 +51,19 @@ describe('disabled accounts', () => {
     expect(signOut).not.toHaveBeenCalled()
   })
 })
+
+describe('/account-deleted', () => {
+  it('shows a signed-out visitor the page instead of redirecting to /login', async () => {
+    user = null
+    const res = await updateSession(req('/account-deleted'))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('location')).toBeNull()
+  })
+
+  it('still redirects a signed-out visitor from a private page', async () => {
+    user = null
+    const res = await updateSession(req('/dashboard'))
+    expect(res.status).toBe(307)
+    expect(new URL(res.headers.get('location')!).pathname).toBe('/login')
+  })
+})
