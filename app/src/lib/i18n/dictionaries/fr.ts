@@ -1025,6 +1025,7 @@ export const fr: Dictionary = {
   'api.privacyDeleteInvalid': 'Demande de suppression invalide. Choisissez une mesure, un champ du profil ou tout.',
   'api.privacyDeleteFailed': "Impossible de supprimer vos données de santé. Réessayez.",
   'api.privacyExportFailed': "Impossible d'exporter vos données de santé. Réessayez.",
+  'api.accountExportFailed': "Impossible d'exporter vos données. Réessayez.",
   'api.adminInvalidInput': 'Requête admin invalide',
   'api.adminMigrationMissing': "La migration de base de données admin (031) n'a pas encore été appliquée.",
   'api.aiLimitReached': "Vous avez atteint la limite quotidienne d'IA. Réessayez demain ou ajoutez votre propre clé API dans les réglages.",

@@ -1016,6 +1016,7 @@ export const en = {
   'api.privacyDeleteInvalid': 'Invalid delete request. Choose a metric, a profile field or all.',
   'api.privacyDeleteFailed': 'Could not delete your health data. Try again.',
   'api.privacyExportFailed': 'Could not export your health data. Try again.',
+  'api.accountExportFailed': 'Could not export your data. Try again.',
   'api.adminInvalidInput': 'Invalid admin request',
   'api.adminMigrationMissing': 'The admin database migration (031) has not been applied yet.',
   'api.aiLimitReached': 'You reached the daily AI limit. Try again tomorrow or add your own API key in Settings.',
