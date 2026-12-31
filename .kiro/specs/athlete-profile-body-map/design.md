@@ -11,14 +11,22 @@
 
 ## Data model (migrations from `035`, idempotent, applied manually like 027)
 
-- `profiles`: add `gender text CHECK IN ('female','male','other','unspecified')`, `calc_constant text CHECK IN ('female','male')` (nullable, used only when gender is `other` or `unspecified`),
-  `health_consent_at timestamptz`, `health_consent_version text`,
-  `ai_health_share_at timestamptz`. All nullable. Existing owner RLS applies.
-- `athlete_metrics(user_id, date, metric, value, source, confirmed_deviation bool, created_at)`
-  with `metric IN ('weight_kg','resting_hr','max_hr','body_fat_pct')` and
+- `profiles` (035): add `gender text CHECK IN ('female','male','other','unspecified')` and
+  `calc_constant text CHECK IN ('female','male')`, allowed only when gender is null, `other` or
+  `unspecified`. Both nullable. Existing owner RLS applies.
+- `health_consents` (035): `id, user_id, kind IN ('health_data','ai_share'), version, granted_at,
+  withdrawn_at`. One row per consent given, at most one active row per athlete and kind. The athlete
+  reads own rows; the server writes them. This replaces the consent columns on `profiles` first
+  planned here: `profiles` has table-wide grants, so the browser could have set its own consent, and
+  columns keep no record of consent given and withdrawn (GDPR Art. 7(1)).
+- `athlete_metrics` (035): `(user_id, date, metric, value, source, confirmed_deviation, created_at,
+  updated_at)` with `metric IN ('weight_kg','resting_hr','max_hr','body_fat_pct')` and
   `source IN ('formula','activity_observed','athlete_entered','medical_test')`.
   Primary key `(user_id, date, metric)`. The latest row per metric is the current value. Hard
-  bounds from Req 2.6 are `CHECK` constraints per metric.
+  bounds from Req 2.6 are one `CHECK` constraint, kept equal to `METRIC_BOUNDS` in `validate.ts`
+  by a test. The athlete reads and deletes own rows; INSERT and UPDATE are server only, so the
+  deviation rule cannot be skipped. A trigger rejects any metric other than weight without an
+  active `health_data` consent (Req 7.1).
 - `region_soreness(user_id, date, region, side, score smallint 0..10)`, primary key
   `(user_id, date, region, side)`.
 - `injuries(id, user_id, region, side, type, onset_date, trigger, status, notes ≤ 500, created_at,

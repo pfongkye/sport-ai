@@ -9,8 +9,10 @@
  *   are copied here (Req 10.1, 10.2).
  */
 
-export type AthleteGender = 'female' | 'male' | 'other' | 'unspecified'
-export type CalcConstant = 'female' | 'male'
+import type { AthleteGender, CalcConstant } from '@/types/database'
+
+// Defined once with the database types (035_athlete_metrics.sql), re-exported for callers.
+export type { AthleteGender, CalcConstant }
 
 /** Fields shared by every formula result. */
 export interface EstimateMeta<I> {

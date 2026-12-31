@@ -58,4 +58,12 @@ UNION ALL
 SELECT '034_ai_model_chosen.sql',
   (EXISTS (SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'user_settings' AND column_name = 'ai_model_chosen'))
+UNION ALL
+SELECT '035_athlete_metrics.sql',
+  (to_regclass('public.athlete_metrics') IS NOT NULL
+   AND to_regclass('public.health_consents') IS NOT NULL
+   AND (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'profiles'
+           AND column_name IN ('gender', 'calc_constant')) = 2
+   AND to_regprocedure('public.athlete_metrics_require_consent()') IS NOT NULL)
 ORDER BY 1;
