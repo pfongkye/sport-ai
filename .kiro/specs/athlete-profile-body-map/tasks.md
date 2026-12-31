@@ -10,18 +10,23 @@
 - [x] `lib/athlete/validate.ts`: bounds and 10% deviation rule, with tests (Req 2.5, 2.6).
 - [x] `lib/athlete/metrics.ts` and `observed-hr.ts` (Req 2.1–2.3).
 - [x] API `/api/athlete/metrics` with server-side deviation check.
-- [ ] Settings UI: parameters form, source badges, deviation dialog, HR zones, consent screen (fr/en).
+- [x] Settings UI: parameters form, source badges, deviation dialog, HR zones, consent screen (fr/en).
 - [x] `docs/athlete-formulas.md` with references and limits (Req 8.1).
 - [x] `lib/privacy/ai-context.ts` with allow-list test (Req 7.2, 7.3).
 - [x] Export and delete endpoints (Req 7.5).
 - [x] `RecommendationNote` component and wording test, estimate vs athlete-entered labels (Req 9).
-- [ ] Licence pass: code comments with citations, no pasted source text, neutral UI names (Req 10).
+- [x] Licence pass: code comments with citations, no pasted source text, neutral UI names (Req 10).
 
 ## Phase 2 — Nutrition targets
 - [ ] Targets from formulas wired into `lib/ai/data/nutrition.ts` and `day-type.ts` (Req 3).
 - [ ] Energy availability value with the 45 and 30 reference points and no pass/fail verdict, hidden when inputs are missing. Unit test: stand's example gives 39.6 (Req 3.4).
 - [ ] Hydration as typical ranges plus the sweat-rate method, never above sweat rate (Req 3.5).
-- [ ] Check for a newer ACSM/AND/DC position, since the 2016 stand runs to 2019 (Req 9.5).
+- [x] Check for a newer ACSM/AND/DC position, since the 2016 stand runs to 2019 (Req 9.5).
+  Checked 31 Dec 2026: no newer version is published. An update to the 2016 stand was approved in
+  2026 and authors were being recruited (ACSM Science Spotlight, May/June 2026:
+  https://acsm.org/science-spotlight-may-2026/ ; Dietitians of Canada call for a lead author,
+  12 May 2026: https://www.dietitians.ca/News/2026).
+  - [ ] Re-check when the update is published, and update the ranges and `references.md` then.
 - [ ] Nutrition UI shows ranges with formula tooltips.
 
 ## Phase 3 — 2D body map and soreness
