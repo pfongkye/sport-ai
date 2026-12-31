@@ -49,6 +49,9 @@ similar unverified point for `banned_until`).
 3. **Files.** For `activities`, `nutrition`, `audio`: list `<user_id>/` recursively, remove in
    batches. For `recipe-images`: `SELECT image_path FROM recipes WHERE owner_id = <user_id> AND
    image_path IS NOT NULL`, remove those paths. Record counts.
+3a. **Access lists.** With the service role: `DELETE FROM allowed_emails WHERE email = <email>` and
+   `DELETE FROM feature_access WHERE email = <email>`, the email from the session, normalised with the
+   same helper as `lib/admin`. Record counts.
 4. **Auth user.** `auth.admin.deleteUser(userId)` (hard delete). A "user not found" answer counts as
    success (idempotent).
 5. **Check.** For each table of the Req 5.1 scan, count rows for the user id with the service role.

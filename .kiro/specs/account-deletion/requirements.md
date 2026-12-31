@@ -6,6 +6,15 @@ An athlete can delete their own account from Settings. Deletion removes the acco
 athlete's data: database rows, uploaded files, the Strava link and the consent records. It is
 permanent and immediate. The athlete is offered a data export first.
 
+## Decisions (31 Dec 2026)
+- Deletion is immediate. No grace period, no undo.
+- The athlete's email is removed from `allowed_emails` and `feature_access`. To come back, they need a
+  new invitation.
+- Consent records are deleted with the account.
+- Backups: none known (see "Backups and logs" below for what was checked).
+- No legal review while the app is invitation-only. A legal review is required before any public
+  release (task 7).
+
 Related spec: `.kiro/specs/athlete-profile-body-map/` Req 7 (privacy). Per-field and "delete all
 health data" deletion already exist (`DELETE /api/privacy/delete`, PR #92). This spec covers the
 whole account.
@@ -17,7 +26,7 @@ whole account.
 - GDPR Art. 7(3): withdrawing consent must be as easy as giving it. Consent records
   (`health_consents`) are kept while the account exists as proof that consent was given (Art. 7(1)).
   They are deleted with the account (decision of 31 Dec 2026).
-- This summary is not legal advice. A legal review before release is listed under open points.
+- This summary is not legal advice. A legal review is required before any public release.
 
 ## What exists today (inventory, checked in the code on 31 Dec 2026)
 
@@ -33,10 +42,29 @@ whole account.
     deletes the stored tokens (`deleteConnection` in `lib/integrations/strava/tokens.ts`); it does
     not revoke access at Strava.
   - Application logs (Cloud Run) that contain the user id.
-  - Database backups, if any. No backup process is documented in `deploy/`.
+  - Database backups, if any (see "Backups and logs").
   - Data already sent to the athlete's AI provider in past requests.
 - Admins can only disable an account (`POST /api/admin/athletes`, AGENTS.md #125). Nothing is deleted.
 - Sign-in is Google OAuth only (`app/src/app/login/login-form.tsx`).
+
+## Backups and logs (checked 31 Dec 2026)
+
+- The VM `sportai-supabase` is created by `deploy/gcp/01_provision_vm.sh` with
+  `gcloud compute instances create` and no `--resource-policies`, so no snapshot schedule is attached
+  by the script. Google's documentation describes snapshot schedules as something you create and
+  attach to a disk; it does not describe one being added by default.
+- Not checked: whether a schedule or a manual snapshot was added later in the console. The owner can
+  check with:
+  `gcloud compute disks describe sportai-supabase --zone europe-west1-b --format="value(resourcePolicies)"`
+  (empty means no schedule) and `gcloud compute snapshots list` (lists any snapshot of the project).
+- `deploy/gcp/05*_migrate_*.sh` run `pg_dump` and tar the storage volume into a temporary work
+  directory during a one-off data migration. They are not a backup process.
+- Self-hosted Supabase (Docker Compose) has no automatic database backup.
+- Cloud Run logs go to the Cloud Logging `_Default` bucket, kept 30 days by default (Google Cloud
+  documentation). Audit logs in `_Required` are kept 400 days; the app does not write there.
+  To check the project's setting: `gcloud logging buckets describe _Default --location=global`.
+- If a backup process is added later, the privacy notice must state how long a deleted account
+  stays in backups.
 
 ## Requirements
 
@@ -52,8 +80,8 @@ whole account.
 2.1 The section lists, in plain words, what will be deleted: profile, activities and their files,
     training plans, coach conversations, nutrition logs and photos, recipes they created (including
     shared ones), health values and consents, settings including their AI key, the Strava link.
-2.2 It says the deletion is permanent and cannot be undone, and that the athlete can sign up again
-    later with a new, empty account.
+2.2 It says the deletion is permanent and cannot be undone, and that coming back needs a new
+    invitation and starts with an empty account.
 2.3 It offers "Download my data" first. Phase 1 exports the health data (`GET /api/privacy/export`).
     A full account export is Req 6.
 2.4 It says that requests already sent to their AI provider cannot be recalled by the app, and that
@@ -72,6 +100,7 @@ whole account.
        token that cannot be refreshed) does not block the deletion; it is logged by code only.
     2. Delete `strava_webhook_events` rows whose `owner_id` is the athlete's Strava id.
     3. Delete the athlete's storage files in all four buckets (Req 3.2).
+       3a. Remove the athlete's email from `allowed_emails` and `feature_access` (Req 3.6).
     4. Delete the auth user with the service role (hard delete). The cascade removes every table row.
     5. Check that no row remains for the user id in the tables of Req 5.1. Log the counts only.
 3.2 Files: every object under `<user_id>/` in `activities`, `nutrition` and `audio`, listed with
@@ -83,17 +112,19 @@ whole account.
     is already gone, it answers success.
 3.5 After success the session is signed out, cookies are cleared, and the athlete sees a page
     confirming the deletion in their language. No email is sent (the app sends none today).
-3.6 `allowed_emails` and `feature_access` rows are not changed: they are the admin's access list.
-    The admin portal no longer lists the athlete (the auth user is gone). Whether to also remove the
-    email from these lists is an open point (Open point 2).
+3.6 The athlete's email (normalised like `lib/admin` does) is removed from `allowed_emails` and
+    `feature_access` with the service role, before the auth user is deleted (step 3a of Req 3.1).
+    The email is read from the session, never from the request. The admin portal no longer lists the
+    athlete. To use the app again, the person needs a new invitation. If the email is in
+    `ADMIN_EMAILS` the request was already refused (Req 1.3).
 
 ### Req 4 — Logs and audit
 4.1 Logs carry the user id, step names, counts and error codes. Never the email, names, file names,
     or any health value (same rule as athlete-profile Req 7.6).
 4.2 One log line records that an account was deleted, with the user id and the UTC time, as the
     record that the request was carried out.
-4.3 The privacy notice states how long application logs are kept, so the remaining user ids are
-    disclosed. The retention period of the Cloud Run log bucket must be checked and written there.
+4.3 The privacy notice states that application logs, which keep the user id, are deleted after
+    30 days (Cloud Logging `_Default` default; to confirm with the command in "Backups and logs").
 
 ### Req 5 — Safety net for future tables
 5.1 A unit test scans `supabase/migrations/` and fails when a table has a `user_id` or `owner_id`
@@ -114,16 +145,11 @@ whole account.
     stays disabled until the confirmation word matches, and says why.
 
 ## Out of scope
-- A grace period or "undo". Deletion is immediate (proposed default; see Open point 1).
+- A grace period or "undo" (decided: immediate deletion).
 - Admin-initiated deletion from the portal.
 - Deleting data in backups early. Backups follow their own retention (Open point 3).
 - Recalling data from AI providers.
 
-## Open points (decide before implementation)
-1. Grace period: immediate deletion (proposed) or a 7 to 30 day delay during which the athlete can
-   cancel. A delay needs a scheduled job and a "pending deletion" state.
-2. Allow-list: keep the email in `allowed_emails` and `feature_access` (proposed, the admin manages
-   access), or remove it so the person needs a new invitation.
-3. Backups: confirm whether the VM or Supabase stack has database backups, and their retention.
-   Without backups, deleted data is gone at once; with them, the privacy notice must state the delay.
-4. Legal review of the texts of Req 2 and of the privacy notice.
+## Open points
+1. The owner runs the two `gcloud` commands of "Backups and logs" to confirm there is no snapshot and
+   the log retention.
