@@ -62,7 +62,7 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
   - Source: McArdle WD, Katch FI, Katch VL. Exercise Physiology (textbook), Katch-McArdle equation.
   - Status: **Not checked.** `references.md` has no entry for the Katch-McArdle equation or its constants. The ACSM/AND/DC stand cites Cunningham and Harris-Benedict for athletes and does not name Katch-McArdle. Cunningham (500 + 22 × fat-free mass, Am J Clin Nutr 1980;33(11):2372-2374) is named in a code comment and is not implemented.
 - Limits:
-  - Mifflin-St Jeor: the constants come from a 1990 study of men and women. Frankenfield et al. (J Am Diet Assoc 2005;105(5):775-89) found it more likely than other equations to land within 10% of measured resting metabolic rate. The review warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically (status: Corrected from "most accurate").
+  - Mifflin-St Jeor: the constants come from a 1990 study of men and women. Frankenfield et al. (J Am Diet Assoc 2005;105(5):775-89) found it landed within 10% of measured resting metabolic rate more often than the other equations compared. The review warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically (status: Corrected from "most accurate").
   - The ACSM/AND/DC stand says resting metabolic rate may be about 10% above basal metabolic rate, and encourages population-specific equations.
   - Both equations give an estimate, not a measurement.
 
@@ -113,7 +113,7 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
 - Source: Thomas DT, Erdman KA, Burke LM. J Acad Nutr Diet 2016;116(3):501-528 (DOI 10.1016/j.jand.2015.12.006) and Med Sci Sports Exerc 2016;48(3):543-568. The ACSM/AND/DC position stand.
 - Status: Confirmed in the primary text (the stand's Table 2 and summary, read from a PDF supplied by the user). The PDF is not stored in the repository. Burke 2011 is the source the stand cites for the carbohydrate table.
 - Limits:
-  - The stand says its ranges are not absolute or universal recommendations. It says athletes should be referred to a registered dietitian for a personalised plan.
+  - The stand says its ranges are not absolute or universal recommendations. It says athletes are to be referred to a registered dietitian for a personalised plan.
   - The stand says chronic fat intakes under 20% of energy are discouraged.
   - A second source, Jäger et al. (J Int Soc Sports Nutr 2017;14:20), gives 1.4 to 2.0 g/kg/day of protein as sufficient for most exercising people (Confirmed). It is not used in the code. Its higher range for resistance-trained people in a calorie deficit does not apply to this app.
   - The app sets no body-weight or body-fat target and does not use BMI (Req 3.7). Weight-loss plans are out of scope (Req 3.8).
