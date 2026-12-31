@@ -75,7 +75,7 @@ export interface DeleteAccountDeps {
  * Every table with a row per athlete, and the column that holds the user id. Same list as the
  * migrations: each column is `REFERENCES auth.users(id) ON DELETE CASCADE` (002 to 035).
  * `profiles` is keyed by `id`, `recipes` by `owner_id`. The post-check counts these after step 4.
- * `delete-account.test.ts` compares this list with the migrations, so a new table fails the test
+ * `table-lists.test.ts` compares this list with the migrations, so a new table fails the test
  * until it is added here.
  */
 export const USER_TABLES: ReadonlyArray<{ table: string; column: 'id' | 'user_id' | 'owner_id' }> = [

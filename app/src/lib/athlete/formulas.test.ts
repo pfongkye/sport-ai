@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest'
+import { en } from '@/lib/i18n/dictionaries/en'
+import { fr } from '@/lib/i18n/dictionaries/fr'
 import {
   ageYears,
   dailyMacroRanges,
   ENERGY_AVAILABILITY_REFERENCE_POINTS,
+  FORMULA_IDS,
   energyAvailability,
   estimatedVo2maxFromRace,
   HR_ZONE_BOUNDS,
+  type FormulaId,
   hrZones,
   maxHrTanaka,
   raceTimeForEstimatedVo2max,
@@ -34,6 +38,44 @@ describe('ageYears', () => {
   })
 })
 
+describe('formula ids', () => {
+  const results = [
+    maxHrTanaka('1984-01-01', '2024-01-01'),
+    hrZones(190, 50),
+    hrZones(190),
+    restingEnergy({ weightKg: 70, bodyFatPct: 15 }),
+    restingEnergy({ weightKg: 70, heightCm: 175, ageYears: 30, gender: 'male' }),
+    runningEnergyNet(70, 10),
+    energyAvailability({ intakeKcal: 3000, exerciseKcal: 800, weightKg: 70, bodyFatPct: 15 }),
+    dailyMacroRanges(70, 'moderate'),
+    riegelTime(5000, 1200, 10000),
+    estimatedVo2maxFromRace(5000, 1200),
+    raceTimeForEstimatedVo2max(50, 5000),
+  ]
+
+  it('gives every result an id that is in FORMULA_IDS', () => {
+    for (const r of results) expect(FORMULA_IDS).toContain(r!.formulaId)
+  })
+  it('uses every id at least once', () => {
+    expect(new Set(results.map((r) => r!.formulaId))).toEqual(new Set(FORMULA_IDS))
+  })
+  it('has an English dictionary name equal to the English formula string', () => {
+    for (const r of results) {
+      expect(en[`athleteValues.formula.${r!.formulaId}` as keyof typeof en]).toBe(r!.formula)
+    }
+  })
+  it('has a French name for every id, different from the English string', () => {
+    for (const id of FORMULA_IDS as readonly FormulaId[]) {
+      const key = `athleteValues.formula.${id}` as keyof typeof fr
+      expect(fr[key]).toBeTruthy()
+      expect(fr[key]).not.toBe(en[key as keyof typeof en])
+    }
+  })
+  it('writes the French Tanaka name with a decimal comma and a space before the colon', () => {
+    expect(fr['athleteValues.formula.tanaka_max_hr']).toBe('Tanaka 2001 : 208 − 0,7 × âge')
+  })
+})
+
 describe('maxHrTanaka', () => {
   it('computes 208 − 0.7 × age and labels it an estimate', () => {
     const r = maxHrTanaka('1984-01-01', '2024-01-01')
@@ -42,6 +84,7 @@ describe('maxHrTanaka', () => {
     expect(r!.kind).toBe('estimate')
     expect(r!.inputs).toEqual({ ageYears: 40 })
     expect(r!.formula).toContain('Tanaka')
+    expect(r!.formulaId).toBe('tanaka_max_hr')
     expect(r!.source).toContain('2001')
   })
   it('is unknown without a date of birth', () => {

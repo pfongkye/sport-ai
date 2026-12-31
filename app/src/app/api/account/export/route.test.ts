@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { fakeClient, type Db, type Row } from '@/lib/privacy/__fixtures__'
 import {
   buildAccountExport,
@@ -368,36 +366,5 @@ describe('table specs', () => {
       'recipe_translation_jobs',
       'user_settings',
     ])
-  })
-
-  it('covers every migration table that holds the athlete rows', () => {
-    // Tables with an owner column that the export leaves out, with the reason.
-    const skipped: Record<string, string> = {
-      strava_webhook_events:
-        'owner_id is a Strava athlete id; server-side event queue, no athlete content',
-    }
-    const dir = join(__dirname, '../../../../../../supabase/migrations')
-    const found = new Set<string>()
-    for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql'))) {
-      const sql = readFileSync(join(dir, f), 'utf8')
-      for (const m of sql.matchAll(
-        /CREATE TABLE (?:IF NOT EXISTS )?public\.(\w+) \(([\s\S]*?)\n\);/g
-      )) {
-        const body = m[2]
-        if (
-          /^\s*(user_id|owner_id)\s/m.test(body) ||
-          /^\s*id\s+uuid\s+PRIMARY KEY REFERENCES auth\.users/m.test(body)
-        ) {
-          found.add(m[1])
-        }
-      }
-      // recipe_translations has no owner column but belongs to owned recipes.
-      if (/CREATE TABLE (?:IF NOT EXISTS )?public\.recipe_translations/.test(sql))
-        found.add('recipe_translations')
-    }
-    const exported = new Set(TABLE_SPECS.map((s) => s.name))
-    const missing = [...found].filter((t) => !exported.has(t) && !(t in skipped))
-    expect(missing).toEqual([])
-    expect(found.size).toBeGreaterThan(20)
   })
 })

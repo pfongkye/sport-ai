@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { fakeAdmin, newState, type FakeState } from './__fixtures__'
 import { deleteAccount, USER_TABLES, type DeleteAccountDeps } from './delete-account'
 import type { DeauthorizeResult } from '@/lib/integrations/strava/deauthorize'
@@ -69,24 +67,6 @@ beforeEach(() => {
   ]
 })
 afterEach(() => vi.restoreAllMocks())
-
-describe('USER_TABLES', () => {
-  it('lists every table of the migrations that references auth.users(id)', () => {
-    const dir = resolve(__dirname, '../../../../supabase/migrations')
-    const found: string[] = []
-    for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql'))) {
-      const sql = readFileSync(resolve(dir, f), 'utf8').replace(/--[^\n]*/g, '')
-      for (const t of sql.matchAll(
-        /CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?(\w+)\s*\(([\s\S]*?)\n\);/g
-      )) {
-        for (const c of t[2].matchAll(/^\s*(\w+)\s+uuid\b[^\n]*REFERENCES auth\.users\(id\)/gm)) {
-          found.push(`${t[1]}.${c[1]}`)
-        }
-      }
-    }
-    expect(USER_TABLES.map((t) => `${t.table}.${t.column}`).sort()).toEqual(found.sort())
-  })
-})
 
 describe('deleteAccount: happy path', () => {
   it('runs the steps in the order of the design and deletes everything of this athlete only', async () => {

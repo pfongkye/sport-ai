@@ -153,7 +153,7 @@ export function AthleteMetricsForm({
                         locale={locale}
                         value={
                           current.kind === 'estimate'
-                            ? { kind: 'estimate', formula: current.formula }
+                            ? { kind: 'estimate', formula: current.formula, formulaId: current.formulaId }
                             : { kind: 'athlete_entered', source: current.source, date: current.date }
                         }
                       />

@@ -1228,6 +1228,21 @@ export const en = {
   'athleteValues.recommendationNote':
     'General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach.',
   'athleteValues.estimate': 'Estimate: {formula}',
+  'athleteValues.formula.tanaka_max_hr': 'Tanaka 2001: 208 − 0.7 × age',
+  'athleteValues.formula.percent_max_hr': '% of max HR',
+  'athleteValues.formula.karvonen_hrr': 'Karvonen (heart rate reserve)',
+  'athleteValues.formula.katch_mcardle': 'Katch-McArdle: 370 + 21.6 × fat-free mass (kg)',
+  'athleteValues.formula.mifflin_st_jeor':
+    'Mifflin-St Jeor: 10 × kg + 6.25 × cm − 5 × age + (5 male | −161 female)',
+  'athleteValues.formula.running_net_cost':
+    'Net cost of running on flat ground: about 1 kcal × kg × km',
+  'athleteValues.formula.energy_availability':
+    'Energy availability: (intake − exercise energy) / fat-free mass',
+  'athleteValues.formula.daily_macro_ranges':
+    'Daily carbohydrate, protein and fat ranges by training load',
+  'athleteValues.formula.riegel': 'Riegel: T2 = T1 × (D2 / D1)^1.06',
+  'athleteValues.formula.daniels_gilbert':
+    'Daniels-Gilbert: oxygen cost of running divided by the sustainable fraction of VO2max',
   'athleteValues.sourceOn': '{source} on {date}',
   'athleteValues.source.formula': 'Formula',
   'athleteValues.source.activity_observed': 'From your activities',

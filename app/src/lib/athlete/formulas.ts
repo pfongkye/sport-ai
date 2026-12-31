@@ -14,10 +14,30 @@ import type { AthleteGender, CalcConstant } from '@/types/database'
 // Defined once with the database types (035_athlete_metrics.sql), re-exported for callers.
 export type { AthleteGender, CalcConstant }
 
+/**
+ * Stable id of each formula name. The UI translates the name through the key
+ * `athleteValues.formula.<id>`; `formula` below stays the English text (docs, tests, AI text).
+ */
+export const FORMULA_IDS = [
+  'tanaka_max_hr',
+  'percent_max_hr',
+  'karvonen_hrr',
+  'katch_mcardle',
+  'mifflin_st_jeor',
+  'running_net_cost',
+  'energy_availability',
+  'daily_macro_ranges',
+  'riegel',
+  'daniels_gilbert',
+] as const
+export type FormulaId = (typeof FORMULA_IDS)[number]
+
 /** Fields shared by every formula result. */
 export interface EstimateMeta<I> {
   kind: 'estimate'
-  /** Formula name as shown to the athlete. */
+  /** Stable id of the formula, for translating its name. */
+  formulaId: FormulaId
+  /** Formula name in English. Translate through `formulaId` for display. */
   formula: string
   /** The inputs actually used, so the UI can display them. */
   inputs: I
@@ -88,6 +108,7 @@ export function maxHrTanaka(
   return {
     kind: 'estimate',
     bpm: round(208 - 0.7 * age, 1),
+    formulaId: 'tanaka_max_hr',
     formula: 'Tanaka 2001: 208 − 0.7 × age',
     inputs: { ageYears: age },
     source:
@@ -144,6 +165,7 @@ export function hrZones(
   return {
     kind: 'estimate',
     method: rest === null ? 'percent_max_hr' : 'karvonen',
+    formulaId: rest === null ? 'percent_max_hr' : 'karvonen_hrr',
     formula: rest === null ? '% of max HR' : 'Karvonen (heart rate reserve)',
     inputs: { maxHr, restingHr: rest },
     source:
@@ -205,6 +227,7 @@ export function restingEnergy(input: RestingEnergyInputs): RestingEnergyEstimate
     return {
       kind: 'estimate',
       range: { min: kcal, max: kcal },
+      formulaId: 'katch_mcardle',
       formula: 'Katch-McArdle: 370 + 21.6 × fat-free mass (kg)',
       inputs: {
         weightKg,
@@ -240,6 +263,7 @@ export function restingEnergy(input: RestingEnergyInputs): RestingEnergyEstimate
   return {
     kind: 'estimate',
     range,
+    formulaId: 'mifflin_st_jeor',
     formula: 'Mifflin-St Jeor: 10 × kg + 6.25 × cm − 5 × age + (5 male | −161 female)',
     inputs: { weightKg, heightCm, ageYears: age, bodyFatPct: null, constant },
     source: 'Mifflin, St Jeor, et al. Am J Clin Nutr 1990;51(2):241-7. doi:10.1093/ajcn/51.2.241',
@@ -272,6 +296,7 @@ export function runningEnergyNet(
   return {
     kind: 'estimate',
     netKcal: round(weightKg * distanceKm, 1),
+    formulaId: 'running_net_cost',
     formula: 'Net cost of running on flat ground: about 1 kcal × kg × km',
     inputs: { weightKg, distanceKm },
     source: 'Margaria, Cerretelli, Aghemo, Sassi. J Appl Physiol 1963;18(2):367-70',
@@ -326,6 +351,7 @@ export function energyAvailability(input: {
     kind: 'estimate',
     kcalPerKgFfm: (intakeKcal - exerciseKcal) / ffmKg,
     referencePoints: ENERGY_AVAILABILITY_REFERENCE_POINTS,
+    formulaId: 'energy_availability',
     formula: 'Energy availability: (intake − exercise energy) / fat-free mass',
     inputs: { intakeKcal, exerciseKcal, weightKg, bodyFatPct, ffmKg },
     source:
@@ -379,6 +405,7 @@ export function dailyMacroRanges(
     },
     fatPctOfEnergy: { ...FAT_PCT_OF_ENERGY },
     perKg: { carbs: { ...c }, protein: { ...PROTEIN_G_PER_KG } },
+    formulaId: 'daily_macro_ranges',
     formula: 'Daily carbohydrate, protein and fat ranges by training load',
     inputs: { weightKg, load },
     source:
@@ -412,6 +439,7 @@ export function riegelTime(
   return {
     kind: 'estimate',
     timeS: knownTimeS * (targetDistanceM / knownDistanceM) ** 1.06,
+    formulaId: 'riegel',
     formula: 'Riegel: T2 = T1 × (D2 / D1)^1.06',
     inputs: { knownDistanceM, knownTimeS, targetDistanceM },
     source: 'Riegel. Am Sci 1981;69(3):285-90',
@@ -450,6 +478,7 @@ export function estimatedVo2maxFromRace(distanceM: number, timeS: number): Vo2ma
   return {
     kind: 'estimate',
     value: oxygenCost(distanceM / tMin) / sustainableFraction(tMin),
+    formulaId: 'daniels_gilbert',
     formula: DG_FORMULA,
     inputs: { distanceM, timeS },
     source: DG_SOURCE,
@@ -486,6 +515,7 @@ export function raceTimeForEstimatedVo2max(
   return {
     kind: 'estimate',
     timeS: (lo + hi) / 2,
+    formulaId: 'daniels_gilbert',
     formula: DG_FORMULA,
     inputs: { estimatedVo2max, distanceM },
     source: DG_SOURCE,
