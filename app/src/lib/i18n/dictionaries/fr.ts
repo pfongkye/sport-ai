@@ -1350,4 +1350,62 @@ export const fr: Dictionary = {
     'Un compte administrateur ne peut pas être supprimé ici. Demandez au propriétaire de le retirer d’abord de la liste des administrateurs.',
   'api.accountDeleteFailed':
     'Votre compte n’a pas pu être entièrement supprimé. Rien de plus n’a été supprimé après l’étape en échec. Réessayez.',
+  // Section « Supprimer le compte » des réglages (spec account-deletion, exigences 2 et 7)
+  'accountDelete.title': 'Supprimer le compte',
+  'accountDelete.intro':
+    'La suppression retire votre compte SportAI et les données associées, immédiatement.',
+  'accountDelete.listTitle': 'Ce qui est supprimé',
+  'accountDelete.item.profile': 'Votre profil et vos réglages, y compris votre clé du fournisseur d’IA',
+  'accountDelete.item.activities': 'Vos activités et leurs fichiers importés (FIT, GPX, TCX)',
+  'accountDelete.item.plans': 'Vos plans d’entraînement',
+  'accountDelete.item.chats': 'Vos conversations avec le coach',
+  'accountDelete.item.nutrition': 'Votre journal nutritionnel, vos photos de repas et vos enregistrements vocaux',
+  'accountDelete.item.recipes': 'Les recettes que vous avez créées, y compris celles partagées avec d’autres athlètes',
+  'accountDelete.item.health': 'Vos données de santé et vos consentements',
+  'accountDelete.item.strava': 'Le lien avec votre compte Strava, et l’accès de SportAI chez Strava',
+  'accountDelete.permanent':
+    'La suppression est définitive et ne peut pas être annulée. Il n’y a pas de délai d’attente.',
+  'accountDelete.comeBack':
+    'Pour utiliser de nouveau SportAI, vous avez besoin d’une nouvelle invitation, et le nouveau compte démarre vide.',
+  'accountDelete.aiNotice':
+    'SportAI ne peut pas rappeler les requêtes déjà envoyées à votre fournisseur d’IA. Les règles de conservation du fournisseur s’appliquent.',
+  'accountDelete.export.title': 'Téléchargez d’abord vos données',
+  'accountDelete.export.body':
+    'Le fichier contient toutes vos données au format JSON, avec des liens vers vos fichiers valables 15 minutes.',
+  'accountDelete.export.button': 'Télécharger mes données',
+  'accountDelete.confirm.title': 'Confirmation',
+  'accountDelete.confirm.label': 'Saisissez {word} pour confirmer',
+  'accountDelete.confirm.hintOff':
+    'Le bouton de suppression reste désactivé tant que vous n’avez pas saisi {word}. Les majuscules n’ont pas d’importance.',
+  'accountDelete.confirm.hintOn': 'Le mot correspond. Une dernière confirmation suit.',
+  'accountDelete.button': 'Supprimer mon compte',
+  'accountDelete.dialog.title': 'Supprimer définitivement votre compte ?',
+  'accountDelete.dialog.body':
+    'Votre compte et toutes vos données sont supprimés maintenant. Cette action est irréversible, et revenir demande une nouvelle invitation.',
+  'accountDelete.dialog.cancel': 'Annuler',
+  'accountDelete.dialog.confirm': 'Oui, tout supprimer',
+  'accountDelete.deleting': 'Suppression de votre compte…',
+  'accountDelete.reauth.title': 'Reconnectez-vous pour continuer',
+  'accountDelete.reauth.body':
+    'Pour votre sécurité, supprimer un compte demande une connexion Google datant de moins de 10 minutes. Reconnectez-vous, et vous revenez à cette section.',
+  'accountDelete.reauth.button': 'Se reconnecter avec Google',
+  'accountDelete.reauth.starting': 'Ouverture de Google…',
+  'accountDelete.reauth.failed': 'La connexion Google n’a pas pu démarrer. Réessayez.',
+  'accountDelete.admin.title': 'Ce compte ne peut pas être supprimé ici',
+  'accountDelete.admin.body':
+    'Un compte administrateur ne peut pas être supprimé ici. Demandez au propriétaire de le retirer d’abord de la liste des administrateurs.',
+  'accountDelete.failed.title': 'La suppression n’est pas terminée',
+  'accountDelete.failed.body':
+    'Elle s’est arrêtée à l’étape : {step}. Une partie de vos données est peut-être déjà supprimée. Gardez cette page ouverte et appuyez sur Réessayer : la suppression reprend là où elle s’est arrêtée.',
+  'accountDelete.failed.generic':
+    'La demande n’est pas allée jusqu’au bout. Gardez cette page ouverte et appuyez sur Réessayer.',
+  'accountDelete.failed.retry': 'Réessayer',
+  'accountDelete.failed.retrying': 'Nouvel essai…',
+  'accountDelete.step.strava': 'révocation de l’accès Strava',
+  'accountDelete.step.webhook_events': 'suppression des notifications Strava',
+  'accountDelete.step.storage': 'suppression de vos fichiers',
+  'accountDelete.step.access_lists': 'retrait de votre accès',
+  'accountDelete.step.auth_user': 'suppression de votre compte de connexion',
+  'accountDelete.step.check': 'vérification du résultat',
+  'accountDelete.step.setup': 'démarrage de la suppression',
 }

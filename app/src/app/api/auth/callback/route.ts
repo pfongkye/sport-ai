@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { isEmailAllowed } from '@/lib/auth/allow-list'
 import { resolvePublicOrigin } from '@/lib/public-origin'
+import { safeNextPath } from '@/lib/auth/safe-next'
 
 /**
  * OAuth callback handler.
@@ -11,7 +12,7 @@ import { resolvePublicOrigin } from '@/lib/public-origin'
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  const next = safeNextPath(searchParams.get('next'))
   const origin = resolvePublicOrigin(request.headers, request.url)
 
   if (code) {

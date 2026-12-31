@@ -17,6 +17,7 @@ import { ThemeSelector } from '@/components/layout/theme-selector'
 import Link from 'next/link'
 import { isAdmin } from '@/lib/admin/admins'
 import { getT } from '@/lib/i18n/server'
+import { DeleteAccountSection } from '@/components/settings/delete-account-section'
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT()
@@ -147,6 +148,8 @@ export default async function SettingsPage({
           }}
         />
       </section>
+
+      {user && <DeleteAccountSection isAdmin={isAdmin(user.email)} />}
     </div>
   )
 }
