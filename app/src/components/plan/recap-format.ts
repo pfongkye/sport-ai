@@ -37,7 +37,12 @@ function noteText(note: string, t: TFunction): string {
   if ((m = /^(\d+)% of runs have no heart rate$/.exec(note))) return t('recap.noteNoHr', { pct: m[1] })
   if ((m = /^(\d+)% of runs have no usable pace$/.exec(note))) return t('recap.noteNoPace', { pct: m[1] })
   if ((m = /^(\d+)% of runs have no distance/.exec(note))) return t('recap.noteNoDistance', { pct: m[1] })
+  // Plans saved before the Tanaka change keep the 220 minus age note.
   if (note.startsWith('Max heart rate estimated as 220')) return t('recap.noteMaxHrAge')
+  if (note.startsWith('Max heart rate estimated with the Tanaka formula')) return t('recap.noteMaxHrTanaka')
+  if ((m = /^Highest max heart rate recorded in activities: (\d+) bpm/.exec(note))) {
+    return t('recap.noteMaxHrObserved', { bpm: m[1] })
+  }
   if (note === 'Max heart rate unknown, so no intensity split') return t('recap.noteMaxHrUnknown')
   if (note.startsWith('A very large week was capped')) return t('recap.noteCapped')
   if (note.startsWith('No qualifying weeks')) return t('recap.noteNoWeeks')

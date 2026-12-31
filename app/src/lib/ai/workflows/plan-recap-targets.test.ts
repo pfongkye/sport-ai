@@ -5,7 +5,7 @@ import type { PlanDraft } from './plan-schema'
 
 function recapWith(over: Partial<TrainingRecap['typical']>, maxHr: TrainingRecap['maxHr']): TrainingRecap {
   const base = computeTrainingRecap([], {}, '2026-10-12')
-  return { ...base, typical: { ...base.typical, ...over }, maxHr }
+  return { ...base, typical: { ...base.typical, ...over }, maxHr, observedMaxHr: null }
 }
 const s = (over: Partial<PlanDraft['sessions'][number]>): PlanDraft['sessions'][number] => ({
   scheduledDate: '2026-10-13',
@@ -20,7 +20,7 @@ const s = (over: Partial<PlanDraft['sessions'][number]>): PlanDraft['sessions'][
 const plan = (sessions: PlanDraft['sessions']): PlanDraft => ({ title: 't', goal: 'g', startDate: '2026-10-12', endDate: '2026-12-06', sessions })
 
 describe('applyRecapTargets', () => {
-  const recap = recapWith({ easyPaceSPerKm: 360, tempoPaceSPerKm: 300, longRunPaceSPerKm: 375 }, { bpm: 190, source: 'data' })
+  const recap = recapWith({ easyPaceSPerKm: 360, tempoPaceSPerKm: 300, longRunPaceSPerKm: 375 }, { bpm: 190, source: 'athlete_entered' })
 
   it('sets duration = distance x easy / long / tempo pace by session type', () => {
     const out = applyRecapTargets(

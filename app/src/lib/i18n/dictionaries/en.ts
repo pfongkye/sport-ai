@@ -591,6 +591,8 @@ export const en = {
   'recap.noteNoPace': '{pct}% of runs have no usable pace',
   'recap.noteNoDistance': '{pct}% of runs have no distance (treadmill or no GPS)',
   'recap.noteMaxHrAge': 'Max heart rate estimated as 220 minus age (no recorded max HR)',
+  'recap.noteMaxHrTanaka': 'Max heart rate estimated with the Tanaka formula (208 minus 0.7 times age); none entered',
+  'recap.noteMaxHrObserved': 'Highest max heart rate recorded in activities: {bpm} bpm (observed in activities, not confirmed by you, not used for zones)',
   'recap.noteMaxHrUnknown': 'Max heart rate unknown, so no intensity split',
   'recap.noteCapped': 'A very large week was capped when computing your baseline',
   'recap.noteNoWeeks': 'No qualifying weeks in the last 6 weeks',
