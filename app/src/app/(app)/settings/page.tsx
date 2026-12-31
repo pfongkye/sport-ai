@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { StravaSettings } from '@/components/strava/strava-settings'
 import { HomeLocationEditor } from '@/components/routes/home-location-editor'
 import { Preferences } from '@/components/settings/preferences'
+import { AthleteParameters } from '@/components/settings/athlete-parameters'
 import { NutritionPreferences } from '@/components/settings/nutrition-preferences'
 import { userNutritionPreferences } from '@/lib/ai/data/nutrition'
 import { DEFAULT_PREFERENCES } from '@/lib/nutrition/types'
@@ -101,6 +102,8 @@ export default async function SettingsPage({
         </h2>
         <Preferences />
       </section>
+
+      {user && <AthleteParameters userId={user.id} />}
 
       {features.nutrition && (
         <section className="space-y-3">

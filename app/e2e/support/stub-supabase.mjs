@@ -22,6 +22,15 @@
 //   feature_access / global_ai_keys (admin portal) are kept in memory, shared by every token: GET with eq filters,
 //                             POST (upsert by primary key), DELETE with eq filters. rpc encrypt_api_key / decrypt_api_key
 //                             are reversible ("enc:" prefix).
+//   Tokens starting with `e2e-athlete-` are an athlete with own state (athlete settings, athlete-settings.spec.ts):
+//                             /auth/v1/user returns a user id derived from the token, so each project and test has its own rows.
+//                             health_consents, athlete_metrics and profiles.gender/calc_constant/weight_kg are kept in memory per
+//                             user id (GET with eq / in / is.null filters, order=date.desc, limit). The service-role writes of the
+//                             app (token `e2e-service-key`, user id in the body or in the user_id filter) are applied the way
+//                             Postgres would: one active consent per kind (409 / 23505) and no non-weight metric without an active
+//                             health_data consent (400 / 23514, migration 035 trigger). The profile has a date of birth
+//                             (exactly 40 years and one day ago, so Tanaka gives 180.0). `-observed` in the token adds an
+//                             activity with max_hr_bpm 192 two months ago. Other athlete tokens have no activities.
 //   other /rest/v1 writes  -> 201 with an empty body
 //
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
@@ -30,7 +39,8 @@
 // Filters are still ignored for all other tables. For planned_sessions the stub applies
 // `col=eq.x`, `col=in.(a,b)` and `col=is.null` so the app's delete guards behave like PostgREST.
 import http from 'node:http'
-import { USER, TABLES, editActivities, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, GPS_STREAMS_STOPS, planFixtures, planActivities, manyActivities, nutritionSessions, RECIPES } from './fixtures.mjs'
+import { createHash } from 'node:crypto'
+import { USER, PROFILE, TABLES, editActivities, GPS_STREAMS, GPS_STREAMS_SHORT, GPS_STREAMS_LONG, GPS_STREAMS_STOPS, planFixtures, planActivities, manyActivities, nutritionSessions, RECIPES } from './fixtures.mjs'
 
 const port = Number(process.env.STUB_SUPABASE_PORT || 54321)
 
@@ -127,6 +137,125 @@ function manyActivitiesPage(params) {
   return rows.sort((a, b) => cmp(b.started_at, a.started_at) || cmp(b.id, a.id))
 }
 
+// ── Athlete settings state (migration 035). Tokens `e2e-athlete-*` only. ──────────────────────────────
+const ATHLETE_TOKEN_PREFIX = 'e2e-athlete-'
+const SERVICE_TOKEN = 'e2e-service-key'
+/** user id -> { consents, metrics, profile } */
+const athleteState = new Map()
+const isAthleteToken = (t) => t.startsWith(ATHLETE_TOKEN_PREFIX)
+/** Stable uuid-shaped id per token, so parallel projects and tests do not share rows. */
+const athleteUserId = (token) => {
+  const h = createHash('sha1').update(token).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+const athleteOf = (userId) => {
+  if (!athleteState.has(userId)) athleteState.set(userId, { consents: [], metrics: [], profile: {}, token: '' })
+  return athleteState.get(userId)
+}
+const dayOffset = (days, years = 0) => {
+  const d = new Date()
+  d.setUTCFullYear(d.getUTCFullYear() - years)
+  d.setUTCDate(d.getUTCDate() - days)
+  return d.toISOString()
+}
+const pgrstNone = { code: 'PGRST116', message: 'no rows', details: null, hint: null }
+
+function athleteProfile(token, userId) {
+  const st = athleteOf(userId)
+  return {
+    ...PROFILE,
+    id: userId,
+    date_of_birth: dayOffset(1, 40).slice(0, 10),
+    weight_kg: null,
+    gender: null,
+    calc_constant: null,
+    ...st.profile,
+  }
+}
+
+function athleteActivities(token) {
+  if (!token.includes('-observed')) return []
+  return [{ id: 'a0a0a0a0-0000-4000-8000-000000000192', user_id: USER.id, started_at: dayOffset(60), max_hr_bpm: 192 }]
+}
+
+/** Row filters PostgREST-style: eq, in, is.null (see applyFilters) plus order=<col>.desc and limit. */
+function pick(rows, url, single) {
+  let out = applyFilters(rows, url.searchParams)
+  const order = url.searchParams.get('order')
+  if (order) {
+    const [col, dir] = order.split('.')
+    out = [...out].sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (dir === 'desc' ? -1 : 1))
+  }
+  const limit = Number(url.searchParams.get('limit'))
+  if (limit > 0) out = out.slice(0, limit)
+  return single ? out[0] : out
+}
+
+/** Handles athlete tables for `e2e-athlete-*` users and for the service role. Returns false when not its table. */
+function handleAthlete(req, res, url, table, token) {
+  const service = token === SERVICE_TOKEN
+  if (!['health_consents', 'athlete_metrics'].includes(table)) return false
+  if (!service && !isAthleteToken(token)) return false
+  const wantsObject = (req.headers.accept || '').includes('vnd.pgrst.object')
+  const wantsRows = (req.headers.prefer || '').includes('return=representation')
+  const userIdFilter = (url.searchParams.get('user_id') ?? '').replace(/^eq\./, '')
+  const respond = (rows, status = 200) => {
+    if (wantsObject) return rows.length ? send(res, status, rows[0]) : send(res, 406, pgrstNone)
+    return send(res, status, rows)
+  }
+  if (req.method === 'GET') {
+    const userId = service ? userIdFilter : athleteUserId(token)
+    const st = athleteOf(userId)
+    respond(pick(table === 'health_consents' ? st.consents : st.metrics, url, false))
+    return true
+  }
+  let raw = ''
+  req.on('data', (c) => (raw += c))
+  req.on('end', () => {
+    let body = {}
+    try {
+      body = JSON.parse(raw || '{}')
+    } catch {
+      // ignore malformed bodies, like any other stubbed write
+    }
+    if (!service) return send(res, 403, { code: '42501', message: 'permission denied' })
+    const userId = body.user_id ?? userIdFilter
+    const st = athleteOf(userId)
+    const activeHealth = () => st.consents.some((c) => c.kind === 'health_data' && c.withdrawn_at === null)
+    if (table === 'health_consents' && req.method === 'POST') {
+      if (st.consents.some((c) => c.kind === body.kind && c.withdrawn_at === null)) {
+        return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint' })
+      }
+      const row = { id: `c0000000-0000-4000-8000-${String(st.consents.length + 1).padStart(12, '0')}`, granted_at: new Date().toISOString(), withdrawn_at: null, ...body }
+      st.consents.push(row)
+      return respond([row], 201)
+    }
+    if (table === 'health_consents' && req.method === 'PATCH') {
+      const hit = applyFilters(st.consents, url.searchParams)
+      hit.forEach((r) => Object.assign(r, body))
+      return wantsRows ? respond(hit) : send(res, 204)
+    }
+    if (table === 'athlete_metrics' && req.method === 'POST') {
+      if (body.metric !== 'weight_kg' && !activeHealth()) {
+        return send(res, 400, { code: '23514', message: 'health_data consent required' })
+      }
+      const now = new Date().toISOString()
+      const i = st.metrics.findIndex((r) => r.date === body.date && r.metric === body.metric)
+      const row = { created_at: now, ...(i >= 0 ? st.metrics[i] : {}), ...body, updated_at: now }
+      if (i >= 0) st.metrics[i] = row
+      else st.metrics.push(row)
+      return respond([row], 201)
+    }
+    if (table === 'athlete_metrics' && req.method === 'DELETE') {
+      const hit = new Set(applyFilters(st.metrics, url.searchParams))
+      st.metrics = st.metrics.filter((r) => !hit.has(r))
+      return wantsRows ? respond([...hit]) : send(res, 204)
+    }
+    send(res, 201)
+  })
+  return true
+}
+
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', ...headers })
   res.end(body === undefined ? '' : JSON.stringify(body))
@@ -142,6 +271,7 @@ http
       const token = (req.headers.authorization ?? '').replace(/^Bearer /i, '')
       if (token.startsWith('e2e-nofeat-')) return send(res, 200, { ...USER, email: 'nofeat@example.com' })
       if (token.startsWith('e2e-routesonly-')) return send(res, 200, { ...USER, email: 'routesonly@example.com' })
+      if (isAthleteToken(token)) return send(res, 200, { ...USER, id: athleteUserId(token) })
       return send(res, 200, USER)
     }
     if (p === '/auth/v1/logout') return send(res, 204)
@@ -219,6 +349,7 @@ http
       planState.set(token, state)
       const liveSessions = () =>
         (plan?.planned_sessions ?? []).filter((r) => !state.deleted.has(r.id)).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
+      if (handleAthlete(req, res, url, table, token)) return
       if (req.method === 'DELETE' && table === 'planned_sessions') {
         const hit = applyFilters(liveSessions(), url.searchParams)
         hit.forEach((r) => state.deleted.add(r.id))
@@ -305,6 +436,15 @@ http
           try {
             const body = JSON.parse(raw || '{}')
             if ('primary_goal' in body) state.goal = body.primary_goal
+            if (isAthleteToken(token)) {
+              // Owner update of gender, calc_constant and the weight sync (migration 035 CHECK: a constant needs other / unspecified / no gender).
+              const st = athleteOf(athleteUserId(token))
+              const next = { ...st.profile, ...body }
+              if (next.calc_constant && next.gender && !['other', 'unspecified'].includes(next.gender)) {
+                return send(res, 400, { code: '23514', message: 'profiles_calc_constant_check' })
+              }
+              st.profile = next
+            }
           } catch {
             // ignore malformed bodies, like any other stubbed write
           }
@@ -323,6 +463,8 @@ http
       // Tokens starting with `e2e-new-` are a user who has not completed onboarding yet (no profile row).
       if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
+      if (table === 'profiles' && isAthleteToken(token)) rows = [athleteProfile(token, athleteUserId(token))]
+      if (table === 'activities' && isAthleteToken(token)) rows = athleteActivities(token)
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (token.startsWith('e2e-edit-') && table === 'activities') {
         rows = applyFilters(editActivities(), url.searchParams).map((r) => ({ ...r, ...(state.patches?.get(r.id) ?? {}) }))
