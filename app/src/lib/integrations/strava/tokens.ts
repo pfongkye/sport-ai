@@ -22,7 +22,6 @@ const EXPIRY_SKEW_S = 120
 export interface StravaConnectionRow {
   user_id: string
   athlete_id: string
-  expires_at: number
   scope: string | null
   athlete_firstname: string | null
   athlete_lastname: string | null
@@ -99,7 +98,11 @@ export async function saveConnection(
   if (error) throw new Error(`Failed to save Strava connection: ${error.message}`)
 }
 
-/** Does this user have a Strava connection? Returns the public row or null. */
+/**
+ * Does this user have a Strava connection? Returns the public row or null. Runs with the cookie
+ * client, which has SELECT only on the non-secret columns (migration 036): never add a token
+ * column or expires_at here.
+ */
 export async function getConnection(
   supabase: SupabaseClient<Database>,
   userId: string
@@ -107,7 +110,7 @@ export async function getConnection(
   const { data } = await supabase
     .from('strava_connections')
     .select(
-      'user_id, athlete_id, expires_at, scope, athlete_firstname, athlete_lastname, athlete_username, last_synced_at'
+      'user_id, athlete_id, scope, athlete_firstname, athlete_lastname, athlete_username, last_synced_at'
     )
     .eq('user_id', userId)
     .maybeSingle()

@@ -66,4 +66,12 @@ SELECT '035_athlete_metrics.sql',
          WHERE table_schema = 'public' AND table_name = 'profiles'
            AND column_name IN ('gender', 'calc_constant')) = 2
    AND to_regprocedure('public.athlete_metrics_require_consent()') IS NOT NULL)
+UNION ALL
+SELECT '036_strava_token_grants.sql',
+  (to_regclass('public.strava_connections') IS NOT NULL
+   AND NOT has_column_privilege('authenticated', 'public.strava_connections', 'access_token_enc', 'SELECT')
+   AND NOT has_column_privilege('authenticated', 'public.strava_connections', 'refresh_token_enc', 'SELECT')
+   AND NOT has_column_privilege('anon', 'public.strava_connections', 'access_token_enc', 'SELECT')
+   AND NOT has_column_privilege('anon', 'public.strava_connections', 'refresh_token_enc', 'SELECT')
+   AND has_column_privilege('authenticated', 'public.strava_connections', 'athlete_id', 'SELECT'))
 ORDER BY 1;
