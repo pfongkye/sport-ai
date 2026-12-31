@@ -33,6 +33,17 @@
 //                             activity with max_hr_bpm 192 two months ago. Other athlete tokens have no activities.
 //   other /rest/v1 writes  -> 201 with an empty body
 //
+// Account deletion (account-deletion.spec.ts, own token per test, never shared between tests):
+//   Tokens `e2e-acct-<fresh|stale|flaky>-<name>` are a non-admin athlete with their own id and
+//                             email (`acct-<hash>@example.com`, answered by GET /auth/v1/user). `fresh` and `flaky`
+//                             signed in a minute ago, `stale` 11 minutes ago.
+//                             `e2e-acct-admin-<name>` is the fixture admin (ADMIN_EMAILS) with a fresh sign-in.
+//   GET + DELETE /auth/v1/admin/users/:id (auth-js deleteUser reads the user first) -> 200 once for such an athlete, then 404 user_not_found. `flaky` answers 500
+//                             the first time. A deleted athlete's rows are gone: GET / HEAD /rest/v1/<table>?<col>=eq.<id> -> [].
+//   POST /storage/v1/object/list/:bucket, DELETE /storage/v1/object/:bucket -> in-memory objects, one folder level per list
+//                             with limit / offset, like Supabase Storage. Test control: POST /__e2e/storage
+//                             {bucket, paths} seeds, GET /__e2e/storage?bucket=x lists every path.
+//
 // Plan state is opt-in and per bearer token: tokens starting with `e2e-plan-` see an active plan
 // (planFixtures) and their deletes, links and revealed activities are remembered in memory; every
 // other token sees no plan. A test that changes that state (delete, Sync) uses its own token.
@@ -256,6 +267,51 @@ function handleAthlete(req, res, url, table, token) {
   return true
 }
 
+// Account deletion state (see the header). id -> token, ids deleted so far, flaky tokens already failed once.
+const ACCT_TOKEN = /^e2e-acct-(fresh|stale|flaky|admin)-/
+const acctUsers = new Map()
+const deletedUsers = new Set()
+const flakyFailed = new Set()
+const storageObjects = new Map()
+const bucketPaths = (bucket) => {
+  if (!storageObjects.has(bucket)) storageObjects.set(bucket, new Set())
+  return storageObjects.get(bucket)
+}
+const hash12 = (t) => {
+  let h = 0xcbf29ce484222325n
+  for (const ch of t) h = ((h ^ BigInt(ch.charCodeAt(0))) * 0x100000001b3n) & 0xffffffffffffffffn
+  return h.toString(16).padStart(16, '0').slice(0, 12)
+}
+const acctUser = (token) => {
+  const kind = ACCT_TOKEN.exec(token)?.[1]
+  if (!kind) return null
+  // `admin`: the fixture user (in ADMIN_EMAILS) with a fresh sign-in; never deletable.
+  if (kind === 'admin') return { ...USER, last_sign_in_at: new Date(Date.now() - 60_000).toISOString() }
+  const h = hash12(token)
+  const id = `00000000-0000-4000-8000-${h}`
+  acctUsers.set(id, token)
+  const minutes = kind === 'stale' ? 11 : 1
+  return {
+    ...USER,
+    id,
+    email: `acct-${h}@example.com`,
+    last_sign_in_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+  }
+}
+const readJson = (req, cb) => {
+  let raw = ''
+  req.on('data', (c) => (raw += c))
+  req.on('end', () => {
+    let body = {}
+    try {
+      body = JSON.parse(raw || '{}')
+    } catch {
+      // ignore malformed bodies, like any other stubbed write
+    }
+    cb(body)
+  })
+}
+
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', ...headers })
   res.end(body === undefined ? '' : JSON.stringify(body))
@@ -269,6 +325,8 @@ http
     if (p === '/auth/v1/user') {
       // Feature-toggle e2e: the token picks the email (module access comes from the seeded feature_access rows).
       const token = (req.headers.authorization ?? '').replace(/^Bearer /i, '')
+      const acct = acctUser(token)
+      if (acct) return send(res, 200, acct)
       if (token.startsWith('e2e-nofeat-')) return send(res, 200, { ...USER, email: 'nofeat@example.com' })
       if (token.startsWith('e2e-routesonly-')) return send(res, 200, { ...USER, email: 'routesonly@example.com' })
       if (isAthleteToken(token)) return send(res, 200, { ...USER, id: athleteUserId(token) })
@@ -277,6 +335,56 @@ http
     if (p === '/auth/v1/logout') return send(res, 204)
     if (p === '/auth/v1/admin/users' && req.method === 'GET') {
       return send(res, 200, { aud: 'authenticated', users: ADMIN_USERS.map((u) => ({ ...u, banned_until: banned.get(u.id) ?? null, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' })) })
+    }
+    // auth-js `deleteUser` first reads the user (GET), then deletes it (DELETE).
+    const acctGet = req.method === 'GET' && p.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/)
+    if (acctGet && acctUsers.has(acctGet[1])) {
+      const id = acctGet[1]
+      if (deletedUsers.has(id)) return send(res, 404, { code: 404, error_code: 'user_not_found', msg: 'User not found' })
+      return send(res, 200, { ...USER, id, aud: 'authenticated' })
+    }
+    const acctDelete = req.method === 'DELETE' && p.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/)
+    if (acctDelete && acctUsers.has(acctDelete[1])) {
+      const id = acctDelete[1]
+      if (deletedUsers.has(id)) return send(res, 404, { code: 404, error_code: 'user_not_found', msg: 'User not found' })
+      const token = acctUsers.get(id)
+      if (token.startsWith('e2e-acct-flaky-') && !flakyFailed.has(id)) {
+        flakyFailed.add(id)
+        return send(res, 500, { code: 500, error_code: 'unexpected_failure', msg: 'Database error deleting user' })
+      }
+      deletedUsers.add(id)
+      return send(res, 200, {})
+    }
+    const storageList = req.method === 'POST' && p.match(/^\/storage\/v1\/object\/list\/([\w-]+)$/)
+    if (storageList) {
+      return readJson(req, ({ prefix = '', limit = 100, offset = 0 }) => {
+        const names = new Map() // name -> is a folder
+        for (const path of bucketPaths(storageList[1])) {
+          if (!path.startsWith(prefix ? `${prefix}/` : '')) continue
+          const rest = path.slice(prefix ? prefix.length + 1 : 0).split('/')
+          if (rest.length === 1) names.set(rest[0], false)
+          else if (!names.has(rest[0])) names.set(rest[0], true)
+        }
+        const all = [...names].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, folder]) => ({ name, id: folder ? null : `id-${name}`, metadata: folder ? null : { size: 1 } }))
+        send(res, 200, all.slice(offset, offset + limit))
+      })
+    }
+    const storageRemove = req.method === 'DELETE' && p.match(/^\/storage\/v1\/object\/([\w-]+)$/)
+    if (storageRemove) {
+      return readJson(req, ({ prefixes = [] }) => {
+        const set = bucketPaths(storageRemove[1])
+        const removed = prefixes.filter((x) => set.delete(x))
+        send(res, 200, removed.map((name) => ({ name })))
+      })
+    }
+    if (p === '/__e2e/storage') {
+      if (req.method === 'POST') {
+        return readJson(req, ({ bucket, paths = [] }) => {
+          paths.forEach((x) => bucketPaths(bucket).add(x))
+          send(res, 200, { ok: true })
+        })
+      }
+      return send(res, 200, [...bucketPaths(url.searchParams.get('bucket') ?? '')])
     }
     const adminUser = p.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/)
     if (adminUser) {
@@ -304,6 +412,12 @@ http
         send(res, 200, p.endsWith('encrypt_api_key') ? `enc:${b.key_text}` : String(b.key_enc ?? '').replace(/^enc:/, ''))
       })
       return
+    }
+    if (p.startsWith('/rest/v1/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      // The cascade of a deleted athlete: no table has a row for their id any more.
+      for (const [, v] of url.searchParams) {
+        if (v.startsWith('eq.') && deletedUsers.has(v.slice(3))) return send(res, 200, [], { 'content-range': '*/0' })
+      }
     }
     if (p.startsWith('/rest/v1/') && p.slice('/rest/v1/'.length) in ADMIN_TABLES) {
       const table = p.slice('/rest/v1/'.length)

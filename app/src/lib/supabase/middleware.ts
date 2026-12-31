@@ -85,7 +85,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Public routes that don't require auth.
-  const publicRoutes = ['/login', '/auth/callback']
+  const publicRoutes = ['/login', '/auth/callback', '/account-deleted']
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route))
 
   // Allow-list re-check: if a signed-in user's email is no longer permitted

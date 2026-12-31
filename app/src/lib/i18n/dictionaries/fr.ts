@@ -1334,4 +1334,20 @@ export const fr: Dictionary = {
   'athleteSettings.zones.unit': '{from} à {to} bpm',
   'athleteSettings.zones.empty':
     'Les zones nécessitent une fréquence cardiaque maximale. Saisissez-en une ci-dessus. Avec une date de naissance dans votre profil, une estimation est affichée.',
+  // Suppression du compte : page de confirmation et erreurs d’API (spec account-deletion)
+  'accountDeleted.metaTitle': 'Compte supprimé — SportAI',
+  'accountDeleted.metaDescription': 'Votre compte SportAI et vos données ont été supprimés',
+  'accountDeleted.title': 'Votre compte a été supprimé',
+  'accountDeleted.body':
+    'Votre compte SportAI et toutes les données associées ont été supprimés. Cette action est irréversible.',
+  'accountDeleted.again':
+    'Pour utiliser de nouveau SportAI, vous avez besoin d’une nouvelle invitation. Un nouveau compte démarre vide.',
+  'accountDeleted.toLogin': 'Aller à la page de connexion',
+  'api.accountReauthRequired':
+    'Pour votre sécurité, connectez-vous de nouveau avec Google, puis supprimez votre compte.',
+  'api.accountConfirmMismatch': 'Saisissez exactement le mot de confirmation pour supprimer votre compte.',
+  'api.accountAdminCannotDelete':
+    'Un compte administrateur ne peut pas être supprimé ici. Demandez au propriétaire de le retirer d’abord de la liste des administrateurs.',
+  'api.accountDeleteFailed':
+    'Votre compte n’a pas pu être entièrement supprimé. Rien de plus n’a été supprimé après l’étape en échec. Réessayez.',
 }
