@@ -313,7 +313,7 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.locator('#athlete-calc-constant')).toHaveValue('')
     })
 
-    test('withdrawing health consent asks first, then deletes the HR and body fat values and keeps weight', async ({ page }, info) => {
+    test('withdrawing health consent asks first, then deletes the HR, body fat and weight values', async ({ page }, info) => {
       await open(page, info, lang, 'withdraw')
       await grant(page, 'health_data')
       await grant(page, 'ai_share')
@@ -340,7 +340,9 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.getByTestId('consent-health_data').getByRole('button', { name: L.grant })).toBeVisible()
       await expect(page.getByTestId('current-resting_hr')).toHaveText(L.unknown)
       await expect(page.locator('#athlete-resting_hr')).toBeDisabled()
-      await expect(page.getByTestId('current-weight_kg')).toContainText('70')
+      // Weight history is deleted too (decision of 31 Dec 2026); weight can still be entered without consent.
+      await expect(page.getByTestId('current-weight_kg')).toHaveText(L.unknown)
+      await expect(page.locator('#athlete-weight_kg')).toBeEnabled()
       // The AI consent is independent: still active.
       await expect(page.getByTestId('consent-ai_share').getByRole('button', { name: L.aiWithdraw })).toBeVisible()
 
@@ -348,7 +350,7 @@ for (const lang of ['en', 'fr'] as const) {
       await page.getByTestId('consent-ai_share').getByRole('button', { name: L.aiWithdraw }).click()
       await dialog.getByRole('button').last().click()
       await expect(page.getByTestId('consent-ai_share').getByRole('button', { name: L.aiGrant })).toBeVisible()
-      await expect(page.getByTestId('current-weight_kg')).toContainText('70')
+      await expect(page.getByTestId('current-weight_kg')).toHaveText(L.unknown)
     })
   })
 }

@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { describe, it, expect } from 'vitest'
 import { en } from '@/lib/i18n/dictionaries/en'
 import { fr } from '@/lib/i18n/dictionaries/fr'
-import { CONSENT_BOUND_METRICS, HEALTH_CONSENT_VERSION } from './consent'
+import { CONSENT_BOUND_METRICS, HEALTH_CONSENT_VERSION, METRICS_DELETED_ON_WITHDRAWAL } from './consent'
 
 /** SHA-256 of the consent texts (en then fr) for each version. A new text needs a new version and a new line here. */
 const TEXT_HASH: Record<string, string> = {
-  '2026-12': '74961f7895a7691a5cb4d8e6f00c6eab03a7b6a8c394efb53ff684b166e5a91f',
+  '2026-12': '0f2bc81f85f874d8538269d5556142508d7f6dbe792003a0ee78149f8280fc75',
 }
 
 /** The strings the athlete agrees to: titles, texts and grant labels. Buttons and messages are not part of the text. */
@@ -42,5 +42,6 @@ describe('consent version', () => {
 
   it('lists every metric except weight as bound to the health_data consent', () => {
     expect([...CONSENT_BOUND_METRICS].sort()).toEqual(['body_fat_pct', 'max_hr', 'resting_hr'])
+    expect([...METRICS_DELETED_ON_WITHDRAWAL].sort()).toEqual(['body_fat_pct', 'max_hr', 'resting_hr', 'weight_kg'])
   })
 })

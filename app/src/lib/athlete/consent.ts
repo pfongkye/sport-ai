@@ -10,10 +10,22 @@ export const HEALTH_CONSENT_VERSION = '2026-12'
 export const CONSENT_KINDS: readonly HealthConsentKind[] = ['health_data', 'ai_share']
 
 /**
- * Metrics stored under the `health_data` consent: every metric except weight (035 trigger).
- * Withdrawing that consent deletes these rows (GDPR Art. 7(3) and 17(1)(b)).
+ * Metrics that need an active `health_data` consent to be saved: every metric except weight
+ * (035 trigger). Used to disable the inputs without consent.
  */
 export const CONSENT_BOUND_METRICS: readonly AthleteMetric[] = [
+  'resting_hr',
+  'max_hr',
+  'body_fat_pct',
+]
+
+/**
+ * Metrics deleted when the athlete withdraws the `health_data` consent: all of them, weight
+ * included (decision of 31 Dec 2026). `profiles.weight_kg`, the current weight used by plan
+ * generation and nutrition, is not an athlete_metrics row and is kept.
+ */
+export const METRICS_DELETED_ON_WITHDRAWAL: readonly AthleteMetric[] = [
+  'weight_kg',
   'resting_hr',
   'max_hr',
   'body_fat_pct',

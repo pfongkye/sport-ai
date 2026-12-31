@@ -1241,13 +1241,13 @@ export const en = {
   'athleteSettings.consent.title': 'Consent',
   'athleteSettings.consent.healthTitle': 'Storing health data',
   'athleteSettings.consent.healthText':
-    'To save a resting heart rate, a maximum heart rate or a body fat value, we need your consent. What is stored: each value, its date and where it came from (entered by you, a medical test or your activities). Why: to show your heart rate zones and to label each estimate with its inputs. Only you can see these values. They are not shown in the administrator portal. You can export or delete them at any time. If you withdraw your consent, your stored resting heart rate, maximum heart rate and body fat values are deleted. Weight, height and date of birth do not need this consent.',
+    'To save a resting heart rate, a maximum heart rate or a body fat value, we need your consent. What is stored: each value, its date and where it came from (entered by you, a medical test or your activities). Why: to show your heart rate zones and to label each estimate with its inputs. Only you can see these values. They are not shown in the administrator portal. You can export or delete them at any time. If you withdraw your consent, your stored resting heart rate, maximum heart rate, body fat and weight values are deleted. Weight, height and date of birth can be saved without this consent. The weight in your profile, used for your training plans, is kept.',
   'athleteSettings.consent.healthGrant': 'I agree to store my health data',
   'athleteSettings.consent.healthActive': 'You agreed on {date} (version {version}).',
   'athleteSettings.consent.healthWithdraw': 'Withdraw consent',
   'athleteSettings.consent.healthWithdrawTitle': 'Withdraw consent to store health data?',
   'athleteSettings.consent.healthWithdrawBody':
-    'Your stored resting heart rate, maximum heart rate and body fat values will be deleted, because they were stored under this consent. Your weight values stay. We keep a record that you gave and withdrew consent. This cannot be undone.',
+    'Your stored resting heart rate, maximum heart rate, body fat and weight values will be deleted. The weight in your profile, used for your training plans, is kept. We keep a record that you gave and withdrew consent. This cannot be undone.',
   'athleteSettings.consent.healthWithdrawConfirm': 'Withdraw and delete these values',
   'athleteSettings.consent.aiTitle': 'Sharing with the AI provider',
   'athleteSettings.consent.aiText':

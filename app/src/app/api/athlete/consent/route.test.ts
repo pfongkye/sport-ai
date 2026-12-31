@@ -147,7 +147,7 @@ describe('POST /api/athlete/consent', () => {
     expect(await res.json()).toMatchObject({ created: false, consent: { id: 'raced' } })
   })
 
-  it('withdraw health_data deletes resting HR, max HR and body fat, keeps weight and the consent row', async () => {
+  it('withdraw health_data deletes every metric including weight, keeps the consent row and other athletes', async () => {
     db.health_consents.push({ id: 'c0', user_id: 'u1', kind: 'health_data', version: 'v', granted_at: '2026-01-01T00:00:00Z', withdrawn_at: null })
     db.athlete_metrics.push(
       metric('u1', 'weight_kg'),
@@ -158,8 +158,8 @@ describe('POST /api/athlete/consent', () => {
     )
     const res = await POST(post({ kind: 'health_data', action: 'withdraw' }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 3 })
-    expect(db.athlete_metrics.map((r) => `${r.user_id}:${r.metric}`).sort()).toEqual(['u1:weight_kg', 'u2:max_hr'])
+    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 4 })
+    expect(db.athlete_metrics.map((r) => `${r.user_id}:${r.metric}`).sort()).toEqual(['u2:max_hr'])
     expect(db.health_consents).toHaveLength(1)
     expect(db.health_consents[0].withdrawn_at).toEqual(expect.any(String))
     // Delete first, then withdraw.

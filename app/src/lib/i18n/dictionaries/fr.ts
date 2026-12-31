@@ -1250,13 +1250,13 @@ export const fr: Dictionary = {
   'athleteSettings.consent.title': 'Consentement',
   'athleteSettings.consent.healthTitle': 'Conservation des données de santé',
   'athleteSettings.consent.healthText':
-    'Pour enregistrer une fréquence cardiaque au repos, une fréquence cardiaque maximale ou un taux de masse grasse, nous avons besoin de votre consentement. Ce qui est conservé : chaque valeur, sa date et son origine (saisie par vous, test médical ou vos activités). Pourquoi : afficher vos zones de fréquence cardiaque et indiquer pour chaque estimation les données utilisées. Vous seul voyez ces valeurs. Elles n’apparaissent pas dans le portail d’administration. Vous pouvez les exporter ou les supprimer à tout moment. Si vous retirez votre consentement, vos valeurs conservées de fréquence cardiaque au repos, de fréquence cardiaque maximale et de masse grasse sont supprimées. Le poids, la taille et la date de naissance ne nécessitent pas ce consentement.',
+    'Pour enregistrer une fréquence cardiaque au repos, une fréquence cardiaque maximale ou un taux de masse grasse, nous avons besoin de votre consentement. Ce qui est conservé : chaque valeur, sa date et son origine (saisie par vous, test médical ou vos activités). Pourquoi : afficher vos zones de fréquence cardiaque et indiquer pour chaque estimation les données utilisées. Vous seul voyez ces valeurs. Elles n’apparaissent pas dans le portail d’administration. Vous pouvez les exporter ou les supprimer à tout moment. Si vous retirez votre consentement, vos valeurs conservées de fréquence cardiaque au repos, de fréquence cardiaque maximale, de masse grasse et de poids sont supprimées. Le poids, la taille et la date de naissance peuvent être enregistrés sans ce consentement. Le poids de votre profil, utilisé pour vos plans d’entraînement, est conservé.',
   'athleteSettings.consent.healthGrant': 'J’accepte la conservation de mes données de santé',
   'athleteSettings.consent.healthActive': 'Vous avez accepté le {date} (version {version}).',
   'athleteSettings.consent.healthWithdraw': 'Retirer mon consentement',
   'athleteSettings.consent.healthWithdrawTitle': 'Retirer le consentement à la conservation des données de santé ?',
   'athleteSettings.consent.healthWithdrawBody':
-    'Vos valeurs conservées de fréquence cardiaque au repos, de fréquence cardiaque maximale et de masse grasse seront supprimées, car elles ont été conservées avec ce consentement. Vos valeurs de poids restent. Nous gardons une trace du fait que vous avez donné puis retiré votre consentement. Cette action est irréversible.',
+    'Vos valeurs conservées de fréquence cardiaque au repos, de fréquence cardiaque maximale, de masse grasse et de poids seront supprimées. Le poids de votre profil, utilisé pour vos plans d’entraînement, est conservé. Nous gardons une trace du fait que vous avez donné puis retiré votre consentement. Cette action est irréversible.',
   'athleteSettings.consent.healthWithdrawConfirm': 'Retirer et supprimer ces valeurs',
   'athleteSettings.consent.aiTitle': 'Partage avec le fournisseur d’IA',
   'athleteSettings.consent.aiText':

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { apiError } from '@/lib/i18n/api-error'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
-import { CONSENT_BOUND_METRICS, HEALTH_CONSENT_VERSION } from '@/lib/athlete/consent'
+import { HEALTH_CONSENT_VERSION, METRICS_DELETED_ON_WITHDRAWAL } from '@/lib/athlete/consent'
 import type { HealthConsent, HealthConsentKind } from '@/types/database'
 
 export const runtime = 'nodejs'
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       .from('athlete_metrics')
       .delete()
       .eq('user_id', user.id)
-      .in('metric', [...CONSENT_BOUND_METRICS])
+      .in('metric', [...METRICS_DELETED_ON_WITHDRAWAL])
       .select('metric')
     if (error) return dbError('metrics delete failed', error, user.id)
     deletedMetrics = data?.length ?? 0
