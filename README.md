@@ -515,6 +515,12 @@ plan descriptions, AI notes) keeps the language it was written in.
 
 ---
 
+## Connectors: Garmin and COROS (import without Strava)
+
+Athletes link Garmin, COROS or Strava in **Settings > Connectors**. Garmin and COROS need client keys from an
+approved partner application; without them the card shows "not set up on this server yet". Setup, env vars,
+redirect URIs and the deploy steps are in [docs/connectors.md](docs/connectors.md). Apply migration `036`.
+
 ## Connecting Strava (import activities)
 
 Strava is a **data integration**, not a login method. Each athlete connects their own Strava

@@ -38,7 +38,7 @@ function statusBanner(status: string | undefined, t: TFunction): string | null {
 }
 
 /**
- * Settings → Integrations → Strava.
+ * Settings → Connectors → Strava.
  * Shows connect/disconnect and, when connected, the import picker.
  *
  * `initialConnection` is read server-side; `initialStatus` comes from the

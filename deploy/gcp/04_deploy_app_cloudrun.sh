@@ -79,6 +79,21 @@ elif [[ -n "${STRAVA_CLIENT_ID:-}" || -n "${STRAVA_CLIENT_SECRET:-}" ]]; then
   echo "   WARNING: only one of STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET set — Strava stays DISABLED (need both)."
 fi
 
+# Garmin / COROS connectors are optional (docs/connectors.md). Export BOTH <NAME>_CLIENT_ID and
+# <NAME>_CLIENT_SECRET to enable one; the secret goes to Secret Manager like STRAVA_CLIENT_SECRET.
+CONNECTORS_ENABLED=""
+for _c in GARMIN COROS; do
+  _id="${_c}_CLIENT_ID"; _secret="${_c}_CLIENT_SECRET"
+  if [[ -n "${!_id:-}" && -n "${!_secret:-}" ]]; then
+    CONNECTORS_ENABLED="${CONNECTORS_ENABLED} ${_c}"
+    ensure_secret "$_secret"
+    printf '%s' "${!_secret}" | gcloud secrets versions add "$_secret" --data-file=- >/dev/null
+    echo "   ${_c} connector ENABLED (CLIENT_ID as env, CLIENT_SECRET in Secret Manager)"
+  elif [[ -n "${!_id:-}" || -n "${!_secret:-}" ]]; then
+    echo "   WARNING: only one of ${_id} / ${_secret} set, ${_c} connector stays DISABLED (need both)."
+  fi
+done
+
 # Strava webhook is optional and needs Strava enabled. Export
 # STRAVA_WEBHOOK_VERIFY_TOKEN (stored in Secret Manager, mounted like
 # STRAVA_CLIENT_SECRET) to enable it; STRAVA_WEBHOOK_SUBSCRIPTION_ID (plain env)
@@ -157,6 +172,10 @@ done
 if [[ "$STRAVA_ENABLED" == "1" ]]; then
   ENV_VARS="${ENV_VARS}|STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID}"
 fi
+for _c in $CONNECTORS_ENABLED; do
+  _id="${_c}_CLIENT_ID"
+  ENV_VARS="${ENV_VARS}|${_id}=${!_id}"
+done
 if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" && -n "${STRAVA_WEBHOOK_SUBSCRIPTION_ID:-}" ]]; then
   ENV_VARS="${ENV_VARS}|STRAVA_WEBHOOK_SUBSCRIPTION_ID=${STRAVA_WEBHOOK_SUBSCRIPTION_ID}"
 fi
@@ -167,6 +186,9 @@ RUN_SECRETS="OPENAI_API_KEY=OPENAI_API_KEY:latest,SUPABASE_SERVICE_ROLE_KEY=SUPA
 if [[ "$STRAVA_ENABLED" == "1" ]]; then
   RUN_SECRETS="${RUN_SECRETS},STRAVA_CLIENT_SECRET=STRAVA_CLIENT_SECRET:latest"
 fi
+for _c in $CONNECTORS_ENABLED; do
+  RUN_SECRETS="${RUN_SECRETS},${_c}_CLIENT_SECRET=${_c}_CLIENT_SECRET:latest"
+done
 if [[ "$STRAVA_WEBHOOK_ENABLED" == "1" ]]; then
   RUN_SECRETS="${RUN_SECRETS},STRAVA_WEBHOOK_VERIFY_TOKEN=STRAVA_WEBHOOK_VERIFY_TOKEN:latest"
 fi

@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`035`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`036`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,13 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 129. Connectors (Garmin, COROS): provider calls are untested against the real services
+
+- `/settings/connectors` lists Garmin, COROS (generic framework in `lib/integrations/connectors/`, one `ConnectorProvider` per file, routes under the dynamic `api/integrations/[provider]/`) and Strava (own code, static `api/integrations/strava/*` routes win over the dynamic segment). Tokens live in `connector_connections` (migration 036, encrypted, token columns not readable by the anon / authenticated key). Setup for deployers: `docs/connectors.md`.
+- Both providers deliver FIT files: import = `parseFit` + `insertNormalizedActivity` with `source` and `external_id` `<provider>_<id>`.
+- NOT verified against real Garmin / COROS servers (no partner keys): URLs and response shapes come from public docs. If the first real connect fails, fix `garmin.ts` / `coros.ts` only; the unit tests mock `fetch`, so update their fixtures with the real response.
+- e2e: `GARMIN_CLIENT_ID/SECRET` are set and `COROS_*` empty in `playwright.config.ts` on purpose (one configured, one "not set up" state). The stub returns a Garmin connection for tokens starting `e2e-conn-garmin`.
 
 ### 128. Plan e2e fixtures depend on the weekday: a test that runs the day Sync or changes state needs its own token
 

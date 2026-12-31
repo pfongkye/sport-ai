@@ -14,11 +14,11 @@ export const runtime = 'nodejs'
  * GET /api/integrations/strava/callback
  * Strava redirects here after the consent screen. We verify the CSRF state
  * cookie, exchange the code for tokens, store them encrypted, and bounce the
- * user back to Settings.
+ * user back to Settings > Connectors.
  */
 export async function GET(request: Request) {
   const origin = resolvePublicOrigin(request)
-  const settingsUrl = (status: string) => `${origin}/settings?strava=${status}`
+  const settingsUrl = (status: string) => `${origin}/settings/connectors?strava=${status}`
 
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
