@@ -1,4 +1,6 @@
-import type { NutritionDayType, RecipeMacros, RecipeMealSlot } from './types'
+import { dailyMacroRanges, type FormulaId, type NumberRange, type TrainingLoad } from '@/lib/athlete/formulas'
+import { METRIC_BOUNDS } from '@/lib/athlete/validate'
+import type { NutritionDayType, RecipeMealSlot } from './types'
 
 export interface DaySession {
   sport_type: string
@@ -55,32 +57,88 @@ export function classifyDayType(
   return 'easy'
 }
 
-export const DEFAULT_WEIGHT_KG = 70
-const MIN_WEIGHT_KG = 35
-const MAX_WEIGHT_KG = 200
-
-/** Daily grams per kg of body weight. Fat is the same for every day type. */
-const G_PER_KG: Record<NutritionDayType, { carbs: number; protein: number; fat: number }> = {
-  rest: { carbs: 3, protein: 1.6, fat: 1 },
-  easy: { carbs: 5, protein: 1.6, fat: 1 },
-  quality: { carbs: 6, protein: 1.7, fat: 1 },
-  long: { carbs: 8, protein: 1.7, fat: 1 },
-  strength: { carbs: 4, protein: 2, fat: 1 },
+/**
+ * ACSM/AND/DC 2016 training load (Table 2 row) for each day type. The classifier above sets the
+ * durations, so the mapping follows them:
+ * - rest: no session, "light" (3-5 g/kg).
+ * - easy: no session reaches the long threshold (run under 75 min, cycle under 120 min) and the day
+ *   totals under 150 min, so the usual easy day is about 1 h of training: "moderate" (5-7 g/kg).
+ * - strength: a gym session is about 1 h: "moderate" (5-7 g/kg).
+ * - quality: tempo, intervals, zone 4+ or football, 1-2.5 h in total: "high" (6-10 g/kg, 1-3 h/day).
+ * - long: a long session (75 min run, 120 min ride) or 150 min or more in the day: "high"
+ *   (1-3 h/day). The classifier does not tell a 3 h day from a 5 h day, so "very_high"
+ *   (more than 4-5 h/day) is never chosen from the day type.
+ * The table gives a range per row, so a day near either end of its row still falls inside it.
+ */
+export const DAY_TYPE_LOAD: Record<NutritionDayType, TrainingLoad> = {
+  rest: 'light',
+  easy: 'moderate',
+  quality: 'high',
+  long: 'high',
+  strength: 'moderate',
 }
 
-export function dailyTargets(dayType: NutritionDayType, weightKg?: number | null): RecipeMacros {
-  const w =
-    typeof weightKg === 'number' &&
+const WEIGHT_BOUNDS = METRIC_BOUNDS.weight_kg
+
+/** The weight when it is a usable number inside the stored-weight bounds, otherwise null. No default is invented. */
+export function usableWeightKg(weightKg: number | null | undefined): number | null {
+  return typeof weightKg === 'number' &&
     Number.isFinite(weightKg) &&
-    weightKg >= MIN_WEIGHT_KG &&
-    weightKg <= MAX_WEIGHT_KG
-      ? weightKg
-      : DEFAULT_WEIGHT_KG
-  const g = G_PER_KG[dayType]
-  const carbs = Math.round(g.carbs * w)
-  const protein = Math.round(g.protein * w)
-  const fat = Math.round(g.fat * w)
-  return { kcal: carbs * 4 + protein * 4 + fat * 9, protein_g: protein, carbs_g: carbs, fat_g: fat }
+    weightKg >= WEIGHT_BOUNDS.min &&
+    weightKg <= WEIGHT_BOUNDS.max
+    ? weightKg
+    : null
+}
+
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
+const scale = (r: NumberRange, k: number, d = 1): NumberRange => ({
+  min: round(r.min * k, d),
+  max: round(r.max * k, d),
+})
+
+/** A macronutrient range: g/kg always, grams only when the weight is known. */
+export interface MacroRange {
+  perKg: NumberRange
+  grams: NumberRange | null
+}
+
+export interface DailyTargets {
+  dayType: NutritionDayType
+  load: TrainingLoad
+  /** Current weight used for the grams, or null when it is unknown or unusable. */
+  weightKg: number | null
+  carbs: MacroRange
+  protein: MacroRange
+  /** Fat is a share of energy. Grams need a total energy figure, which the app does not have. */
+  fatPctOfEnergy: NumberRange
+  formulaId: FormulaId
+  source: string
+}
+
+/**
+ * Suggested daily ranges for a day type (Req 3.3, 3.6): carbohydrate by training load, protein
+ * 1.2-2.0 g/kg, fat 20-35% of energy. Without a usable weight the grams are null and only the g/kg
+ * ranges are given. Never falls back to a guessed weight.
+ */
+export function dailyTargets(
+  dayType: NutritionDayType,
+  weightKg?: number | null
+): DailyTargets {
+  const load = DAY_TYPE_LOAD[dayType]
+  const w = usableWeightKg(weightKg)
+  // Weight 1 gives the per-kg table itself, so the ranges live only in lib/athlete/formulas.ts.
+  const perKg = dailyMacroRanges(1, load)!
+  const withWeight = w === null ? null : dailyMacroRanges(w, load)
+  return {
+    dayType,
+    load,
+    weightKg: w,
+    carbs: { perKg: perKg.perKg.carbs, grams: withWeight?.carbsG ?? null },
+    protein: { perKg: perKg.perKg.protein, grams: withWeight?.proteinG ?? null },
+    fatPctOfEnergy: perKg.fatPctOfEnergy,
+    formulaId: perKg.formulaId,
+    source: perKg.source,
+  }
 }
 
 /** Share of the daily macros eaten in each timing slot. Missing slot = not used that day. */
@@ -95,10 +153,16 @@ const SLOT_SHARE: Record<NutritionDayType, Partial<Record<RecipeMealSlot, number
 export interface SlotTarget {
   slot: RecipeMealSlot
   share: number
-  macros: RecipeMacros
+  carbs: MacroRange
+  protein: MacroRange
 }
 
-/** Fueling plan for a day: one target per used timing slot, in pre/during/post/main order. */
+const scaleMacro = (m: MacroRange, share: number): MacroRange => ({
+  perKg: scale(m.perKg, share, 2),
+  grams: m.grams ? scale(m.grams, share, 1) : null,
+})
+
+/** Fueling plan for a day: one range per used timing slot, in pre/during/post/main order. */
 export function slotTargets(dayType: NutritionDayType, weightKg?: number | null): SlotTarget[] {
   const daily = dailyTargets(dayType, weightKg)
   const order: RecipeMealSlot[] = ['pre', 'during', 'post', 'main']
@@ -106,16 +170,19 @@ export function slotTargets(dayType: NutritionDayType, weightKg?: number | null)
     const share = SLOT_SHARE[dayType][slot]
     if (!share) return []
     return [
-      {
-        slot,
-        share,
-        macros: {
-          kcal: Math.round(daily.kcal * share),
-          protein_g: Math.round(daily.protein_g * share),
-          carbs_g: Math.round(daily.carbs_g * share),
-          fat_g: Math.round(daily.fat_g * share),
-        },
-      },
+      { slot, share, carbs: scaleMacro(daily.carbs, share), protein: scaleMacro(daily.protein, share) },
     ]
   })
+}
+
+/**
+ * Centre of a slot's gram ranges. Used only to rank recipes by closeness, never shown as a target.
+ * Null when the weight is unknown: ranking then ignores macro closeness.
+ */
+export function rankingTarget(slot: SlotTarget): { carbs_g: number; protein_g: number } | null {
+  if (!slot.carbs.grams || !slot.protein.grams) return null
+  return {
+    carbs_g: (slot.carbs.grams.min + slot.carbs.grams.max) / 2,
+    protein_g: (slot.protein.grams.min + slot.protein.grams.max) / 2,
+  }
 }

@@ -70,6 +70,8 @@ export default async function NutritionPage() {
     props = {
       dayType: fueling.dayType,
       daily: fueling.daily,
+      duringExercise: fueling.duringExercise,
+      hydration: fueling.hydration,
       timeline: recs.map((r) => ({ slot: r.slot, target: r.target, card: r.card })),
       recipes,
       favorites,

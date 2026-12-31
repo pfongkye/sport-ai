@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   fit,
+  macroFit,
   freshnessPenalty,
   isExcluded,
   likeMultiplier,
@@ -36,6 +37,22 @@ const ctx = (over: Partial<RankingContext> = {}): RankingContext => ({
   target,
   preferences: DEFAULT_PREFERENCES,
   ...over,
+})
+
+describe('macroFit with no or partial target', () => {
+  it('is neutral with no target, so an unknown weight cannot favour a recipe by size', () => {
+    expect(macroFit(target, null)).toBe(1)
+    expect(macroFit({ ...target, kcal: 5000, carbs_g: 900 }, null)).toBe(1)
+    expect(macroFit(target, {})).toBe(1)
+  })
+  it('counts only the fields given', () => {
+    expect(macroFit(target, { carbs_g: 90, protein_g: 30 })).toBe(1)
+    expect(macroFit({ ...target, carbs_g: 45 }, { carbs_g: 90 })).toBeCloseTo(0.5, 5)
+  })
+  it('fit without a target depends on the day type only', () => {
+    const big = recipe('big', { macros: { kcal: 3000, protein_g: 5, carbs_g: 500, fat_g: 10 } })
+    expect(fit(big, ctx({ target: null }))).toBe(fit(recipe('a'), ctx({ target: null })))
+  })
 })
 
 describe('fit', () => {

@@ -1,14 +1,16 @@
 'use client'
 
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
+import type { DailyTargets, SlotTarget } from '@/lib/nutrition/day-type'
+import { formatRange } from '@/lib/nutrition/format'
 import type { NutritionDayType, RecipeMacros, RecipeMealSlot } from '@/lib/nutrition/types'
 import { Card, CardContent } from '@/components/ui/card'
-import { MacroRings } from './macro-rings'
+import { TargetsCard } from './targets-card'
 
 export interface TimelineSlot {
   slot: RecipeMealSlot
-  target: RecipeMacros
+  target: SlotTarget
 }
 
 export function TodayHero({
@@ -20,9 +22,10 @@ export function TodayHero({
   dayType: NutritionDayType
   timeline: TimelineSlot[]
   planned: RecipeMacros
-  daily: RecipeMacros
+  daily: DailyTargets
 }) {
   const t = useT()
+  const locale = useLocale()
   return (
     <Card className="overflow-hidden">
       <CardContent className="space-y-4 p-4">
@@ -51,15 +54,21 @@ export function TodayHero({
                 <p className="truncate text-xs font-medium text-[var(--foreground)]">
                   {t(`nutrition.slot.${s.slot}` as DictKey)}
                 </p>
-                <p className="text-[11px] text-[var(--muted-foreground)]">
-                  {Math.round(s.target.kcal)} {t('nutrition.unit.kcal')}
+                <p className="break-words text-[11px] text-[var(--muted-foreground)]" data-testid={`slot-range-${s.slot}`}>
+                  {s.target.carbs.grams
+                    ? t('nutrition.targets.slotCarbs', {
+                        range: t('nutrition.targets.rangeG', { range: formatRange(s.target.carbs.grams, locale, true) }),
+                      })
+                    : t('nutrition.targets.slotCarbs', {
+                        range: t('nutrition.targets.rangeGKg', { range: formatRange(s.target.carbs.perKg, locale) }),
+                      })}
                 </p>
               </li>
             ))}
           </ol>
         </div>
 
-        <MacroRings planned={planned} target={daily} />
+        <TargetsCard daily={daily} planned={planned} />
       </CardContent>
     </Card>
   )

@@ -1,0 +1,204 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test'
+import { signIn } from './support/auth'
+import { mockBrowserApis } from './support/mock-api'
+import { expectNoHorizontalOverflow } from './support/layout'
+
+// Phase 2 nutrition targets (spec athlete-profile-body-map, Req 3.3-3.6, 9).
+// Tokens: `e2e-nutrition-` has a 110 min long run today and no weight. `-weight-` sets profiles.weight_kg to 72.
+// `-ride-` adds a 3 h ride. Each test has its own token per project and language, so none shares state.
+const SHOTS = 'docs/pr-screenshots/nutrition-targets'
+const style = 'nextjs-portal { display: none !important }'
+
+type Lang = 'en' | 'fr'
+type Mode = 'weight' | 'noweight' | 'ride'
+
+async function open(page: Page, context: BrowserContext, baseURL: string, project: string, lang: Lang, mode: Mode, test_: string) {
+  const flags = mode === 'weight' ? 'weight-' : mode === 'ride' ? 'weight-ride-' : ''
+  await signIn(context, baseURL, `e2e-nutrition-${flags}targets-${test_}-${project}-${lang}`)
+  await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
+  await mockBrowserApis(page)
+  await page.goto('/nutrition')
+  await expect(page.getByTestId('nutrition-targets')).toBeVisible()
+}
+
+// Screenshots are committed for one phone and the desktop viewport.
+const shoot = async (page: Page, project: string, lang: Lang, name: string, target?: ReturnType<Page['getByTestId']>) => {
+  if (project === 'mobile-390x844') return
+  const path = `../${SHOTS}/${project}-${name}-${lang}.png`
+  if (target) {
+    await target.scrollIntoViewIfNeeded()
+    await target.screenshot({ path, style })
+  } else {
+    await page.screenshot({ path, style, fullPage: true })
+  }
+}
+
+const T = {
+  en: {
+    carbs: 'Suggested: 432–720 g a day (6–10 g/kg)',
+    protein: 'Suggested: 86–144 g a day (1.2–2 g/kg)',
+    carbsKg: 'Suggested: 6–10 g/kg a day',
+    proteinKg: 'Suggested: 1.2–2 g/kg a day',
+    fat: 'Typical range: 20–35 % of energy',
+    slotCarbs: '65–108 g carbs',
+    slotCarbsKg: '0.9–1.5 g/kg carbs',
+    prompt: 'Add your weight to see grams',
+    link: 'Add your weight in Settings',
+    how: 'Formula and source',
+    estimate: 'Estimate: Daily carbohydrate, protein and fat ranges by training load',
+    inputs: 'Inputs: Long day, high training, 1–3 h a day, weight 72 kg.',
+    inputsNoWeight: 'weight not set.',
+    note: 'General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach.',
+    duringRun: 'Run, 1 h 50 min',
+    duringRunText: 'Typical range: 30–60 g of carbohydrate per hour.',
+    duringRide: 'Cycle, 3 h',
+    duringRideText: 'Up to 90 g of carbohydrate per hour, from several types (glucose and fructose).',
+    hydrationDuring: 'drink to keep body weight loss under 2 %. Typical intake is 0.4–0.8 L per hour.',
+    hydrationBefore: 'typical range 5–10 ml per kg of body weight.',
+    hydrationMl: 'That is 360–720 ml for 72 kg.',
+    hydrationNoWeight: 'Add your weight in Settings to see millilitres.',
+    hydrationAfter: 'typical range 125–150 % of the fluid lost.',
+    limit: 'Do not drink more than you sweat. Over-drinking can cause hyponatraemia',
+    sweat: 'Each kilogram lost is about 1 litre of fluid.',
+  },
+  fr: {
+    carbs: 'Suggéré : 432–720 g par jour (6–10 g/kg)',
+    protein: 'Suggéré : 86–144 g par jour (1,2–2 g/kg)',
+    carbsKg: 'Suggéré : 6–10 g/kg par jour',
+    proteinKg: 'Suggéré : 1,2–2 g/kg par jour',
+    fat: 'Plage habituelle : 20–35 % de l’énergie',
+    slotCarbs: '65–108 g de glucides',
+    slotCarbsKg: '0,9–1,5 g/kg de glucides',
+    prompt: 'Ajoutez votre poids pour voir les grammes',
+    link: 'Ajouter votre poids dans les réglages',
+    how: 'Formule et source',
+    estimate: 'Estimation : Plages quotidiennes de glucides, protéines et lipides selon la charge d’entraînement',
+    inputs: 'Données : Jour long, entraînement soutenu, 1 à 3 h par jour, poids 72 kg.',
+    inputsNoWeight: 'poids non renseigné.',
+    note: 'Recommandation générale issue de recommandations publiées. Elle ne remplace pas l’avis d’un diététicien, d’un médecin ou d’un coach.',
+    duringRun: 'Course, 1 h 50 min',
+    duringRunText: 'Plage habituelle : 30 à 60 g de glucides par heure.',
+    duringRide: 'Vélo, 3 h',
+    duringRideText: 'Jusqu’à 90 g de glucides par heure, de plusieurs types (glucose et fructose).',
+    hydrationDuring: 'boire pour limiter la perte de poids corporel à moins de 2 %. Apport habituel : 0,4–0,8 L par heure.',
+    hydrationBefore: 'plage habituelle de 5–10 ml par kg de poids corporel.',
+    hydrationMl: 'Soit 360–720 ml pour 72 kg.',
+    hydrationNoWeight: 'Ajoutez votre poids dans les réglages pour voir les millilitres.',
+    hydrationAfter: 'plage habituelle de 125–150 % du liquide perdu.',
+    limit: 'Ne buvez pas plus que vous ne transpirez. Boire trop peut provoquer une hyponatrémie',
+    sweat: 'Chaque kilogramme perdu correspond à environ 1 litre de liquide.',
+  },
+} as const
+
+for (const lang of ['en', 'fr'] as const) {
+  const s = T[lang]
+  test.describe(lang, () => {
+    test('with a weight: every target is a range in grams and in g/kg, labelled suggested', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'weight', 'w')
+      const targets = page.getByTestId('nutrition-targets')
+      await expect(targets.getByTestId('target-carbs')).toContainText(s.carbs)
+      await expect(targets.getByTestId('target-protein')).toContainText(s.protein)
+      await expect(targets.getByTestId('target-fat')).toContainText(s.fat)
+      await expect(targets.getByTestId('no-weight-prompt')).toHaveCount(0)
+      // Per-slot carbs range: the main meal is 50% of a long day's 432–720 g, so 216–360 g; pre is 15%.
+      await expect(page.getByTestId('slot-range-pre')).toContainText(lang === 'fr' ? '65–108 g de glucides' : '65–108 g carbs')
+      await expect(page.getByTestId('slot-range-main')).toContainText(lang === 'fr' ? '216–360 g de glucides' : '216–360 g carbs')
+      // No single figure: no calorie target and no "left" count anywhere on the page.
+      const text = await page.locator('main').innerText()
+      expect(text).not.toMatch(/\bkcal left\b|restant/)
+      expect(text).not.toMatch(/your target|you must|votre objectif est|vous devez/i)
+      await expect(targets).toContainText(s.note)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'with-weight')
+    })
+
+    test('no weight: g/kg ranges and a link to Settings, never grams from a guessed weight', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'noweight', 'n')
+      const targets = page.getByTestId('nutrition-targets')
+      await expect(targets.getByTestId('target-carbs')).toContainText(s.carbsKg)
+      await expect(targets.getByTestId('target-protein')).toContainText(s.proteinKg)
+      const prompt = targets.getByTestId('no-weight-prompt')
+      await expect(prompt).toContainText(s.prompt)
+      await expect(prompt.getByRole('link', { name: s.link })).toHaveAttribute('href', '/settings#athlete-parameters-title')
+      await expect(page.getByTestId('slot-range-pre')).toContainText(s.slotCarbsKg)
+      // No gram range anywhere in the targets (a number range followed by g but not g/kg), and no planned-picks line.
+      expect(await targets.innerText()).not.toMatch(/\d[–-]\d+(?:[.,]\d)?\s*g(?!\/)/)
+      await expect(targets).not.toContainText(lang === 'fr' ? 'Recettes du jour' : 'Today’s picks')
+      await expect(page.getByTestId('slot-range-main')).not.toContainText(/\d\s*g(?!\/)/)
+      await expect(page.getByTestId('hydration-before-ml')).toHaveCount(0)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'no-weight')
+    })
+
+    test('the formula and source open in a disclosure', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'weight', 's')
+      const disclosure = page.getByTestId('targets-source')
+      const body = disclosure.locator('div')
+      await expect(body).toBeHidden()
+      await disclosure.getByText(s.how).click()
+      await expect(body).toBeVisible()
+      await expect(body).toContainText(s.estimate)
+      await expect(body).toContainText(s.inputs)
+      await expect(body).toContainText('Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-28')
+      await expect(body).toContainText('doi:10.1016/j.jand.2015.12.006')
+      // Keyboard: the summary toggles with Enter.
+      await disclosure.locator('summary').focus()
+      await page.keyboard.press('Enter')
+      await expect(body).toBeHidden()
+      await page.keyboard.press('Enter')
+      await expect(body).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'source-open', page.getByTestId('nutrition-targets'))
+    })
+
+    test('no weight: the disclosure says the weight is not set', async ({ page, context, baseURL }, testInfo) => {
+      await open(page, context, baseURL!, testInfo.project.name, lang, 'noweight', 'ns')
+      const disclosure = page.getByTestId('targets-source')
+      await disclosure.getByText(s.how).click()
+      await expect(disclosure).toContainText(s.inputsNoWeight)
+    })
+
+    test('a long-session day lists carbohydrate per hour for each planned session over 60 minutes', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'ride', 'r')
+      const during = page.getByTestId('during-exercise')
+      await expect(during.getByTestId('during-session')).toHaveCount(2)
+      const run = during.getByTestId('during-session').filter({ hasText: s.duringRun })
+      await expect(run).toContainText(s.duringRunText)
+      await expect(run).toHaveAttribute('data-band', 'moderate')
+      const ride = during.getByTestId('during-session').filter({ hasText: s.duringRide })
+      await expect(ride).toContainText(s.duringRideText)
+      await expect(ride).toHaveAttribute('data-band', 'high')
+      await expect(during).toContainText('ACSM/AND/DC')
+      await expect(during).toContainText(s.note)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'during-exercise', during)
+    })
+
+    test('hydration: typical ranges, millilitres from the weight, sweat-rate method and the over-drinking warning', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'weight', 'h')
+      const h = page.getByTestId('hydration-guide')
+      await expect(h.getByTestId('hydration-during')).toContainText(s.hydrationDuring)
+      await expect(h.getByTestId('hydration-before')).toContainText(s.hydrationBefore)
+      await expect(h.getByTestId('hydration-before-ml')).toHaveText(s.hydrationMl)
+      await expect(h.getByTestId('hydration-after')).toContainText(s.hydrationAfter)
+      await expect(h.getByTestId('hydration-limit')).toContainText(s.limit)
+      await expect(h).toContainText(s.sweat)
+      await expect(h).toContainText('ACSM/AND/DC')
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'hydration', h)
+    })
+
+    test('hydration without a weight has no millilitres and links to Settings', async ({ page, context, baseURL }, testInfo) => {
+      await open(page, context, baseURL!, testInfo.project.name, lang, 'noweight', 'hn')
+      const h = page.getByTestId('hydration-guide')
+      await expect(h.getByTestId('hydration-before')).toContainText(s.hydrationBefore)
+      await expect(h.getByTestId('hydration-before-ml')).toHaveCount(0)
+      await expect(h.getByRole('link', { name: s.hydrationNoWeight })).toHaveAttribute('href', '/settings#athlete-parameters-title')
+    })
+  })
+}

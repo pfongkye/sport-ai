@@ -10,6 +10,7 @@ const CHECKED_PREFIXES = [
   'athleteSettings.',
   'accountDelete.',
   'energyAvailability.',
+  'nutrition.',
 ]
 
 const dictionaries = { en, fr }

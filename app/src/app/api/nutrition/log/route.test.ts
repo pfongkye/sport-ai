@@ -119,12 +119,14 @@ describe('GET /api/nutrition/log', () => {
     authUser = null
     expect((await GET(get())).status).toBe(401)
   })
-  it('returns the day logs, totals and remaining vs target', async () => {
+  it('returns the day logs, totals and the position against the suggested ranges', async () => {
     current = makeNutritionFake({ nutrition_logs: [row({}), row({ id: 'b', user_id: 'other' }), row({ id: 'c', local_date: '2025-06-03' })] })
     const body = await (await GET(get('?date=2025-06-02'))).json()
     expect(body.logs).toHaveLength(1)
     expect(body.totals).toMatchObject({ kcal: 500, protein_g: 30 })
-    expect(body.progress.remaining.kcal).toBe(body.progress.target.kcal - 500)
+    expect(body.progress.weightKg).toBeNull()
+    expect(body.progress.daily.carbs.grams).toBeNull()
+    expect(body.progress.position).toEqual({ carbs: null, protein: null })
     const main = body.progress.slots.find((s: { slot: string }) => s.slot === 'main')
     expect(main.intake.kcal).toBe(500)
   })

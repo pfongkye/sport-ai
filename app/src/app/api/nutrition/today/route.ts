@@ -47,7 +47,10 @@ export async function GET() {
     return NextResponse.json({
       date: f.date,
       dayType: f.dayType,
+      weightKg: f.weightKg,
       daily: f.daily,
+      duringExercise: f.duringExercise,
+      hydration: f.hydration,
       timeline: recs.map((r) => ({ slot: r.slot, target: r.target, recipe: r.card })),
     })
   } catch (e) {

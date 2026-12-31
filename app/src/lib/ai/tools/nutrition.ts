@@ -81,7 +81,7 @@ export function buildNutritionTools(
   const getDayFuelingTarget = createTool({
     id: 'getDayFuelingTarget',
     description:
-      "Get the athlete's fueling plan for a day: day type (rest/easy/quality/long/strength) derived from the planned sessions, daily kcal/carb/protein/fat targets and the per-slot targets (pre/during/post/main), plus dietary preferences. Defaults to today.",
+      "Get the athlete's fueling plan for a day: day type (rest/easy/quality/long/strength) derived from the planned sessions, the suggested daily ranges (carbohydrate and protein in g/kg, plus grams when the weight is known; fat as % of energy) with their source, the per-slot ranges (pre/during/post/main), carbohydrate per hour for planned sessions over 60 min, typical hydration ranges, plus dietary preferences. These are ranges from published guidelines, not exact targets. When weightKnown is false, give the g/kg ranges, say the weight is unknown and never convert them to grams. Defaults to today.",
     inputSchema: z.object({
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),
@@ -91,8 +91,22 @@ export function buildNutritionTools(
       return {
         date: f.date,
         dayType: f.dayType,
-        daily: f.daily,
-        slots: f.slots.map((s) => ({ slot: s.slot, macros: s.macros })),
+        trainingLoad: f.daily.load,
+        weightKnown: f.weightKg !== null,
+        weightKg: f.weightKg,
+        dailyRanges: {
+          carbs: f.daily.carbs,
+          protein: f.daily.protein,
+          fatPctOfEnergy: f.daily.fatPctOfEnergy,
+          source: f.daily.source,
+        },
+        slots: f.slots.map((s) => ({ slot: s.slot, share: s.share, carbs: s.carbs, protein: s.protein })),
+        duringExercise: f.duringExercise,
+        hydration: f.hydration,
+        note:
+          f.weightKg === null
+            ? 'The athlete has not entered a weight. Ranges are per kg only. Do not convert them to grams and do not assume a weight. Say the weight is unknown and suggest adding it in Settings.'
+            : 'Suggested, typical ranges from published guidelines, not exact targets.',
         preferences: f.preferences,
       }
     },
@@ -182,7 +196,7 @@ export function buildNutritionTools(
   const getIntakeSoFar = createTool({
     id: 'getIntakeSoFar',
     description:
-      "What the athlete has logged for a day versus their targets: intake totals, the daily target and what remains (kcal, protein, carbs, fat), per slot too. Negative remaining means over target. totals.unmatched > 0 means some logged foods had no macros, so intake is a lower bound. Defaults to today.",
+      "What the athlete has logged for a day versus the suggested ranges: intake totals, the daily ranges (g/kg, grams when the weight is known), where carbs and protein sit against the gram range (below, within, above), the share of energy from fat, per slot too. There is no single target and no calorie target. When weightKg is null there are no gram ranges: say the weight is unknown, never convert to grams. totals.unmatched > 0 means some logged foods had no macros, so intake is a lower bound. Defaults to today.",
     inputSchema: z.object({
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),

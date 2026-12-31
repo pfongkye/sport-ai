@@ -10,17 +10,63 @@ import { computeItemMacros } from '@/lib/nutrition/food-composition'
 type Exec = (input: unknown) => Promise<Record<string, unknown>>
 const run = (tool: unknown, input: unknown) => (tool as { execute: Exec }).execute(input)
 
+interface Rng {
+  min: number
+  max: number
+}
+interface MacroRange {
+  perKg: Rng
+  grams: Rng | null
+}
+interface FuelOut {
+  dayType: string
+  trainingLoad: string
+  weightKnown: boolean
+  weightKg: number | null
+  dailyRanges: { carbs: MacroRange; protein: MacroRange }
+  slots: Array<{ carbs: MacroRange }>
+  duringExercise: Array<{ carbs: { band: string } }>
+  hydration: { beforeMl: Rng | null }
+  note: string
+}
+interface IntakeOut {
+  weightKg: number | null
+  daily: { carbs: MacroRange }
+  position: unknown
+  slots: Array<{ position: unknown }>
+}
+
 describe('nutrition tools', () => {
-  it('getDayFuelingTarget returns day type and slot targets', async () => {
-    const fake = makeNutritionFake({
-      planned_sessions: [
-        { user_id: 'u1', scheduled_date: '2025-06-02', sport_type: 'run', session_type: 'tempo', target_duration_s: 3000, status: 'pending' },
-      ],
-    })
+  const tempo = { user_id: 'u1', scheduled_date: '2025-06-02', sport_type: 'run', session_type: 'tempo', target_duration_s: 3000, status: 'pending' }
+  const longRide = { user_id: 'u1', scheduled_date: '2025-06-02', sport_type: 'cycle', session_type: 'long ride', target_duration_s: 10800, status: 'pending' }
+
+  it('getDayFuelingTarget returns the day type and slot ranges in grams for a known weight', async () => {
+    const fake = makeNutritionFake({ planned_sessions: [tempo, longRide], profiles: [{ id: 'u1', weight_kg: 70 }] })
     const t = buildNutritionTools(fake.client, 'u1')
-    const out = await run(t.getDayFuelingTarget, { date: '2025-06-02' })
+    const out = (await run(t.getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
+    expect(out.dayType).toBe('long')
+    expect(out.trainingLoad).toBe('high')
+    expect(out.weightKnown).toBe(true)
+    expect(out.dailyRanges.carbs.perKg).toEqual({ min: 6, max: 10 })
+    expect(out.dailyRanges.carbs.grams).toEqual({ min: 420, max: 700 })
+    expect(out.slots.length).toBeGreaterThan(1)
+    expect(out.duringExercise.map((x) => x.carbs.band)).toEqual(['high'])
+    expect(out.hydration.beforeMl).toEqual({ min: 350, max: 700 })
+  })
+
+  it('getDayFuelingTarget with no weight gives g/kg ranges, no grams, and says the weight is unknown', async () => {
+    const fake = makeNutritionFake({ planned_sessions: [tempo] })
+    const t = buildNutritionTools(fake.client, 'u1')
+    const out = (await run(t.getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
     expect(out.dayType).toBe('quality')
-    expect((out.slots as unknown[]).length).toBeGreaterThan(1)
+    expect(out.weightKnown).toBe(false)
+    expect(out.weightKg).toBeNull()
+    expect(out.dailyRanges.carbs).toEqual({ perKg: { min: 6, max: 10 }, grams: null })
+    expect(out.dailyRanges.protein.grams).toBeNull()
+    for (const s of out.slots) expect(s.carbs.grams).toBeNull()
+    expect(out.hydration.beforeMl).toBeNull()
+    expect(out.note).toMatch(/not entered a weight/)
+    expect(out.note).toMatch(/Do not convert/)
   })
 
   it('searchRecipes returns cards in the requested slot and logs suggestions', async () => {
@@ -189,17 +235,37 @@ describe('meal logging tools', () => {
     expect(fake.tables.nutrition_logs ?? []).toHaveLength(0)
   })
 
-  it('getIntakeSoFar returns intake, target and what remains', async () => {
-    const fake = makeNutritionFake({
-      nutrition_logs: [
-        { id: 'a', user_id: 'u1', local_date: '2025-06-02', status: 'confirmed', logged_at: '2025-06-02T12:00:00Z', meal_type: 'lunch', macros: { kcal: 700, protein_g: 40, carbs_g: 80, fat_g: 20, fiber_g: 6 }, items: [] },
-      ],
-    })
+  const lunch = { id: 'a', user_id: 'u1', local_date: '2025-06-02', status: 'confirmed', logged_at: '2025-06-02T12:00:00Z', meal_type: 'lunch', macros: { kcal: 700, protein_g: 40, carbs_g: 80, fat_g: 20, fiber_g: 6 }, items: [] }
+
+  it('getIntakeSoFar compares intake with the gram ranges when the weight is known', async () => {
+    const fake = makeNutritionFake({ nutrition_logs: [lunch], profiles: [{ id: 'u1', weight_kg: 70 }] })
     const out = await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })
-    const o = out as unknown as { target: { kcal: number }; intake: { kcal: number }; remaining: { kcal: number }; meals: number }
+    const o = out as unknown as {
+      daily: { carbs: { grams: { min: number } } }
+      intake: { kcal: number }
+      position: { carbs: { state: string; toMinG: number }; protein: { state: string } }
+      meals: number
+    }
     expect(o.intake.kcal).toBe(700)
-    expect(o.remaining.kcal).toBe(o.target.kcal - 700)
+    expect(o.daily.carbs.grams.min).toBe(210)
+    expect(o.position.carbs).toEqual({ state: 'below', toMinG: 130, overMaxG: 0 })
+    expect(o.position.protein.state).toBe('below')
     expect(o.meals).toBe(1)
+  })
+
+  it('getIntakeSoFar with no weight has no gram ranges and no position', async () => {
+    const fake = makeNutritionFake({ nutrition_logs: [lunch] })
+    const out = (await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })) as unknown as IntakeOut
+    expect(out.weightKg).toBeNull()
+    expect(out.daily.carbs.grams).toBeNull()
+    expect(out.position).toEqual({ carbs: null, protein: null })
+    expect(out.slots.every((s) => JSON.stringify(s.position) === '{"carbs":null,"protein":null}')).toBe(true)
+  })
+
+  it('searchRecipes still returns cards when the weight is unknown (no macro closeness, no guessed grams)', async () => {
+    const fake = makeNutritionFake()
+    const out = await run(buildNutritionTools(fake.client, 'u1').searchRecipes, { date: '2025-06-02', slot: 'main', count: 2 })
+    expect((out.cards as unknown[]).length).toBe(2)
   })
 
   it('the prompt keeps macros tool-only and asks to confirm uncertain portions', () => {
@@ -209,6 +275,14 @@ describe('meal logging tools', () => {
     expect(p).toContain('getIntakeSoFar')
     expect(p).toMatch(/lowConfidence/)
     expect(p).toMatch(/never guess/i)
+  })
+
+  it('the prompt asks for suggested ranges and handles an unknown weight', () => {
+    const p = buildNutritionSystemPrompt({ today: '2025-06-02' })
+    expect(p).toContain('"suggested" or "typical range"')
+    expect(p).toContain('weightKnown is false')
+    expect(p).toContain('Never turn a g/kg range into grams')
+    expect(p).toContain('sweat rate')
   })
 })
 

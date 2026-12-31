@@ -3,14 +3,15 @@
 import { useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { RecipeCard } from '@/lib/nutrition/cards'
-import type { RecipeMacros, RecipeMealSlot } from '@/lib/nutrition/types'
+import type { SlotTarget } from '@/lib/nutrition/day-type'
+import type { RecipeMealSlot } from '@/lib/nutrition/types'
 import { LikeButton } from './like-button'
 import { RecipeArt } from './recipe-art'
 import { localizeWhy } from './why'
 
 export interface SlotEntry {
   slot: RecipeMealSlot
-  target: RecipeMacros
+  target: SlotTarget
   card: RecipeCard | null
 }
 
