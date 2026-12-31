@@ -38,6 +38,12 @@
 //                             email (`acct-<hash>@example.com`, answered by GET /auth/v1/user). `fresh` and `flaky`
 //                             signed in a minute ago, `stale` 11 minutes ago.
 //                             `e2e-acct-admin-<name>` is the fixture admin (ADMIN_EMAILS) with a fresh sign-in.
+//   Settings UI (account-delete-settings.spec.ts) opens pages, and the proxy signs out an email missing from
+//                             allowed_emails (cached 30 s by the app, so a row added during the test is too late). Tokens
+//                             `e2e-acct-<kind>-<project>-ui-<scenario>-<lang>-r<retry>` have their email seeded in allowed_emails
+//                             at start-up, for the scenarios in UI_SCENARIOS, en / fr and retries 0 to 2.
+//   POST /__e2e/acct-reset {token} -> that athlete is not deleted, has not failed yet, and is back in allowed_emails.
+//   GET /rest/v1/<table>?offset=<n>, n > 0 -> [] (the account export reads every table with `.range()` pages).
 //   GET + DELETE /auth/v1/admin/users/:id (auth-js deleteUser reads the user first) -> 200 once for such an athlete, then 404 user_not_found. `flaky` answers 500
 //                             the first time. A deleted athlete's rows are gone: GET / HEAD /rest/v1/<table>?<col>=eq.<id> -> [].
 //   POST /storage/v1/object/list/:bucket, DELETE /storage/v1/object/:bucket -> in-memory objects, one folder level per list
@@ -282,6 +288,17 @@ const hash12 = (t) => {
   for (const ch of t) h = ((h ^ BigInt(ch.charCodeAt(0))) * 0x100000001b3n) & 0xffffffffffffffffn
   return h.toString(16).padStart(16, '0').slice(0, 12)
 }
+// Pages of `e2e-acct-*-ui-*` athletes: the allow-list is on (three fixture emails), so these emails are seeded
+// before the first request. Order of the token parts: see the header ("Settings UI").
+const UI_SCENARIOS = ['default', 'word', 'dialog', 'success', 'stale', 'admin', 'conflict', 'flaky', 'export']
+for (const kind of ['fresh', 'stale', 'flaky'])
+  for (const project of ['mobile-360x800', 'mobile-390x844', 'desktop-1280x800'])
+    for (const scenario of UI_SCENARIOS)
+      for (const lang of ['en', 'fr'])
+        for (const retry of [0, 1, 2])
+          adminRows.allowed_emails.push({
+            email: `acct-${hash12(`e2e-acct-${kind}-${project}-ui-${scenario}-${lang}-r${retry}`)}@example.com`,
+          })
 const acctUser = (token) => {
   const kind = ACCT_TOKEN.exec(token)?.[1]
   if (!kind) return null
@@ -377,6 +394,19 @@ http
         send(res, 200, removed.map((name) => ({ name })))
       })
     }
+    if (p === '/__e2e/acct-reset' && req.method === 'POST') {
+      // Test control: forget that this `e2e-acct-*` athlete failed once or was deleted, and put the email back in
+      // allowed_emails, so a spec can run twice against a stub that is still up (reuseExistingServer).
+      return readJson(req, ({ token = '' }) => {
+        const h = hash12(token)
+        const id = `00000000-0000-4000-8000-${h}`
+        deletedUsers.delete(id)
+        flakyFailed.delete(id)
+        const email = `acct-${h}@example.com`
+        if (!adminRows.allowed_emails.some((r) => r.email === email)) adminRows.allowed_emails.push({ email })
+        send(res, 200, { ok: true })
+      })
+    }
     if (p === '/__e2e/storage') {
       if (req.method === 'POST') {
         return readJson(req, ({ bucket, paths = [] }) => {
@@ -412,6 +442,10 @@ http
         send(res, 200, p.endsWith('encrypt_api_key') ? `enc:${b.key_text}` : String(b.key_enc ?? '').replace(/^enc:/, ''))
       })
       return
+    }
+    if (p.startsWith('/rest/v1/') && req.method === 'GET' && Number(url.searchParams.get('offset')) > 0) {
+      // Pages after the first (`.range()` of the account export) are empty: the fixtures are never longer than one page.
+      return send(res, 200, [])
     }
     if (p.startsWith('/rest/v1/') && (req.method === 'GET' || req.method === 'HEAD')) {
       // The cascade of a deleted athlete: no table has a row for their id any more.

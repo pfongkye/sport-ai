@@ -1354,6 +1354,64 @@ export const en = {
     'An administrator account cannot be deleted here. Ask the owner to remove it from the administrator list first.',
   'api.accountDeleteFailed':
     'Your account could not be fully deleted. Nothing more was removed after the failed step. Try again.',
+  // Delete account section of Settings (spec account-deletion, Req 2 and 7)
+  'accountDelete.title': 'Delete account',
+  'accountDelete.intro':
+    'Deleting your account removes your SportAI account and the data stored with it, right away.',
+  'accountDelete.listTitle': 'What is deleted',
+  'accountDelete.item.profile': 'Your profile and your settings, including your AI provider key',
+  'accountDelete.item.activities': 'Your activities and their uploaded files (FIT, GPX, TCX)',
+  'accountDelete.item.plans': 'Your training plans',
+  'accountDelete.item.chats': 'Your coach conversations',
+  'accountDelete.item.nutrition': 'Your nutrition logs, meal photos and voice recordings',
+  'accountDelete.item.recipes': 'The recipes you created, including the ones you shared with other athletes',
+  'accountDelete.item.health': 'Your health values and your consents',
+  'accountDelete.item.strava': 'The link to your Strava account, and SportAI’s access to it at Strava',
+  'accountDelete.permanent':
+    'Deletion is permanent and cannot be undone. There is no waiting period.',
+  'accountDelete.comeBack':
+    'To use SportAI again you need a new invitation, and the new account starts empty.',
+  'accountDelete.aiNotice':
+    'Requests already sent to your AI provider cannot be recalled by SportAI. The provider’s own retention rules apply.',
+  'accountDelete.export.title': 'Download your data first',
+  'accountDelete.export.body':
+    'The file holds all your data as JSON, with links to your files that work for 15 minutes.',
+  'accountDelete.export.button': 'Download my data',
+  'accountDelete.confirm.title': 'Confirm',
+  'accountDelete.confirm.label': 'Type {word} to confirm',
+  'accountDelete.confirm.hintOff':
+    'The delete button stays disabled until you type {word}. Capital letters do not matter.',
+  'accountDelete.confirm.hintOn': 'The word matches. A last confirmation comes next.',
+  'accountDelete.button': 'Delete my account',
+  'accountDelete.dialog.title': 'Delete your account for good?',
+  'accountDelete.dialog.body':
+    'Your account and all your data are deleted now. This cannot be undone, and coming back needs a new invitation.',
+  'accountDelete.dialog.cancel': 'Cancel',
+  'accountDelete.dialog.confirm': 'Yes, delete everything',
+  'accountDelete.deleting': 'Deleting your account…',
+  'accountDelete.reauth.title': 'Sign in again to continue',
+  'accountDelete.reauth.body':
+    'For your security, deleting an account needs a Google sign-in from the last 10 minutes. Sign in again, and you come back to this section.',
+  'accountDelete.reauth.button': 'Sign in with Google again',
+  'accountDelete.reauth.starting': 'Opening Google…',
+  'accountDelete.reauth.failed': 'The Google sign-in could not start. Try again.',
+  'accountDelete.admin.title': 'This account cannot be deleted here',
+  'accountDelete.admin.body':
+    'An administrator account cannot be deleted here. Ask the owner to remove it from the administrator list first.',
+  'accountDelete.failed.title': 'The deletion did not finish',
+  'accountDelete.failed.body':
+    'It stopped at: {step}. Part of your data may already be deleted. Keep this page open and press Try again: the deletion continues where it stopped.',
+  'accountDelete.failed.generic':
+    'The request did not reach the end. Keep this page open and press Try again.',
+  'accountDelete.failed.retry': 'Try again',
+  'accountDelete.failed.retrying': 'Trying again…',
+  'accountDelete.step.strava': 'revoking the Strava access',
+  'accountDelete.step.webhook_events': 'removing the Strava notifications',
+  'accountDelete.step.storage': 'deleting your files',
+  'accountDelete.step.access_lists': 'removing your access',
+  'accountDelete.step.auth_user': 'deleting your sign-in account',
+  'accountDelete.step.check': 'checking the result',
+  'accountDelete.step.setup': 'starting the deletion',
 } as const
 
 export type DictKey = keyof typeof en

@@ -5,7 +5,7 @@ import { SUPPORTED_LOCALES } from './locales'
 import { BANNED_PHRASES, findBannedPhrases } from './wording'
 
 /** Later screens add their prefix here to get the same Req 9.1 check. */
-const CHECKED_PREFIXES = ['athleteValues.', 'athleteSettings.']
+const CHECKED_PREFIXES = ['athleteValues.', 'athleteSettings.', 'accountDelete.']
 
 const dictionaries = { en, fr }
 
