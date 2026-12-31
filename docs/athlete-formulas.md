@@ -95,6 +95,15 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
 - Status: Confirmed in the primary text for the stand and for the 45 and 30 reference points. Loucks 2011: Confirmed that the paper exists. The IOC consensus statements on RED-S (Mountjoy 2018 and 2023) are Confirmed to exist. Their exact position on thresholds was not read.
 - Limits: the result depends on food logs and on exercise energy, which are both estimates. Body fat is an input with its own error.
 
+### Energy availability from food logs and activities (service)
+
+- Code: `lib/athlete/energy-availability-service.ts`, `GET /api/athlete/energy-availability?days=7` (1 to 28).
+- Window: `days` complete local days ending yesterday. Today is left out because its food log is incomplete. The headline value is the average over the days that have food logs. Days without food logs are unknown, not zero: they are left out with their activities and listed. Every day is also returned. With `days=1` the value is the single day's value.
+- Intake: sum of `macros.kcal` of confirmed `nutrition_logs` of the local day. A log with no numeric kcal (or kcal 0 with every item unmatched) adds nothing and is counted as a log without a calorie value.
+- Exercise energy per activity, first source that applies: (1) sport `run` with a distance: `runningEnergyNet` (net, Margaria); (2) `calories_kcal` and a duration: the device value minus the resting energy of that duration (Katch-McArdle from `restingEnergy`), never below 0, which assumes the device value includes resting energy; (3) otherwise unknown, counted, adds nothing.
+- Inputs: body fat is the latest `body_fat_pct` metric and needs an active `health_data` consent (without it the result is `unavailable` with reason `consent`). Weight is `profiles.weight_kg`, else the latest `weight_kg` metric. Missing body fat, weight or food logs gives `unavailable` with the missing inputs listed.
+- The result carries the reference points, the inputs with their sources and the data-quality counts. It gives no verdict.
+
 ## Daily macronutrient ranges
 
 - Function: `dailyMacroRanges(weightKg, load)`. `load` is one of `light`, `moderate`, `high`, `very_high` (`TRAINING_LOADS`).
