@@ -59,17 +59,24 @@ test('French: nutrition page and title', async ({ page }, testInfo) => {
   await page.screenshot({ path: `e2e-screenshots/${testInfo.project.name}/i18n-fr-nutrition.png`, style })
 })
 
-test('French: settings shows the Strava and home sections and the page title', async ({ page }, testInfo) => {
+test('French: settings shows the connectors link and home section, Connecteurs page shows Strava', async ({ page }, testInfo) => {
   await setFrench(page)
   await page.goto('/settings')
   await expect(page).toHaveTitle('Réglages — SportAI')
-  await expect(page.getByRole('button', { name: 'Connecter Strava' }).or(page.getByRole('link', { name: 'Connecter Strava' }))).toBeVisible()
-  await expect(page.getByText('Importez vos activités depuis Strava', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Gérer les connecteurs/ })).toBeVisible()
+  await expect(page.getByText('Connecter Strava')).toHaveCount(0)
   await expect(page.getByText('Utilisé comme départ par défaut', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enregistrer le domicile' })).toBeVisible()
-  await expect(page.getByText('Connect Strava')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
   const dir = `e2e-screenshots/${testInfo.project.name}`
+  await page.screenshot({ path: `${dir}/i18n-fr-settings.png`, style, fullPage: true })
+
+  await page.goto('/settings/connectors')
+  await expect(page).toHaveTitle('Connecteurs — SportAI')
+  await expect(page.getByRole('button', { name: 'Connecter Strava' }).or(page.getByRole('link', { name: 'Connecter Strava' }))).toBeVisible()
+  await expect(page.getByText('Importez vos activités depuis Strava', { exact: false })).toBeVisible()
+  await expect(page.getByText('Connect Strava')).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
   await page.screenshot({ path: `${dir}/i18n-fr-settings-strava.png`, style, fullPage: true })
 })
 

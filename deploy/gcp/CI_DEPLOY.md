@@ -325,6 +325,7 @@ On github.com, open the repo **`pfongkye/sport-ai`** →
 | `NEXT_PUBLIC_APP_URL` | **required** | `https://sportai-app-xxxx.europe-west1.run.app` | The Cloud Run app URL (auth redirects + Strava callback). Get it after the first deploy. |
 | `ADMIN_EMAILS` | optional | `you@example.com` | GitHub **variable**. Emails (comma-separated) allowed to open the admin portal (`/admin`). **Unset = nobody can.** |
 | `STRAVA_CLIENT_ID` | optional | `123456` | Strava import client id (not sensitive). Only set it if you want Strava enabled — and make sure `STRAVA_CLIENT_SECRET` exists in Secret Manager. |
+| `GARMIN_CLIENT_ID`, `COROS_CLIENT_ID` | optional | `a1b2c3` | Garmin / COROS connector client id (not sensitive). Only set it when the matching `<NAME>_CLIENT_SECRET` exists in Secret Manager with a value. See [docs/connectors.md](../../docs/connectors.md). |
 
 | `APP_URL` | optional | `https://sportai-app-xxxx.europe-west1.run.app` | Base URL the weekly tick calls. Unset: the tick skips. |
 | `CRON_ENABLED` | optional | `true` | Mounts the Secret Manager secret `CRON_SECRET` into Cloud Run on deploy (must exist). Unset: the cron route answers 503. |
@@ -379,7 +380,7 @@ Everything the workflow passes to gcloud is kept identical to
 | Build | Cloud Build, `-f docker/Dockerfile --target runner`, context `app/`, `NEXT_PUBLIC_*` as build args |
 | Deploy flags | `--allow-unauthenticated --port 3000 --cpu 1 --memory 512Mi --min-instances 0 --max-instances 4` |
 | Runtime env | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`, (+`ADMIN_EMAILS`, +`STRAVA_CLIENT_ID` when set) via `^|^` delimiter |
-| Secrets | `OPENAI_API_KEY:latest`, `SUPABASE_SERVICE_ROLE_KEY:latest`, `ORS_API_KEY:latest` (+`STRAVA_CLIENT_SECRET:latest` when Strava enabled) |
+| Secrets | `OPENAI_API_KEY:latest`, `SUPABASE_SERVICE_ROLE_KEY:latest`, `ORS_API_KEY:latest` (+`STRAVA_CLIENT_SECRET:latest` when Strava enabled, +`GARMIN_CLIENT_SECRET:latest` / `COROS_CLIENT_SECRET:latest` when those connectors are enabled) |
 | `SUPABASE_INTERNAL_URL` | intentionally unset |
 
 The one intentional CI improvement: the script uses only `:latest`; CI tags and deploys

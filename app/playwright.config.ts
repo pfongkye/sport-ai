@@ -69,6 +69,11 @@ export default defineConfig({
         // Module access comes from the stub's seeded feature_access rows (e2e@ both, routesonly@ routes, nofeat@ none).
         // Admin portal (/admin). Only the fixture user is an admin; `nofeat@` and `routesonly@` get 404.
         ADMIN_EMAILS: 'e2e@example.com',
+        // Garmin is "configured" (Connect button), COROS is left unset (shows the "not set up" note).
+        GARMIN_CLIENT_ID: 'e2e-garmin-id',
+        GARMIN_CLIENT_SECRET: 'e2e-garmin-secret',
+        COROS_CLIENT_ID: '',
+        COROS_CLIENT_SECRET: '',
         NEXT_TELEMETRY_DISABLED: '1',
         // Never call an image provider from e2e, even when a system key is set in the shell.
         NUTRITION_IMAGES_DISABLED: '1',

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
-import { StravaSettings } from '@/components/strava/strava-settings'
 import { HomeLocationEditor } from '@/components/routes/home-location-editor'
 import { Preferences } from '@/components/settings/preferences'
 import { NutritionPreferences } from '@/components/settings/nutrition-preferences'
@@ -22,25 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('settings.title') }
 }
 
-export default async function SettingsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ strava?: string }>
-}) {
-  const { strava } = await searchParams
+export default async function SettingsPage() {
   const { t } = await getT()
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-
-  const { data: connection } = user
-    ? await supabase
-        .from('strava_connections')
-        .select('athlete_firstname, athlete_lastname, athlete_username, last_synced_at')
-        .eq('user_id', user.id)
-        .maybeSingle()
-    : { data: null }
 
   const { data: profile } = user
     ? await supabase
@@ -127,9 +113,15 @@ export default async function SettingsPage({
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
-          {t('settings.integrations')}
+          {t('settings.connectors')}
         </h2>
-        <StravaSettings initialConnection={connection ?? null} initialStatus={strava} />
+        <Link
+          href="/settings/connectors"
+          className="flex min-h-11 items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm hover:bg-[var(--muted)]"
+        >
+          <span className="text-[var(--muted-foreground)]">{t('settings.connectorsHelp')}</span>
+          <span className="shrink-0 font-medium text-[var(--primary)]">{t('settings.connectorsOpen')} →</span>
+        </Link>
       </section>
 
       <section className="space-y-3">

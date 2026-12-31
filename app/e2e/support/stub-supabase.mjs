@@ -317,6 +317,10 @@ http
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 201)
       let rows = TABLES[table] ?? []
+      // Tokens starting with `e2e-conn-garmin` have a Garmin connector connection (Settings > Connectors).
+      if (table === 'connector_connections' && token.startsWith('e2e-conn-garmin')) {
+        rows = [{ provider: 'garmin', display_name: null, external_user_id: 'garmin-user-1', last_synced_at: '2026-05-02T08:00:00Z' }]
+      }
       if (table === 'user_settings' && state.language) {
         rows = [{ user_id: USER.id, language: state.language, timezone: 'UTC' }]
       }

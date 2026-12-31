@@ -141,7 +141,7 @@ export function StravaImportPanel({ onImported }: { onImported?: (created: numbe
           {t('strava.notConnected')}
         </p>
         <Button asChild>
-          <a href="/settings#integrations">{t('strava.connectInSettings')}</a>
+          <a href="/settings/connectors">{t('strava.connectInSettings')}</a>
         </Button>
       </div>
     )

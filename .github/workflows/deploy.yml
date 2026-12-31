@@ -69,6 +69,10 @@ jobs:
       # Admin portal (/admin). Exact emails. Unset = nobody is an admin (fail closed).
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
+      # Garmin / COROS connectors (optional, docs/connectors.md). CLIENT_ID as plain env; the
+      # matching *_CLIENT_SECRET must exist in Secret Manager.
+      GARMIN_CLIENT_ID: ${{ vars.GARMIN_CLIENT_ID }}
+      COROS_CLIENT_ID: ${{ vars.COROS_CLIENT_ID }}
       # Strava webhook (optional). ENABLED=true mounts the STRAVA_WEBHOOK_VERIFY_TOKEN
       # secret (must exist in Secret Manager). SUBSCRIPTION_ID is the id Strava returns
       # when the subscription is created; once set, events from other ids are rejected.
@@ -176,6 +180,15 @@ jobs:
               echo "Strava webhook ENABLED"
             fi
           fi
+
+          for C in GARMIN COROS; do
+            CID="${C}_CLIENT_ID"
+            if [ -n "${!CID}" ]; then
+              ENV_VARS="${ENV_VARS}|${CID}=${!CID}"
+              RUN_SECRETS="${RUN_SECRETS},${C}_CLIENT_SECRET=${C}_CLIENT_SECRET:latest"
+              echo "${C} connector ENABLED"
+            fi
+          done
 
           if [ "$CRON_ENABLED" = "true" ]; then
             RUN_SECRETS="${RUN_SECRETS},CRON_SECRET=CRON_SECRET:latest"
