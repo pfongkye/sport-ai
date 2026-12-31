@@ -8,7 +8,7 @@
 - [x] Migration `035_athlete_metrics.sql`: profile columns, `health_consents`, `athlete_metrics`, owner RLS, bounds, consent trigger (Req 1, 2, 7.1, 7.4, 7.7).
 - [x] `lib/athlete/formulas.ts` and tests against published values (Req 8.2). For the Daniels-Gilbert race-equivalence equations, test five spot values (for example VDOT 50 gives a 5 km near 19:57 and a marathon near 3:10:49) with a 0.3% tolerance. Do not copy the published table into the repo (Req 10.2).
 - [x] `lib/athlete/validate.ts`: bounds and 10% deviation rule, with tests (Req 2.5, 2.6).
-- [ ] `lib/athlete/metrics.ts` and `observed-hr.ts` (Req 2.1–2.3).
+- [x] `lib/athlete/metrics.ts` and `observed-hr.ts` (Req 2.1–2.3).
 - [ ] API `/api/athlete/metrics` with server-side deviation check.
 - [ ] Settings UI: parameters form, source badges, deviation dialog, HR zones, consent screen (fr/en).
 - [ ] `docs/athlete-formulas.md` with references and limits (Req 8.1).
