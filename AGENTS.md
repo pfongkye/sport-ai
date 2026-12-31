@@ -24,6 +24,21 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 130. e2e stub and service role; deleteUser reads first; explicit columns; Strava token grant
+
+- e2e stub: every service-role request carries the same key (`e2e-service-key`), so per-token state cannot tell which athlete a service-role write is for. Give each test token its own user id from `/auth/v1/user` and read the `user_id` from the body or the `eq` filter. The stub applies only `eq`, `in` and `is.null` filters.
+- `auth.admin.deleteUser` (auth-js 2.121) sends `GET /admin/users/:id` before the `DELETE`. "User not found" comes from that GET. A stub or mock must answer both.
+- Always list columns in selects. Since 025 a `select('*')` with the cookie client fails on `user_settings`, and an explicit list that includes a column without a grant (for example `weekly_agent_runs.last_error`) fails with 42501.
+- `strava_connections` (011) never had its table-level SELECT revoked, so the cookie client can read `access_token_enc` and `refresh_token_enc` of the athlete's own row (encrypted, owner only). Only explicit column lists keep them out today. To close with a column-grant migration.
+- `Database` in `types/database.ts` has no `strava_connections`, `recipes`, `recipe_*` or `user_nutrition_preferences`. Code reading them uses the untyped client, so the column lists are the contract.
+
+### 129. Athlete metrics (035): server-only writes, two meanings of weight, fakes must project columns
+
+- `athlete_metrics` and `health_consents` writes are service role only. `POST /api/athlete/metrics` checks bounds, then consent, then the 10% deviation (`lib/athlete/validate.ts`) before it writes; the browser can only read and delete own rows. The service role always uses the session user id. A trigger rejects any metric except weight without an active `health_data` consent.
+- "Weight" is both `profiles.weight_kg` (used by plan generation and nutrition) and the `athlete_metrics` metric `weight_kg` (history). The metrics API updates `profiles.weight_kg` when the written date is the latest weight date and reports `profileSync: synced|skipped|failed`. Any new API taking a weight must say which one it means. `DELETE /api/privacy/delete` uses `scope: 'metric' | 'profile' | 'all'` for that reason.
+- The SQL bounds of `athlete_metrics_bounds` must equal `METRIC_BOUNDS` in `validate.ts`; `metrics-migration.test.ts` fails otherwise. Values are rounded to 2 decimals before the bounds check because the column is `numeric(6,2)`.
+- In-memory Supabase fakes in tests must apply `.select(cols)`. A fake that returns whole rows hides a route that leaks columns (found while writing the health export).
+
 ### 128. Plan e2e fixtures depend on the weekday: a test that runs the day Sync or changes state needs its own token
 
 - Symptom: `calendar-completed.spec.ts` failed every Wednesday (UTC) and passed the other days. The relink test got `linked: 2` instead of 1, and the delete test lost its run card depending on test order. Every CI retry failed too.
