@@ -151,10 +151,10 @@ describe('DELETE /api/privacy/delete', () => {
     }
   )
 
-  it('all removes every metric row and gender and calc_constant, keeps the rest', async () => {
+  it('all removes every metric row and every health field of the profile', async () => {
     const res = await DELETE(del({ scope: 'all' }))
     expect(await res.json()).toEqual({
-      deleted: { metrics: 4, profileFields: 2 },
+      deleted: { metrics: 4, profileFields: 5 },
       consentsKept: true,
     })
     expect(mine('athlete_metrics')).toHaveLength(0)
@@ -162,9 +162,9 @@ describe('DELETE /api/privacy/delete', () => {
     expect(p).toMatchObject({
       gender: null,
       calc_constant: null,
-      date_of_birth: CANARY_DOB,
-      height_cm: 180,
-      weight_kg: 70,
+      date_of_birth: null,
+      height_cm: null,
+      weight_kg: null,
     })
     expect(mine('athlete_metrics', 'u2')).toHaveLength(2)
     expect(db.profiles.find((r) => r.id === 'u2')).toMatchObject({

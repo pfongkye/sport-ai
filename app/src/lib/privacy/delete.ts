@@ -18,8 +18,13 @@ export const DELETABLE_PROFILE_FIELDS = [
   'weight_kg',
 ] as const
 
-/** The profile columns that `all` clears: the fields this feature added (035). */
-export const ALL_PROFILE_FIELDS = ['gender', 'calc_constant'] as const
+/**
+ * The profile columns that `all` clears: every health field, including date of birth, height and
+ * weight (decision 2026-12-31). Until the athlete enters them again: plan generation and the
+ * training recap get no age (they accept a null date of birth), and the nutrition day targets use
+ * DEFAULT_WEIGHT_KG (lib/nutrition/day-type.ts) until Phase 2 replaces them with the spec ranges.
+ */
+export const ALL_PROFILE_FIELDS = DELETABLE_PROFILE_FIELDS
 
 const isoDate = z
   .string()
