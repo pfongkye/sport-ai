@@ -49,6 +49,39 @@ describe('fuelingContext', () => {
     expect(f.duringExercise[0]).toMatchObject({ sessionId: 's1', minutes: 100 })
     expect(f.duringExercise[0].carbs.band).toBe('moderate')
   })
+  it('no weight entered: grams from the population estimate, hydration without ml', async () => {
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const fr = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE, { locale: 'fr' })
+    expect(fr.weightKg).toBeNull()
+    expect(fr.weightEstimate).toMatchObject({ dataset: 'esteban_2015', rangeKg: { min: 79.6, max: 79.6 } })
+    expect(fr.daily.weightBasis).toBe('estimate')
+    expect(fr.daily.carbs.grams).toEqual({ min: 477.6, max: 796 })
+    expect(fr.slots.every((s) => s.carbs.grams !== null)).toBe(true)
+    expect(fr.hydration.beforeMl).toBeNull()
+    const en = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE, { locale: 'en' })
+    expect(en.weightEstimate).toMatchObject({ dataset: 'nhanes_2021_2023', rangeKg: { min: 90.3, max: 90.3 } })
+    // No locale: NHANES (every language but French).
+    const none = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE)
+    expect(none.weightEstimate?.dataset).toBe('nhanes_2021_2023')
+  })
+  it('age is computed on the fueling date', async () => {
+    // 20 on 2025-06-02 (NHANES 20-29), 19 the day before (no NHANES estimate).
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 170, date_of_birth: '2005-06-02', gender: 'female' }]
+    const on = await fuelingContext(makeNutritionFake({ profiles }).client, 'u1', null, DATE, { locale: 'en' })
+    expect(on.weightEstimate?.ageGroup).toEqual({ min: 20, max: 29 })
+    const before = await fuelingContext(makeNutritionFake({ profiles }).client, 'u1', null, '2025-06-01', { locale: 'en' })
+    expect(before.weightEstimate).toBeNull()
+  })
+  it('no estimate without height or date of birth, and none with an entered weight', async () => {
+    const noHeight = [{ id: 'u1', weight_kg: null, height_cm: null, date_of_birth: '1990-01-15', gender: 'male' }]
+    expect((await fuelingContext(makeNutritionFake({ profiles: noHeight }).client, 'u1', null, DATE)).weightEstimate).toBeNull()
+    const noDob = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: null, gender: 'male' }]
+    expect((await fuelingContext(makeNutritionFake({ profiles: noDob }).client, 'u1', null, DATE)).weightEstimate).toBeNull()
+    const weighed = [{ id: 'u1', weight_kg: 64, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const f = await fuelingContext(makeNutritionFake({ profiles: weighed }).client, 'u1', null, DATE)
+    expect(f.weightEstimate).toBeNull()
+    expect(f.daily.weightBasis).toBe('measured')
+  })
   it('falls back to rest with no sessions', async () => {
     const { client } = makeNutritionFake()
     expect((await fuelingContext(client, 'u1', null, DATE)).dayType).toBe('rest')

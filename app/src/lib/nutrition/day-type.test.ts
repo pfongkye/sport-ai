@@ -8,7 +8,11 @@ import {
   usableWeightKg,
 } from './day-type'
 
+import { estimatedWeightFromPopulation } from '@/lib/athlete/population-weight'
+
 const min = (m: number) => m * 60
+const esteban = (gender: 'male' | 'other', heightCm = 175) =>
+  estimatedWeightFromPopulation({ gender, heightCm, ageYears: 35, dataset: 'esteban_2015' })!
 
 describe('classifyDayType', () => {
   it('no sessions or null is rest', () => {
@@ -171,5 +175,38 @@ describe('rankingTarget', () => {
   })
   it('is null without a weight, so ranking never uses a guessed amount', () => {
     for (const s of slotTargets('long', null)) expect(rankingTarget(s)).toBeNull()
+  })
+})
+
+describe('dailyTargets with a population estimate', () => {
+  it('uses the estimate for the grams only when no weight is entered', () => {
+    const t = dailyTargets('quality', null, esteban('male')) // 79.6 kg, 6-10 g/kg
+    expect(t.weightKg).toBeNull()
+    expect(t.weightBasis).toBe('estimate')
+    expect(t.weightEstimate?.rangeKg).toEqual({ min: 79.6, max: 79.6 })
+    expect(t.carbs.grams).toEqual({ min: 477.6, max: 796 })
+    expect(t.protein.grams).toEqual({ min: 95.5, max: 159.2 })
+  })
+  it('an entered weight always wins over the estimate', () => {
+    const t = dailyTargets('quality', 60, esteban('male'))
+    expect(t.weightBasis).toBe('measured')
+    expect(t.weightEstimate).toBeNull()
+    expect(t.carbs.grams).toEqual({ min: 360, max: 600 })
+  })
+  it('a range estimate gives low end x lowest weight to high end x highest weight', () => {
+    // ESTEBAN at 1.65 m, both sexes: 70.0-70.8 kg
+    const t = dailyTargets('rest', null, esteban('other', 165))
+    expect(t.carbs.grams).toEqual({ min: 210, max: 354 })
+  })
+  it('without weight and estimate the grams stay null', () => {
+    const t = dailyTargets('rest', null, null)
+    expect(t.weightBasis).toBeNull()
+    expect(t.carbs.grams).toBeNull()
+  })
+  it('slot targets scale the estimated grams by the slot share', () => {
+    const slots = slotTargets('long', null, esteban('male'))
+    const main = slots.find((s) => s.slot === 'main')!
+    expect(main.carbs.grams).toEqual({ min: 238.8, max: 398 })
+    expect(rankingTarget(main)).not.toBeNull()
   })
 })

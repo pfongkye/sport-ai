@@ -40,7 +40,7 @@ export default async function NutritionPage() {
   let props: ComponentProps<typeof NutritionView> | null = null
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
-    const fueling = await fuelingContext(supabase, user.id, tz)
+    const fueling = await fuelingContext(supabase, user.id, tz, undefined, { locale })
     const recs = await recommendForDay(supabase, user.id, fueling, { locale })
     const cards = recs.flatMap((r) => (r.card ? [r.card] : []))
     await logSuggestions(supabase, user.id, fueling, cards).catch((e) =>

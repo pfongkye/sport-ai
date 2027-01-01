@@ -22,6 +22,78 @@ import { getAthleteToday } from '@/lib/plan/session-guard'
 import { isIsoDate } from '@/lib/plan/dates'
 import { isLocale } from '@/lib/i18n/locales'
 import { scheduleMissingTranslations } from '@/lib/nutrition/translations-server'
+import { hasAiShareConsent } from '@/lib/privacy/ai-context'
+import type { FuelingContext, IntakeVsTarget } from '@/lib/nutrition/service'
+import type { MacroRange } from '@/lib/nutrition/day-type'
+
+/**
+ * True with an active `ai_share` consent. Weight, the population estimate (from height, sex and age)
+ * and every gram or millilitre figure derived from them are health data (ai-context.ts): without
+ * the consent they never reach the model. A read error counts as no consent.
+ */
+export async function aiShareAllowed(supabase: SupabaseClient<Database>, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('health_consents')
+    .select('kind, withdrawn_at')
+    .eq('user_id', userId)
+    .eq('kind', 'ai_share')
+  if (error) return false
+  return hasAiShareConsent((data ?? []) as Array<{ kind: 'ai_share'; withdrawn_at: string | null }>)
+}
+
+const perKgOnly = (m: MacroRange): MacroRange => ({ perKg: m.perKg, grams: null })
+
+/** Pure: the fueling context as the model may see it. Without consent, g/kg and % only. */
+export function fuelingForModel(f: FuelingContext, shared: boolean) {
+  const est = shared ? f.weightEstimate : null
+  const daily = shared ? f.daily : { ...f.daily, carbs: perKgOnly(f.daily.carbs), protein: perKgOnly(f.daily.protein) }
+  let note: string
+  if (!shared) {
+    note =
+      "The athlete has not allowed sharing health data (weight, height, age) with the AI, so no weight and no grams are given. Give the g/kg ranges only. Do not ask for the weight, do not assume one and do not convert to grams."
+  } else if (f.weightKg !== null) {
+    note = 'Suggested, typical ranges from published guidelines, not exact targets.'
+  } else if (est) {
+    note =
+      "The athlete has not entered a weight. The grams use a population estimate: the average adult of the athlete's height, sex and age in the survey named in weightEstimate.source. Always call it an estimate, never the athlete's weight, say athletes are often lighter, and suggest entering a weight in Settings."
+  } else {
+    note =
+      'The athlete has not entered a weight. Ranges are per kg only. Do not convert them to grams and do not assume a weight. Say the weight is unknown and suggest adding it in Settings.'
+  }
+  return {
+    weightShared: shared,
+    weightKnown: shared && f.weightKg !== null,
+    weightKg: shared ? f.weightKg : null,
+    weightEstimate: est
+      ? { rangeKg: est.rangeKg, sexBasis: est.sexBasis, dataset: est.dataset, source: est.source, isEstimate: true as const }
+      : null,
+    daily,
+    slots: f.slots.map((s) => ({
+      slot: s.slot,
+      share: s.share,
+      carbs: shared ? s.carbs : perKgOnly(s.carbs),
+      protein: shared ? s.protein : perKgOnly(s.protein),
+    })),
+    hydration: shared ? f.hydration : { ...f.hydration, weightKg: null, beforeMl: null },
+    note,
+  }
+}
+
+/** Pure: intake against the ranges as the model may see it. Without consent, no grams and no positions. */
+export function intakeForModel(r: IntakeVsTarget, f: FuelingContext, shared: boolean) {
+  const view = fuelingForModel(f, shared)
+  if (shared) return { ...r, weightEstimate: view.weightEstimate, note: view.note }
+  const none = { carbs: null, protein: null }
+  return {
+    ...r,
+    weightKg: null,
+    weightEstimate: null,
+    daily: view.daily,
+    position: none,
+    slots: r.slots.map((s) => ({ ...s, carbs: perKgOnly(s.carbs), protein: perKgOnly(s.protein), position: none })),
+    note: view.note,
+  }
+}
 
 /** Cards whose title is still in the base language: translate those recipes in the background. */
 async function translatePending(
@@ -81,32 +153,35 @@ export function buildNutritionTools(
   const getDayFuelingTarget = createTool({
     id: 'getDayFuelingTarget',
     description:
-      "Get the athlete's fueling plan for a day: day type (rest/easy/quality/long/strength) derived from the planned sessions, the suggested daily ranges (carbohydrate and protein in g/kg, plus grams when the weight is known; fat as % of energy) with their source, the per-slot ranges (pre/during/post/main), carbohydrate per hour for planned sessions over 60 min, typical hydration ranges, plus dietary preferences. These are ranges from published guidelines, not exact targets. When weightKnown is false, give the g/kg ranges, say the weight is unknown and never convert them to grams. Defaults to today.",
+      "Get the athlete's fueling plan for a day: day type (rest/easy/quality/long/strength) derived from the planned sessions, the suggested daily ranges (carbohydrate and protein in g/kg, plus grams when the weight is shared and known or estimated; fat as % of energy) with their source, the per-slot ranges (pre/during/post/main), carbohydrate per hour for planned sessions over 60 min, typical hydration ranges, plus dietary preferences. These are ranges from published guidelines, not exact targets. Follow the returned note: when weightEstimate is set the grams come from a population estimate (say so, it is not the athlete's weight); when there are no grams, give the g/kg ranges and never convert them to grams. Defaults to today.",
     inputSchema: z.object({
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),
     execute: async (inputData) => {
       const date = inputData.date && isIsoDate(inputData.date) ? inputData.date : undefined
-      const f = await fuelingContext(supabase, userId, timeZone, date)
+      const [f, shared] = await Promise.all([
+        fuelingContext(supabase, userId, timeZone, date, { locale }),
+        aiShareAllowed(supabase, userId),
+      ])
+      const v = fuelingForModel(f, shared)
       return {
         date: f.date,
         dayType: f.dayType,
         trainingLoad: f.daily.load,
-        weightKnown: f.weightKg !== null,
-        weightKg: f.weightKg,
+        weightShared: v.weightShared,
+        weightKnown: v.weightKnown,
+        weightKg: v.weightKg,
+        weightEstimate: v.weightEstimate,
         dailyRanges: {
-          carbs: f.daily.carbs,
-          protein: f.daily.protein,
-          fatPctOfEnergy: f.daily.fatPctOfEnergy,
-          source: f.daily.source,
+          carbs: v.daily.carbs,
+          protein: v.daily.protein,
+          fatPctOfEnergy: v.daily.fatPctOfEnergy,
+          source: v.daily.source,
         },
-        slots: f.slots.map((s) => ({ slot: s.slot, share: s.share, carbs: s.carbs, protein: s.protein })),
+        slots: v.slots,
         duringExercise: f.duringExercise,
-        hydration: f.hydration,
-        note:
-          f.weightKg === null
-            ? 'The athlete has not entered a weight. Ranges are per kg only. Do not convert them to grams and do not assume a weight. Say the weight is unknown and suggest adding it in Settings.'
-            : 'Suggested, typical ranges from published guidelines, not exact targets.',
+        hydration: v.hydration,
+        note: v.note,
         preferences: f.preferences,
       }
     },
@@ -125,7 +200,7 @@ export function buildNutritionTools(
     }),
     execute: async (inputData) => {
       const date = inputData.date && isIsoDate(inputData.date) ? inputData.date : undefined
-      const f = await fuelingContext(supabase, userId, timeZone, date)
+      const f = await fuelingContext(supabase, userId, timeZone, date, { locale })
       const recs = await recommendForDay(supabase, userId, f, {
         slots: inputData.slot ? [inputData.slot] : undefined,
         query: inputData.query,
@@ -196,7 +271,7 @@ export function buildNutritionTools(
   const getIntakeSoFar = createTool({
     id: 'getIntakeSoFar',
     description:
-      "What the athlete has logged for a day versus the suggested ranges: intake totals, the daily ranges (g/kg, grams when the weight is known), where carbs and protein sit against the gram range (below, within, above), the share of energy from fat, per slot too. There is no single target and no calorie target. When weightKg is null there are no gram ranges: say the weight is unknown, never convert to grams. totals.unmatched > 0 means some logged foods had no macros, so intake is a lower bound. Defaults to today.",
+      "What the athlete has logged for a day versus the suggested ranges: intake totals, the daily ranges (g/kg, grams when the weight is known), where carbs and protein sit against the gram range (below, within, above), the share of energy from fat, per slot too. There is no single target and no calorie target. Follow the returned note. When the gram ranges are null, never convert to grams; when weightEstimate is set, the grams come from a population estimate, not the athlete's weight. totals.unmatched > 0 means some logged foods had no macros, so intake is a lower bound. Defaults to today.",
     inputSchema: z.object({
       date: z.string().optional().describe('YYYY-MM-DD; omit for today'),
     }),
@@ -204,9 +279,12 @@ export function buildNutritionTools(
       if (inputData.date && !isIsoDate(inputData.date)) {
         return { status: 'error' as const, error: 'Invalid date: use YYYY-MM-DD, or omit it for today. Ask the athlete which day they mean.' }
       }
-      const f = await fuelingContext(supabase, userId, timeZone, inputData.date || undefined)
+      const [f, shared] = await Promise.all([
+        fuelingContext(supabase, userId, timeZone, inputData.date || undefined, { locale }),
+        aiShareAllowed(supabase, userId),
+      ])
       const intake = await intakeForDay(supabase, userId, f.date)
-      return { ...intakeVsTarget(f, intake), meals: intake.logs.length }
+      return { ...intakeForModel(intakeVsTarget(f, intake), f, shared), meals: intake.logs.length }
     },
   })
 
@@ -240,7 +318,7 @@ export function buildAskNutritionistTool(
     outputSchema: askNutritionistResultSchema,
     execute: async (inputData): Promise<AskNutritionistResult> => {
       const date = inputData.date && isIsoDate(inputData.date) ? inputData.date : undefined
-      const f = await fuelingContext(supabase, userId, timeZone, date)
+      const f = await fuelingContext(supabase, userId, timeZone, date, { locale })
       const recs = await recommendForDay(supabase, userId, f, {
         slots: inputData.slot ? [inputData.slot] : undefined,
         availableIngredients: inputData.availableIngredients,

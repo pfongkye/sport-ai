@@ -12,7 +12,10 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock('@/lib/i18n/api-error', async () => {
   const { NextResponse } = await import('next/server')
-  return { apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }) }
+  return {
+    apiError: async (key: string, status: number) => NextResponse.json({ error: key }, { status }),
+    apiLocale: async () => 'en',
+  }
 })
 
 import { POST, GET, DELETE } from './route'

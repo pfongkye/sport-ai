@@ -5,15 +5,15 @@ import { expectNoHorizontalOverflow } from './support/layout'
 
 // Phase 2 nutrition targets (spec athlete-profile-body-map, Req 3.3-3.6, 9).
 // Tokens: `e2e-nutrition-` has a 110 min long run today and no weight. `-weight-` sets profiles.weight_kg to 72.
-// `-ride-` adds a 3 h ride. `-weight-ea-` adds the energy availability inputs (consent, body fat, 7 days of food logs, a run). Each test has its own token per project and language, so none shares state.
+// `-estimate-` has no weight but height 175 cm, age 35 and male (`-estimate-any-`: no gender). `-ride-` adds a 3 h ride. `-weight-ea-` adds the energy availability inputs (consent, body fat, 7 days of food logs, a run). Each test has its own token per project and language, so none shares state.
 const SHOTS = 'docs/pr-screenshots/nutrition-targets'
 const style = 'nextjs-portal, nav.fixed { display: none !important }'
 
 type Lang = 'en' | 'fr'
-type Mode = 'weight' | 'noweight' | 'ride' | 'ea'
+type Mode = 'weight' | 'noweight' | 'estimate' | 'estimateany' | 'ride' | 'ea'
 
 async function open(page: Page, context: BrowserContext, baseURL: string, project: string, lang: Lang, mode: Mode, test_: string) {
-  const flags = { weight: 'weight-', noweight: '', ride: 'weight-ride-', ea: 'weight-ea-' }[mode]
+  const flags = { weight: 'weight-', noweight: '', estimate: 'estimate-', estimateany: 'estimate-any-', ride: 'weight-ride-', ea: 'weight-ea-' }[mode]
   await signIn(context, baseURL, `e2e-nutrition-${flags}targets-${test_}-${project}-${lang}`)
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
   await mockBrowserApis(page)
@@ -35,6 +35,16 @@ const shoot = async (page: Page, project: string, lang: Lang, name: string, targ
 
 const T = {
   en: {
+    est: {
+      carbs: 'Suggested: 542–903 g a day (6–10 g/kg)',
+      protein: 'Suggested: 108–181 g a day (1.2–2 g/kg)',
+      title: 'Grams use an estimated weight',
+      body: '90.3 kg: the average for adults in the United States of your height, men aged 30–39 (NHANES 2021–2023). It is not your weight.',
+      bodyAny: '90.3–93.4 kg: the average for adults in the United States of your height, aged 30–39, from the women’s to the men’s average (NHANES 2021–2023).',
+      inputs: 'weight estimated 90.3 kg (not entered).',
+      method: 'mean body mass index of the survey group (29.5 kg/m²) × height squared (1.75 m)',
+      source: 'Estimate source: Fryar CD et al. Anthropometric reference data for children and adults: United States, August 2021-August 2023. Vital Health Stat 3. 2025;(50), Table 10.',
+    },
     carbs: 'Suggested: 432–720 g a day (6–10 g/kg)',
     protein: 'Suggested: 86–144 g a day (1.2–2 g/kg)',
     carbsKg: 'Suggested: 6–10 g/kg a day',
@@ -62,6 +72,16 @@ const T = {
     sweat: 'Each kilogram lost is about 1 litre of fluid.',
   },
   fr: {
+    est: {
+      carbs: 'Suggéré : 478–796 g par jour (6–10 g/kg)',
+      protein: 'Suggéré : 96–159 g par jour (1,2–2 g/kg)',
+      title: 'Les grammes utilisent un poids estimé',
+      body: '79,6 kg : la moyenne des adultes en France de votre taille, hommes de 18 à 74 ans (ESTEBAN 2015). Ce n’est pas votre poids.',
+      bodyAny: '78,7–79,6 kg : la moyenne des adultes en France de votre taille, de 18 à 74 ans, de la moyenne des femmes à celle des hommes (ESTEBAN 2015).',
+      inputs: 'poids estimé à 79,6 kg (non renseigné).',
+      method: 'indice de masse corporelle moyen du groupe de l’enquête (26 kg/m²) × taille au carré (1,75 m)',
+      source: 'Source de l’estimation : Verdot C et al. Corpulence des enfants et des adultes en France métropolitaine en 2015 (étude Esteban). Bull Epidémiol Hebd. 2017;(13):234-41.',
+    },
     carbs: 'Suggéré : 432–720 g par jour (6–10 g/kg)',
     protein: 'Suggéré : 86–144 g par jour (1,2–2 g/kg)',
     carbsKg: 'Suggéré : 6–10 g/kg par jour',
@@ -142,6 +162,42 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.getByTestId('hydration-before-ml')).toHaveCount(0)
       await expectNoHorizontalOverflow(page)
       await shoot(page, project, lang, 'no-weight')
+    })
+
+    test('no weight, height, age and sex known: grams from the population estimate, labelled, link to Settings', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'estimate', 'e')
+      const targets = page.getByTestId('nutrition-targets')
+      await expect(targets.getByTestId('target-carbs')).toContainText(s.est.carbs)
+      await expect(targets.getByTestId('target-protein')).toContainText(s.est.protein)
+      const est = targets.getByTestId('weight-estimate')
+      await expect(est).toContainText(s.est.title)
+      await expect(est).toContainText(s.est.body)
+      await expect(est.getByRole('link', { name: s.link })).toHaveAttribute('href', '/settings#athlete-parameters-title')
+      await expect(targets.getByTestId('no-weight-prompt')).toHaveCount(0)
+      // Hydration never uses the estimate.
+      await expect(page.getByTestId('hydration-before-ml')).toHaveCount(0)
+      await expect(page.getByTestId('hydration-guide')).toContainText(s.hydrationNoWeight)
+      await expectSingleNote(page, s.note)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'estimate', targets)
+
+      await page.getByTestId('targets-source').getByText(s.how).click()
+      const body = page.getByTestId('targets-source').locator('div')
+      await expect(body).toContainText(s.est.inputs)
+      await expect(body.getByTestId('targets-estimate-method')).toContainText(s.est.method)
+      await expect(body).toContainText(s.est.source)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'estimate-source-open', targets)
+    })
+
+    test('no gender set: the estimate is the range between the female and male averages', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'estimateany', 'eg')
+      const est = page.getByTestId('weight-estimate')
+      await expect(est).toContainText(s.est.bodyAny)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'estimate-any-gender', est)
     })
 
     test('the formula and source open in a disclosure', async ({ page, context, baseURL }, testInfo) => {

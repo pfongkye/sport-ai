@@ -4,18 +4,28 @@ import Link from 'next/link'
 import { useLocale, useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { DailyTargets } from '@/lib/nutrition/day-type'
+import { estimateBodyText, estimateWeightText } from '@/lib/nutrition/estimate-text'
 import { formatAmount, formatRange } from '@/lib/nutrition/format'
 import type { RecipeMacros } from '@/lib/nutrition/types'
 import { RangeBar } from './range-bar'
+import { formatNumber } from '@/lib/utils'
 
 export const SETTINGS_WEIGHT_HREF = '/settings#athlete-parameters-title'
 
 /** Shown wherever grams would need a weight the athlete has not entered. */
-export function WeightPrompt({ message }: { message: string }) {
+export function WeightPrompt({
+  message,
+  title,
+  testId = 'no-weight-prompt',
+}: {
+  message: string
+  title?: string
+  testId?: string
+}) {
   const t = useT()
   return (
-    <div className="rounded-lg border border-dashed border-[var(--border)] p-3" data-testid="no-weight-prompt">
-      <p className="text-sm font-semibold text-[var(--foreground)]">{t('nutrition.targets.noWeightTitle')}</p>
+    <div className="rounded-lg border border-dashed border-[var(--border)] p-3" data-testid={testId}>
+      <p className="text-sm font-semibold text-[var(--foreground)]">{title ?? t('nutrition.targets.noWeightTitle')}</p>
       <p className="mt-1 text-xs text-[var(--muted-foreground)]">{message}</p>
       <Link
         href={SETTINGS_WEIGHT_HREF}
@@ -37,6 +47,7 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
   const t = useT()
   const locale = useLocale()
   const known = daily.weightKg !== null
+  const est = daily.weightBasis === 'estimate' ? daily.weightEstimate : null
   const fatShare = planned.kcal > 0 ? Math.round(((planned.fat_g * 9) / planned.kcal) * 100) : null
 
   const macro = (key: 'carbs' | 'protein') => {
@@ -78,7 +89,14 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
         <p className="mt-1 text-xs text-[var(--muted-foreground)]">{t('nutrition.targets.subtitle')}</p>
       </div>
 
-      {!known && <WeightPrompt message={t('nutrition.targets.noWeightHelp')} />}
+      {!known && !est && <WeightPrompt message={t('nutrition.targets.noWeightHelp')} />}
+      {est && (
+        <WeightPrompt
+          testId="weight-estimate"
+          title={t('nutrition.targets.estimateTitle')}
+          message={estimateBodyText(est, t, locale)}
+        />
+      )}
 
       <ul className="space-y-3">
         {macro('carbs')}
@@ -92,7 +110,7 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
               })}
             </span>
           </div>
-          {known && fatShare !== null && (
+          {(known || est) && fatShare !== null && (
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
               {t('nutrition.targets.picksFat', { pct: t('nutrition.targets.rangePct', { range: String(fatShare) }) })}
             </p>
@@ -114,9 +132,19 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
               load: loadLabel,
               weight: known
                 ? t('nutrition.targets.weightValue', { kg: formatAmount(daily.weightKg!, locale) })
-                : t('nutrition.targets.weightUnknown'),
+                : est
+                  ? t('nutrition.targets.weightEstimated', { kg: estimateWeightText(est, t, locale) })
+                  : t('nutrition.targets.weightUnknown'),
             })}
           </p>
+          {est && (
+            <p data-testid="targets-estimate-method">
+              {t('nutrition.targets.howEstimate', {
+                bmi: est.bmi.min === est.bmi.max ? formatAmount(est.bmi.min, locale) : formatRange(est.bmi, locale),
+                height: formatNumber(est.heightCm / 100, 2, locale),
+              })}
+            </p>
+          )}
           <p>{t('nutrition.targets.howMapping')}</p>
           <p>{t('nutrition.targets.howCarbs', { range: formatRange(daily.carbs.perKg, locale), load: loadLabel })}</p>
           <p>{t('nutrition.targets.howProtein', { range: formatRange(daily.protein.perKg, locale) })}</p>
@@ -127,6 +155,7 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
           </p>
           <p>{t('nutrition.targets.howLimits')}</p>
           <p className="break-words">{t('nutrition.targets.howSource', { source: daily.source })}</p>
+          {est && <p className="break-words">{t('nutrition.targets.howEstimateSource', { source: est.source })}</p>}
         </div>
       </details>
     </section>

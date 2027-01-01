@@ -18,9 +18,13 @@ interface MacroRange {
   perKg: Rng
   grams: Rng | null
 }
+const AI_SHARE = [{ id: 'c1', user_id: 'u1', kind: 'ai_share', withdrawn_at: null }]
+
 interface FuelOut {
   dayType: string
   trainingLoad: string
+  weightShared: boolean
+  weightEstimate: { rangeKg: Rng; dataset: string; source: string; isEstimate: true } | null
   weightKnown: boolean
   weightKg: number | null
   dailyRanges: { carbs: MacroRange; protein: MacroRange }
@@ -40,8 +44,8 @@ describe('nutrition tools', () => {
   const tempo = { user_id: 'u1', scheduled_date: '2025-06-02', sport_type: 'run', session_type: 'tempo', target_duration_s: 3000, status: 'pending' }
   const longRide = { user_id: 'u1', scheduled_date: '2025-06-02', sport_type: 'cycle', session_type: 'long ride', target_duration_s: 10800, status: 'pending' }
 
-  it('getDayFuelingTarget returns the day type and slot ranges in grams for a known weight', async () => {
-    const fake = makeNutritionFake({ planned_sessions: [tempo, longRide], profiles: [{ id: 'u1', weight_kg: 70 }] })
+  it('getDayFuelingTarget returns the day type and slot ranges in grams for a known weight (ai_share consent)', async () => {
+    const fake = makeNutritionFake({ planned_sessions: [tempo, longRide], profiles: [{ id: 'u1', weight_kg: 70 }], health_consents: AI_SHARE })
     const t = buildNutritionTools(fake.client, 'u1')
     const out = (await run(t.getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
     expect(out.dayType).toBe('long')
@@ -55,7 +59,7 @@ describe('nutrition tools', () => {
   })
 
   it('getDayFuelingTarget with no weight gives g/kg ranges, no grams, and says the weight is unknown', async () => {
-    const fake = makeNutritionFake({ planned_sessions: [tempo] })
+    const fake = makeNutritionFake({ planned_sessions: [tempo], health_consents: AI_SHARE })
     const t = buildNutritionTools(fake.client, 'u1')
     const out = (await run(t.getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
     expect(out.dayType).toBe('quality')
@@ -67,6 +71,64 @@ describe('nutrition tools', () => {
     expect(out.hydration.beforeMl).toBeNull()
     expect(out.note).toMatch(/not entered a weight/)
     expect(out.note).toMatch(/Do not convert/)
+  })
+
+  it('without an ai_share consent: no weight, no grams, no ml, even with an entered weight', async () => {
+    const fake = makeNutritionFake({ planned_sessions: [tempo, longRide], profiles: [{ id: 'u1', weight_kg: 70 }] })
+    const out = (await run(buildNutritionTools(fake.client, 'u1').getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
+    expect(out.weightShared).toBe(false)
+    expect(out.weightKnown).toBe(false)
+    expect(out.weightKg).toBeNull()
+    expect(out.weightEstimate).toBeNull()
+    expect(out.dailyRanges.carbs).toEqual({ perKg: { min: 6, max: 10 }, grams: null })
+    expect(out.dailyRanges.protein.grams).toBeNull()
+    for (const s of out.slots) expect(s.carbs.grams).toBeNull()
+    expect(out.hydration.beforeMl).toBeNull()
+    expect(out.note).toMatch(/not allowed sharing health data/)
+    expect(JSON.stringify(out)).not.toMatch(/"weightKg":70|420|700/)
+  })
+
+  it('a withdrawn ai_share consent counts as none', async () => {
+    const fake = makeNutritionFake({
+      profiles: [{ id: 'u1', weight_kg: 70 }],
+      health_consents: [{ ...AI_SHARE[0], withdrawn_at: '2025-05-01T00:00:00Z' }],
+    })
+    const out = (await run(buildNutritionTools(fake.client, 'u1').getDayFuelingTarget, { date: '2025-06-02' })) as unknown as FuelOut
+    expect(out.weightShared).toBe(false)
+    expect(out.dailyRanges.carbs.grams).toBeNull()
+  })
+
+  it('no weight entered, consent given: grams from the population estimate, labelled, locale picks the survey', async () => {
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const fr = (await run(
+      buildNutritionTools(makeNutritionFake({ planned_sessions: [tempo], profiles, health_consents: AI_SHARE }).client, 'u1', null, 'fr').getDayFuelingTarget,
+      { date: '2025-06-02' }
+    )) as unknown as FuelOut
+    // ESTEBAN men 26.0 x 1.75^2 = 79.6 kg; quality day 6-10 g/kg
+    expect(fr.weightKnown).toBe(false)
+    expect(fr.weightKg).toBeNull()
+    expect(fr.weightEstimate).toMatchObject({ rangeKg: { min: 79.6, max: 79.6 }, dataset: 'esteban_2015', isEstimate: true })
+    expect(fr.dailyRanges.carbs.grams).toEqual({ min: 477.6, max: 796 })
+    expect(fr.hydration.beforeMl).toBeNull()
+    expect(fr.note).toMatch(/population estimate/)
+    expect(fr.note).toMatch(/never the athlete's weight/)
+
+    const en = (await run(
+      buildNutritionTools(makeNutritionFake({ planned_sessions: [tempo], profiles, health_consents: AI_SHARE }).client, 'u1', null, 'en').getDayFuelingTarget,
+      { date: '2025-06-02' }
+    )) as unknown as FuelOut
+    // NHANES men 30-39: 29.5 x 3.0625 = 90.3 kg
+    expect(en.weightEstimate).toMatchObject({ rangeKg: { min: 90.3, max: 90.3 }, dataset: 'nhanes_2021_2023' })
+  })
+
+  it('no weight entered and no consent: the estimate is not sent either', async () => {
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const out = (await run(buildNutritionTools(makeNutritionFake({ profiles }).client, 'u1', null, 'fr').getDayFuelingTarget, {
+      date: '2025-06-02',
+    })) as unknown as FuelOut
+    expect(out.weightEstimate).toBeNull()
+    expect(out.dailyRanges.carbs.grams).toBeNull()
+    expect(JSON.stringify(out)).not.toMatch(/79\.6|esteban/)
   })
 
   it('searchRecipes returns cards in the requested slot and logs suggestions', async () => {
@@ -238,7 +300,7 @@ describe('meal logging tools', () => {
   const lunch = { id: 'a', user_id: 'u1', local_date: '2025-06-02', status: 'confirmed', logged_at: '2025-06-02T12:00:00Z', meal_type: 'lunch', macros: { kcal: 700, protein_g: 40, carbs_g: 80, fat_g: 20, fiber_g: 6 }, items: [] }
 
   it('getIntakeSoFar compares intake with the gram ranges when the weight is known', async () => {
-    const fake = makeNutritionFake({ nutrition_logs: [lunch], profiles: [{ id: 'u1', weight_kg: 70 }] })
+    const fake = makeNutritionFake({ nutrition_logs: [lunch], profiles: [{ id: 'u1', weight_kg: 70 }], health_consents: AI_SHARE })
     const out = await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })
     const o = out as unknown as {
       daily: { carbs: { grams: { min: number } } }
@@ -255,6 +317,15 @@ describe('meal logging tools', () => {
 
   it('getIntakeSoFar with no weight has no gram ranges and no position', async () => {
     const fake = makeNutritionFake({ nutrition_logs: [lunch] })
+    const out = (await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })) as unknown as IntakeOut
+    expect(out.weightKg).toBeNull()
+    expect(out.daily.carbs.grams).toBeNull()
+    expect(out.position).toEqual({ carbs: null, protein: null })
+    expect(out.slots.every((s) => JSON.stringify(s.position) === '{"carbs":null,"protein":null}')).toBe(true)
+  })
+
+  it('getIntakeSoFar without consent: no weight, no grams, no positions', async () => {
+    const fake = makeNutritionFake({ nutrition_logs: [lunch], profiles: [{ id: 'u1', weight_kg: 70 }] })
     const out = (await run(buildNutritionTools(fake.client, 'u1').getIntakeSoFar, { date: '2025-06-02' })) as unknown as IntakeOut
     expect(out.weightKg).toBeNull()
     expect(out.daily.carbs.grams).toBeNull()
@@ -280,8 +351,10 @@ describe('meal logging tools', () => {
   it('the prompt asks for suggested ranges and handles an unknown weight', () => {
     const p = buildNutritionSystemPrompt({ today: '2025-06-02' })
     expect(p).toContain('"suggested" or "typical range"')
-    expect(p).toContain('weightKnown is false')
-    expect(p).toContain('Never turn a g/kg range into grams')
+    expect(p).toContain('When the gram ranges are null, give the g/kg range only')
+    expect(p).toContain('never turn it into grams')
+    expect(p).toContain('When weightEstimate is set')
+    expect(p).toContain('never "your weight"')
     expect(p).toContain('sweat rate')
   })
 })

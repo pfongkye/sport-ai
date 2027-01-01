@@ -27,7 +27,7 @@ export async function GET() {
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
     const locale = await apiLocale()
-    const f = await fuelingContext(supabase, user.id, tz)
+    const f = await fuelingContext(supabase, user.id, tz, undefined, { locale })
     const recs = await recommendForDay(supabase, user.id, f, { locale })
     await logSuggestions(
       supabase,

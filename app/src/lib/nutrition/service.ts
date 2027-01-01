@@ -9,13 +9,21 @@ import {
   recipeCandidates,
   recipeLikeCounts,
   suggestionSignals,
+  userEstimateInputs,
   userNutritionPreferences,
   userWeightKg,
 } from '@/lib/ai/data/nutrition'
+import { ageYears } from '@/lib/athlete/formulas'
+import {
+  estimatedWeightFromPopulation,
+  populationDatasetForLocale,
+  type PopulationWeightEstimate,
+} from '@/lib/athlete/population-weight'
 import { EMPTY_TOTALS, sumMacros, type MacroTotals } from './food-composition'
 import {
   classifyDayType,
   dailyTargets,
+  usableWeightKg,
   rankingTarget,
   slotTargets,
   type DailyTargets,
@@ -74,8 +82,13 @@ export interface SessionFuel {
 export interface FuelingContext {
   date: string
   dayType: NutritionDayType
-  /** Current weight (profiles.weight_kg) or null. Null means ranges in g/kg only, no grams. */
+  /** Current weight (profiles.weight_kg) or null. Never the estimate. */
   weightKg: number | null
+  /**
+   * Population estimate used for the grams when no weight is entered (null otherwise, or when
+   * height, age or the survey age range is missing). Hydration never uses it.
+   */
+  weightEstimate: PopulationWeightEstimate | null
   daily: DailyTargets
   slots: SlotTarget[]
   /** Planned endurance sessions over 60 min with their carbohydrate-per-hour band (gym sessions excluded). */
@@ -105,12 +118,17 @@ export function sessionFuels(
   })
 }
 
-/** Day type, daily ranges and per-slot ranges for a date (default: the athlete's today). */
+/**
+ * Day type, daily ranges and per-slot ranges for a date (default: the athlete's today).
+ * `locale` picks the population table for the weight estimate: 'fr' uses ESTEBAN 2015, any other
+ * value (or none) NHANES 2021-2023.
+ */
 export async function fuelingContext(
   supabase: Client,
   userId: string,
   timeZone?: string | null,
-  date?: string
+  date?: string,
+  opts: { locale?: string | null } = {}
 ): Promise<FuelingContext> {
   const day = date ?? (await getAthleteToday(supabase, userId, new Date(), timeZone))
   const [sessions, weight, preferences] = await Promise.all([
@@ -120,13 +138,24 @@ export async function fuelingContext(
     userNutritionPreferences(supabase, userId),
   ])
   const dayType = classifyDayType(sessions)
-  const daily = dailyTargets(dayType, weight)
+  let estimate: PopulationWeightEstimate | null = null
+  if (usableWeightKg(weight) === null) {
+    const p = await userEstimateInputs(supabase, userId)
+    estimate = estimatedWeightFromPopulation({
+      gender: p.gender,
+      heightCm: p.height_cm,
+      ageYears: ageYears(p.date_of_birth, day),
+      dataset: populationDatasetForLocale(opts.locale),
+    })
+  }
+  const daily = dailyTargets(dayType, weight, estimate)
   return {
     date: day,
     dayType,
     weightKg: daily.weightKg,
+    weightEstimate: daily.weightEstimate,
     daily,
-    slots: slotTargets(dayType, weight),
+    slots: slotTargets(dayType, weight, estimate),
     duringExercise: sessionFuels(sessions),
     hydration: hydrationGuidance(weight),
     preferences,

@@ -1,5 +1,6 @@
 import { dailyMacroRanges, type FormulaId, type NumberRange, type TrainingLoad } from '@/lib/athlete/formulas'
 import { METRIC_BOUNDS } from '@/lib/athlete/validate'
+import type { PopulationWeightEstimate } from '@/lib/athlete/population-weight'
 import type { NutritionDayType, RecipeMealSlot } from './types'
 
 export interface DaySession {
@@ -96,7 +97,7 @@ const scale = (r: NumberRange, k: number, d = 1): NumberRange => ({
   max: round(r.max * k, d),
 })
 
-/** A macronutrient range: g/kg always, grams only when the weight is known. */
+/** A macronutrient range: g/kg always, grams when the weight is known or estimated (see `weightBasis`). */
 export interface MacroRange {
   perKg: NumberRange
   grams: NumberRange | null
@@ -105,8 +106,15 @@ export interface MacroRange {
 export interface DailyTargets {
   dayType: NutritionDayType
   load: TrainingLoad
-  /** Current weight used for the grams, or null when it is unknown or unusable. */
+  /** Current (entered) weight, or null when it is unknown or unusable. Never the estimate. */
   weightKg: number | null
+  /**
+   * What the grams come from: the entered weight, a population estimate (no weight entered, see
+   * `population-weight.ts`), or nothing (grams null).
+   */
+  weightBasis: 'measured' | 'estimate' | null
+  /** Set when `weightBasis` is 'estimate'. */
+  weightEstimate: PopulationWeightEstimate | null
   carbs: MacroRange
   protein: MacroRange
   /** Fat is a share of energy. Grams need a total energy figure, which the app does not have. */
@@ -117,24 +125,43 @@ export interface DailyTargets {
 
 /**
  * Suggested daily ranges for a day type (Req 3.3, 3.6): carbohydrate by training load, protein
- * 1.2-2.0 g/kg, fat 20-35% of energy. Without a usable weight the grams are null and only the g/kg
- * ranges are given. Never falls back to a guessed weight.
+ * 1.2-2.0 g/kg, fat 20-35% of energy. Grams use the entered weight. Without one, grams use the
+ * population estimate when one is passed (low end x lowest estimate, high end x highest estimate),
+ * otherwise they are null and only the g/kg ranges are given. No weight is ever invented.
  */
 export function dailyTargets(
   dayType: NutritionDayType,
-  weightKg?: number | null
+  weightKg?: number | null,
+  estimate?: PopulationWeightEstimate | null
 ): DailyTargets {
   const load = DAY_TYPE_LOAD[dayType]
   const w = usableWeightKg(weightKg)
   // Weight 1 gives the per-kg table itself, so the ranges live only in lib/athlete/formulas.ts.
   const perKg = dailyMacroRanges(1, load)!
-  const withWeight = w === null ? null : dailyMacroRanges(w, load)
+  const est =
+    w === null && estimate && usableWeightKg(estimate.rangeKg.min) !== null && usableWeightKg(estimate.rangeKg.max) !== null
+      ? estimate
+      : null
+  let carbsG: NumberRange | null = null
+  let proteinG: NumberRange | null = null
+  if (w !== null) {
+    const r = dailyMacroRanges(w, load)!
+    carbsG = r.carbsG
+    proteinG = r.proteinG
+  } else if (est) {
+    const lo = dailyMacroRanges(est.rangeKg.min, load)!
+    const hi = dailyMacroRanges(est.rangeKg.max, load)!
+    carbsG = { min: lo.carbsG.min, max: hi.carbsG.max }
+    proteinG = { min: lo.proteinG.min, max: hi.proteinG.max }
+  }
   return {
     dayType,
     load,
     weightKg: w,
-    carbs: { perKg: perKg.perKg.carbs, grams: withWeight?.carbsG ?? null },
-    protein: { perKg: perKg.perKg.protein, grams: withWeight?.proteinG ?? null },
+    weightBasis: w !== null ? 'measured' : est ? 'estimate' : null,
+    weightEstimate: est,
+    carbs: { perKg: perKg.perKg.carbs, grams: carbsG },
+    protein: { perKg: perKg.perKg.protein, grams: proteinG },
     fatPctOfEnergy: perKg.fatPctOfEnergy,
     formulaId: perKg.formulaId,
     source: perKg.source,
@@ -163,8 +190,12 @@ const scaleMacro = (m: MacroRange, share: number): MacroRange => ({
 })
 
 /** Fueling plan for a day: one range per used timing slot, in pre/during/post/main order. */
-export function slotTargets(dayType: NutritionDayType, weightKg?: number | null): SlotTarget[] {
-  const daily = dailyTargets(dayType, weightKg)
+export function slotTargets(
+  dayType: NutritionDayType,
+  weightKg?: number | null,
+  estimate?: PopulationWeightEstimate | null
+): SlotTarget[] {
+  const daily = dailyTargets(dayType, weightKg, estimate)
   const order: RecipeMealSlot[] = ['pre', 'during', 'post', 'main']
   return order.flatMap((slot) => {
     const share = SLOT_SHARE[dayType][slot]

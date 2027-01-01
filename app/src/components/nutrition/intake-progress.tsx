@@ -87,7 +87,9 @@ export function IntakeProgress({ progress }: { progress: Progress }) {
       </ul>
       {progress.daily.weightKg === null && (
         <p className="text-xs text-[var(--muted-foreground)]" data-testid="intake-no-weight">
-          {t('nutrition.log.intakeWeightHelp')}{' '}
+          {progress.daily.weightBasis === 'estimate'
+            ? t('nutrition.log.intakeEstimateHelp')
+            : t('nutrition.log.intakeWeightHelp')}{' '}
           <Link href={SETTINGS_WEIGHT_HREF} className="font-medium text-[var(--primary)] underline underline-offset-2">
             {t('nutrition.targets.noWeightLink')}
           </Link>

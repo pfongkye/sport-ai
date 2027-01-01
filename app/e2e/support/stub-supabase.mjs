@@ -23,6 +23,7 @@
 //                             confirmed food logs of the 7 days before today (2800 kcal) and a 10 km run yesterday.
 //                             Other nutrition tokens have no consent, so the energy availability card is absent.
 //                             `-weight-` in the token sets profiles.weight_kg to 72. `-ride-` adds a 3 h ride the same day.
+//                             `-estimate-` sets no weight, height 175 cm, age 35 and gender male (`-estimate-any-`: gender null).
 //   GET /auth/v1/admin/users -> ADMIN_USERS (admin portal athlete list)
 //   feature_access / global_ai_keys (admin portal) are kept in memory, shared by every token: GET with eq filters,
 //                             POST (upsert by primary key), DELETE with eq filters. rpc encrypt_api_key / decrypt_api_key
@@ -642,6 +643,10 @@ http
       if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (table === 'profiles' && token.startsWith('e2e-nutrition-') && token.includes('-weight-')) rows = rows.map((r) => ({ ...r, weight_kg: 72 }))
+      // `-estimate-`: no weight, 175 cm, 35 years old, male (`-estimate-any-`: gender not set), for the population weight estimate.
+      if (table === 'profiles' && token.startsWith('e2e-nutrition-') && token.includes('-estimate-')) {
+        rows = rows.map((r) => ({ ...r, weight_kg: null, height_cm: 175, date_of_birth: dayOffset(10, 35).slice(0, 10), gender: token.includes('-estimate-any-') ? null : 'male' }))
+      }
       if (table === 'profiles' && isAthleteToken(token)) rows = [athleteProfile(token, athleteUserId(token))]
       if (table === 'activities' && isAthleteToken(token)) rows = athleteActivities(token)
       if (plan && table === 'training_plans') rows = plan.training_plans
