@@ -10,10 +10,10 @@ const SHOTS = 'docs/pr-screenshots/nutrition-targets'
 const style = 'nextjs-portal, nav.fixed { display: none !important }'
 
 type Lang = 'en' | 'fr'
-type Mode = 'weight' | 'noweight' | 'estimate' | 'estimateany' | 'ride' | 'ea' | 'eafit' | 'eastrava' | 'ealow'
+type Mode = 'weight' | 'noweight' | 'estimate' | 'estimateany' | 'ride' | 'ea' | 'eafit' | 'eastrava' | 'eahistory' | 'ealow'
 
 async function open(page: Page, context: BrowserContext, baseURL: string, project: string, lang: Lang, mode: Mode, test_: string) {
-  const flags = { weight: 'weight-', noweight: '', estimate: 'estimate-', estimateany: 'estimate-any-', ride: 'weight-ride-', ea: 'weight-ea-', eafit: 'weight-ea-fit-', eastrava: 'weight-ea-strava-', ealow: 'weight-ea-low-' }[mode]
+  const flags = { weight: 'weight-', noweight: '', estimate: 'estimate-', estimateany: 'estimate-any-', ride: 'weight-ride-', ea: 'weight-ea-', eafit: 'weight-ea-fit-', eastrava: 'weight-ea-strava-', eahistory: 'weight-ea-strava-history-', ealow: 'weight-ea-low-' }[mode]
   await signIn(context, baseURL, `e2e-nutrition-${flags}targets-${test_}-${project}-${lang}`)
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
   await mockBrowserApis(page)
@@ -83,7 +83,10 @@ const T = {
       range: /between \d+\.\d and \d+\.\d kcal\/kg fat-free mass\/day/,
       position: 'The estimate is between 30 and 45.',
       rangeNote: 'Strava does not say whether its calories include resting energy, so this is shown as a range',
-      derivation: 'For 2 of your Strava activities the calories look like a total, 1 look like active only, 1 are unclear.',
+      derivation: 'Strava activities of the last 90 days. Calories that look like a total: 2. Active only: 1. Unclear: 1.',
+      notEnough: 'Not enough data yet: a pattern needs at least 5 activities that look like a total or like active only.',
+      derivationHistory: 'Strava activities of the last 90 days. Calories that look like a total: 8. Active only: 1. Unclear: 1.',
+      mostlyTotal: 'Most of the Strava activities that could be told apart look like totals.',
       method: '2024 Adult Compendium of Physical Activities',
       clinician: 'The lower end of this range is below 30. Talk to a clinician or a dietitian about it.',
     },
@@ -129,7 +132,10 @@ const T = {
       range: /entre \d+,\d et \d+,\d kcal\/kg de masse maigre\/jour/,
       position: 'L’estimation est entre 30 et 45.',
       rangeNote: 'Strava ne précise pas si ses calories incluent l’énergie de repos',
-      derivation: 'Pour 2 de vos activités Strava, les calories ressemblent à un total, 1 ressemblent à de l’énergie active seulement, 1 ne sont pas claires.',
+      derivation: 'Activités Strava des 90 derniers jours. Calories qui ressemblent à un total : 2. Énergie active seulement : 1. Peu claires : 1.',
+      notEnough: 'Pas encore assez de données : une tendance demande au moins 5 activités qui ressemblent à un total ou à de l’énergie active seulement.',
+      derivationHistory: 'Activités Strava des 90 derniers jours. Calories qui ressemblent à un total : 8. Énergie active seulement : 1. Peu claires : 1.',
+      mostlyTotal: 'La plupart des activités Strava que l’on peut départager ressemblent à des totaux.',
       method: '2024 Adult Compendium of Physical Activities',
       clinician: 'La borne inférieure de cette plage est sous 30. Parlez-en à un médecin ou à un diététicien.',
     },
@@ -333,6 +339,7 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(card.getByTestId('energy-availability-position')).toContainText(s.ea.position)
       await expect(card.getByTestId('energy-availability-range-note')).toContainText(s.ea.rangeNote)
       await expect(card.getByTestId('energy-availability-derivation')).toContainText(s.ea.derivation)
+      await expect(card.getByTestId('energy-availability-derivation')).toContainText(s.ea.notEnough)
       await expect(card.getByTestId('energy-availability-clinician')).toHaveCount(0)
       await expect(card).toContainText(s.ea.continuum)
       await expect(card.getByTestId('energy-availability-source')).not.toHaveAttribute('open', '')
@@ -347,6 +354,20 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(source).toContainText(s.ea.method)
       await expectNoHorizontalOverflow(page)
       await shootEa(page, project, lang, '3-source-open', source)
+    })
+
+    test('energy availability reads 90 days of Strava activities for the total-or-active summary', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'eahistory', 'eah')
+      const card = page.getByTestId('energy-availability-card')
+      // The older rides change the summary only: the 7-day range stays the one of the four window activities.
+      await expect(card.getByTestId('energy-availability-value')).toContainText(s.ea.range)
+      await expect(card.getByTestId('energy-availability-position')).toHaveAttribute('data-position', 'between_30_45')
+      const d = card.getByTestId('energy-availability-derivation')
+      await expect(d).toContainText(s.ea.derivationHistory)
+      await expect(d).toContainText(s.ea.mostlyTotal)
+      await expectNoHorizontalOverflow(page)
+      await shootEa(page, project, lang, '5-history-mostly-total', card)
     })
 
     test('energy availability range that crosses 30 shows the clinician or dietitian line', async ({ page, context, baseURL }, testInfo) => {

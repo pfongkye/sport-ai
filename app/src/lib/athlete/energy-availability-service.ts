@@ -61,8 +61,10 @@ import {
  * `point` is the value when low = high and null otherwise. `average` (the formula result with its
  * inputs) is computed at the low exercise energy, so it equals the value before this change; read
  * `availability` for the shown number. The position against 45 and 30 is in `position`
- * (`ea-position.ts`), the classification of each Strava value in `deviceCalories` (`device-calories.ts`,
- * information only: the calculation never switches on it). Logs carry counts only, never values.
+ * (`ea-position.ts`). `deviceCalories` summarizes the classification of each Strava value over the
+ * last `DEVICE_HISTORY_DAYS` days (`device-calories.ts`), with today's weight and resting energy. It is
+ * information only: the calculation never switches on it. With fewer than `MIN_CLASSIFIED` activities
+ * that look like a total or like active only, it stays 'unclear'. Logs carry counts only, never values.
  *
  * INPUTS. Body fat: latest `body_fat_pct` metric, read only with an active `health_data` consent
  * (migration 035). Weight: the current weight, `profiles.weight_kg` (AGENTS.md #129: the value the
@@ -77,6 +79,11 @@ type Client = SupabaseClient<Database>
 
 export const DEFAULT_WINDOW_DAYS = 7
 export const MAX_WINDOW_DAYS = 28
+/**
+ * Days of Strava activities read for the total-or-active check. Longer than the energy availability
+ * window so the check has enough activities; below `MIN_CLASSIFIED` it stays 'unclear'.
+ */
+export const DEVICE_HISTORY_DAYS = 90
 
 export type MissingInput = 'body_fat' | 'weight' | 'food_logs'
 export type ExerciseSource =
@@ -193,8 +200,11 @@ export type EnergyAvailabilityResult =
       position: EaPosition
       /** True when the LOW end of `availability` is below 30: the UI shows the clinician line. */
       belowImpairedReference: boolean
-      /** Strava calories: the total-or-active check over the window. Information only. */
-      deviceCalories: DeviceCaloriesAggregate
+      /**
+       * Strava calories: the total-or-active check over the last `historyDays` days (the window
+       * itself when no history was passed). Information only: it never changes `availability`.
+       */
+      deviceCalories: DeviceCaloriesAggregate & { historyDays: number }
       daysUsed: number
       perDay: DayEntry[]
       referencePoints: typeof ENERGY_AVAILABILITY_REFERENCE_POINTS
@@ -296,6 +306,20 @@ export interface ComputeInput {
   weightKg: ValueFrom | null
   foodLogs: FoodLogInput[]
   activities: ActivityInput[]
+  /**
+   * Strava activities of the last `DEVICE_HISTORY_DAYS` days, for the total-or-active check only.
+   * Absent: the check uses the window activities.
+   */
+  deviceHistory?: { days: number; activities: ActivityInput[] }
+}
+
+type DeviceClassItem = 'looks_total' | 'looks_active' | 'inconclusive' | 'not_classifiable'
+
+function deviceClassOf(a: ActivityEnergy): DeviceClassItem | null {
+  if (a.source !== 'device_uncertain') return null
+  return a.deviceCalories === 'not_classifiable' || !a.deviceCalories
+    ? 'not_classifiable'
+    : a.deviceCalories.result
 }
 
 /** Pure: everything after the reads. The consent check happens before, in `loadEnergyAvailability`. */
@@ -354,8 +378,7 @@ export function computeEnergyAvailability(input: ComputeInput): EnergyAvailabili
     assumed_gross: 0,
     uncertain: 0,
   }
-  const stravaClasses: Array<'looks_total' | 'looks_active' | 'inconclusive' | 'not_classifiable'> =
-    []
+  const stravaClasses: DeviceClassItem[] = []
   const availabilityOf = (intakeKcal: number, ex: KcalRange): AvailabilityRange | null => {
     const lowEx = energyAvailability({ intakeKcal, exerciseKcal: ex.high, ...ea(weight, bodyFat) })
     const highEx = energyAvailability({ intakeKcal, exerciseKcal: ex.low, ...ea(weight, bodyFat) })
@@ -371,9 +394,8 @@ export function computeEnergyAvailability(input: ComputeInput): EnergyAvailabili
     for (const a of activities) {
       exerciseSources[a.source] += 1
       if (a.deviceBasis) deviceBasis[a.deviceBasis] += 1
-      if (a.source === 'device_uncertain') {
-        stravaClasses.push(a.deviceCalories === 'not_classifiable' || !a.deviceCalories ? 'not_classifiable' : a.deviceCalories.result)
-      }
+      const c = deviceClassOf(a)
+      if (c) stravaClasses.push(c)
     }
     const exerciseKcal: KcalRange = {
       low: round1(activities.reduce((s, a) => s + (a.kcal?.low ?? 0), 0)),
@@ -403,6 +425,14 @@ export function computeEnergyAvailability(input: ComputeInput): EnergyAvailabili
   }) as EnergyAvailabilityEstimate
   const availability = availabilityOf(meanIntake, meanExercise) as AvailabilityRange
 
+  // The history uses today's weight and resting energy for every activity (the same inputs as the window).
+  const historyClasses = input.deviceHistory
+    ? input.deviceHistory.activities
+        .filter((a) => a.source === 'strava')
+        .map((a) => deviceClassOf(activityEnergy(a, weight.value, restingKcalPerDay)))
+        .filter((c): c is DeviceClassItem => c !== null)
+    : stravaClasses
+
   const activitiesCounted = perDay.reduce((n, d) => n + d.activities.length, 0)
   const daysWithoutFoodLogs = perDay.filter((d) => !d.hasFoodLog).map((d) => d.date)
   const notes: QualityNote[] = []
@@ -420,7 +450,10 @@ export function computeEnergyAvailability(input: ComputeInput): EnergyAvailabili
     exerciseKcal: { low: round1(meanExercise.low), high: round1(meanExercise.high) },
     position: eaPosition(availability),
     belowImpairedReference: showsClinicianLine(availability),
-    deviceCalories: summarizeDeviceCalories(stravaClasses),
+    deviceCalories: {
+      ...summarizeDeviceCalories(historyClasses),
+      historyDays: input.deviceHistory?.days ?? input.days,
+    },
     daysUsed: used.length,
     perDay,
     referencePoints: ENERGY_AVAILABILITY_REFERENCE_POINTS,
@@ -477,7 +510,9 @@ export async function loadEnergyAvailability(
 
   const fromSec = dayBoundsEpoch(startDate, opts.tz)[0]
   const toSec = dayBoundsEpoch(endDate, opts.tz)[1]
-  const [bodyFat, weightMetric, profile, logs, acts] = await Promise.all([
+  const historyStart = addDays(endDate, -DEVICE_HISTORY_DAYS + 1)
+  const historyFromSec = dayBoundsEpoch(historyStart, opts.tz)[0]
+  const [bodyFat, weightMetric, profile, logs, acts, history] = await Promise.all([
     latestMetric(supabase, userId, 'body_fat_pct'),
     latestMetric(supabase, userId, 'weight_kg'),
     supabase.from('profiles').select('weight_kg').eq('id', userId).maybeSingle(),
@@ -494,10 +529,18 @@ export async function loadEnergyAvailability(
       .eq('user_id', userId)
       .gte('started_at', new Date(fromSec * 1000).toISOString())
       .lt('started_at', new Date(toSec * 1000).toISOString()),
+    supabase
+      .from('activities')
+      .select('id, source, sport_type, started_at, duration_s, distance_m, calories_kcal')
+      .eq('user_id', userId)
+      .eq('source', 'strava')
+      .gte('started_at', new Date(historyFromSec * 1000).toISOString())
+      .lt('started_at', new Date(toSec * 1000).toISOString()),
   ])
   if (profile.error) fail('profile lookup failed', profile.error)
   if (logs.error) fail('food log lookup failed', logs.error)
   if (acts.error) fail('activity lookup failed', acts.error)
+  if (history.error) fail('activity history lookup failed', history.error)
 
   const profileWeight = profile.data?.weight_kg
   const weightKg: ValueFrom | null =
@@ -505,9 +548,8 @@ export async function loadEnergyAvailability(
       ? { value: profileWeight, source: 'profile' }
       : weightMetric
 
-  const activities: ActivityInput[] = (
-    (acts.data ?? []) as Array<Omit<ActivityInput, 'localDate'> & { started_at: string }>
-  ).map((a) => ({
+  type ActivityRow = Omit<ActivityInput, 'localDate'> & { started_at: string }
+  const toInput = (a: ActivityRow): ActivityInput => ({
     id: a.id,
     source: a.source,
     sport_type: a.sport_type,
@@ -515,7 +557,8 @@ export async function loadEnergyAvailability(
     distance_m: a.distance_m,
     calories_kcal: a.calories_kcal,
     localDate: localDateInTz(new Date(a.started_at), opts.tz),
-  }))
+  })
+  const activities = ((acts.data ?? []) as ActivityRow[]).map(toInput)
 
   return computeEnergyAvailability({
     endDate,
@@ -524,6 +567,10 @@ export async function loadEnergyAvailability(
     weightKg,
     foodLogs: (logs.data ?? []) as FoodLogInput[],
     activities,
+    deviceHistory: {
+      days: DEVICE_HISTORY_DAYS,
+      activities: ((history.data ?? []) as ActivityRow[]).map(toInput),
+    },
   })
 }
 

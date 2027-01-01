@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { fakeSupabase, type FakeDb } from '@/test/fake-supabase'
 import { ENERGY_AVAILABILITY_REFERENCE_POINTS, restingEnergy } from './formulas'
 import {
+  DEVICE_HISTORY_DAYS,
   EnergyAvailabilityQueryError,
   activityEnergy,
   computeEnergyAvailability,
@@ -461,6 +462,31 @@ describe('loadEnergyAvailability', () => {
     expect(r.quality).toMatchObject({ logsCounted: 1, activitiesCounted: 1 })
   })
 
+  it('reads Strava activities of the last 90 days for the summary, the window for the value', async () => {
+    const db = seed()
+    const ride = (id: string, started_at: string, user_id = 'u1', source = 'strava') => ({
+      id,
+      user_id,
+      source,
+      sport_type: 'cycle',
+      started_at,
+      duration_s: 3600,
+      distance_m: 30000,
+      calories_kcal: 900,
+    })
+    db.activities.push(
+      ride('in', '2026-03-08T09:00:00Z'),
+      ride('d90', '2025-12-09T09:00:00Z'), // 9 Dec to 8 Mar is 90 days: first day, inside
+      ride('d91', '2025-12-08T09:00:00Z'), // outside
+      ride('fit', '2026-02-01T09:00:00Z', 'u1', 'upload_fit'),
+      ride('other', '2026-02-01T09:00:00Z', 'u2'),
+      ride('today', '2026-03-09T09:00:00Z')
+    )
+    const r = ok(await run(db))
+    expect(r.deviceCalories).toMatchObject({ total: 2, looksTotal: 2, historyDays: 90 })
+    expect(r.quality.activitiesCounted).toBe(2)
+  })
+
   it('clamps days to 1..28 and defaults to 7', async () => {
     expect((await run(seed(), { days: 99 })).window.days).toBe(28)
     expect((await run(seed(), { days: 0 })).window.days).toBe(1)
@@ -625,6 +651,49 @@ describe('device calorie sources and the energy availability range', () => {
     expect(r.deviceCalories.summary).toBe('mostly_total')
     expect(r.availability.point).toBeNull()
     expect(r.availability.low).toBeLessThan(r.availability.high)
+  })
+
+  describe('90-day history for the total-or-active summary', () => {
+    const ride = { sport_type: 'cycle', distance_m: 30000, duration_s: 3600 }
+    const strava = (id: string, localDate: string, kcal: number) =>
+      act({ id, localDate, source: 'strava', calories_kcal: kcal, ...ride })
+    const windowOnly = base({
+      foodLogs: [log('2026-03-08', 2400)],
+      activities: [strava('w', '2026-03-08', 900)],
+    })
+
+    it('summarizes the history, not the window, and reports the history length', () => {
+      const history = ['01-10', '01-20', '02-01', '02-10', '02-20', '03-08'].map((d, i) =>
+        strava(`h${i}`, `2026-${d}`, 900)
+      )
+      const r = ok(
+        computeEnergyAvailability({ ...windowOnly, deviceHistory: { days: DEVICE_HISTORY_DAYS, activities: history } })
+      )
+      expect(r.deviceCalories).toMatchObject({ looksTotal: 6, total: 6, summary: 'mostly_total', historyDays: 90 })
+      // The window range is the one of the window activity only, with or without the history.
+      expect(r.availability).toEqual(ok(computeEnergyAvailability(windowOnly)).availability)
+      expect(r.perDay[0].activities).toHaveLength(1)
+    })
+
+    it('stays unclear with fewer than 5 activities told apart in 90 days', () => {
+      const history = ['02-01', '02-10', '02-20', '03-08'].map((d, i) => strava(`h${i}`, `2026-${d}`, 900))
+      const r = ok(computeEnergyAvailability({ ...windowOnly, deviceHistory: { days: 90, activities: history } }))
+      expect(r.deviceCalories).toMatchObject({ looksTotal: 4, summary: 'unclear', minClassified: 5 })
+    })
+
+    it('counts only Strava rows and skips runs with a distance (running cost, no device value)', () => {
+      const history = [
+        act({ id: 'f', localDate: '2026-02-01', source: 'upload_fit', calories_kcal: 900, ...ride }),
+        act({ id: 'r', localDate: '2026-02-02', source: 'strava', sport_type: 'run', distance_m: 10000, duration_s: 3000, calories_kcal: 700 }),
+        strava('s', '2026-02-03', 480),
+      ]
+      const r = ok(computeEnergyAvailability({ ...windowOnly, deviceHistory: { days: 90, activities: history } }))
+      expect(r.deviceCalories).toMatchObject({ looksActive: 1, total: 1 })
+    })
+
+    it('without a history the window is used and historyDays is the window length', () => {
+      expect(ok(computeEnergyAvailability(windowOnly)).deviceCalories).toMatchObject({ total: 1, historyDays: 1 })
+    })
   })
 
   it('stand example stays 39.6 as a point value', () => {

@@ -143,6 +143,7 @@ describe('EnergyAvailabilityCard with Strava calories', () => {
     compute({
       foodLogs: [food('2026-03-08', 4100)],
       activities: [strava('t', 900), strava('a', 480), strava('u', 700)],
+      deviceHistory: { days: 90, activities: [strava('t', 900), strava('a', 480), strava('u', 700)] },
       ...over,
     })
 
@@ -152,11 +153,27 @@ describe('EnergyAvailabilityCard with Strava calories', () => {
     expect(out).toContain('The range includes values between 30 and 45 and values at or above 45')
     expect(out).toContain('Strava does not say whether its calories include resting energy, so this is shown as a range')
     expect(out).toContain(
-      'For 1 of your Strava activities the calories look like a total, 1 look like active only, 1 are unclear.'
+      'Strava activities of the last 90 days. Calories that look like a total: 1. Active only: 1. Unclear: 1.'
     )
-    expect(out).toContain('no clear pattern yet')
+    // 2 activities told apart, below the 5 needed.
+    expect(out).toContain('Not enough data yet: a pattern needs at least 5 activities')
+    expect(out).not.toContain('no clear pattern yet')
     expect(out).toContain('It is not a diagnosis')
     expect(out).toContain('across a continuum of energy availability, not at a single threshold')
+  })
+
+  it('with enough data and no majority, says there is no clear pattern', () => {
+    const history = [900, 900, 900, 480, 480, 480].map((k, i) => strava(`h${i}`, k))
+    const out = text(render(withStrava({ deviceHistory: { days: 90, activities: history } }), 'en'))
+    expect(out).toContain('Calories that look like a total: 3. Active only: 3. Unclear: 0.')
+    expect(out).toContain('no clear pattern yet')
+    expect(out).not.toContain('Not enough data yet')
+  })
+
+  it('with enough data and a majority, shows the summary', () => {
+    const history = [900, 900, 900, 900, 900].map((k, i) => strava(`h${i}`, k))
+    const out = text(render(withStrava({ deviceHistory: { days: 90, activities: history } }), 'en'))
+    expect(out).toContain('Most of the Strava activities that could be told apart look like totals')
   })
 
   it('has the method in a closed disclosure with the Compendium, the tolerance and the limits', () => {
@@ -168,6 +185,7 @@ describe('EnergyAvailabilityCard with Strava calories', () => {
     expect(out).toContain('widened by 30% each way')
     expect(out).toContain('at least 5 activities')
     expect(out).toContain('75%')
+    expect(out).toContain('Strava activities of the last 90 days, with your current weight')
     expect(out).toContain('Fuller')
   })
 
@@ -175,7 +193,8 @@ describe('EnergyAvailabilityCard with Strava calories', () => {
     const out = text(render(withStrava(), 'fr'))
     expect(out).toMatch(/entre \d+,\d et \d+,\d kcal\/kg de masse maigre\/jour/)
     expect(out).toContain('Strava ne précise pas si ses calories incluent l’énergie de repos')
-    expect(out).toContain('ressemblent à un total')
+    expect(out).toContain('Activités Strava des 90 derniers jours. Calories qui ressemblent à un total : 1.')
+    expect(out).toContain('Pas encore assez de données')
     expect(out).toContain('Comment les calories Strava ont été vérifiées')
   })
 

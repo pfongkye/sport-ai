@@ -1359,18 +1359,20 @@ export const en = {
   'energyAvailability.rangeNote':
     'Strava does not say whether its calories include resting energy, so this is shown as a range. The lower end reads them as a total, the upper end as active energy only.',
   'energyAvailability.derivation':
-    'For {total} of your Strava activities the calories look like a total, {active} look like active only, {unclear} are unclear.',
+    'Strava activities of the last {days} days. Calories that look like a total: {total}. Active only: {active}. Unclear: {unclear}.',
   'energyAvailability.derivationSummary.mostly_total':
     'Most of the Strava activities that could be told apart look like totals. This is shown for information and does not change the calculation.',
   'energyAvailability.derivationSummary.mostly_active':
     'Most of the Strava activities that could be told apart look like active only. This is shown for information and does not change the calculation.',
+  'energyAvailability.derivationSummary.not_enough':
+    'Not enough data yet: a pattern needs at least {min} activities that look like a total or like active only. Until then the range stays.',
   'energyAvailability.derivationSummary.unclear':
     'There is no clear pattern yet, so the range stays. A total and an active value differ by less than a watch estimate can be off.',
   'energyAvailability.how.title': 'How the Strava calories were checked',
   'energyAvailability.how.method':
     'Each Strava activity with calories is compared with the energy the 2024 Adult Compendium of Physical Activities gives for the same sport, duration and weight (cycling by speed, strength training, football). The comparison band is widened by {tolerance}% each way, because energy estimates from watches have large errors (Fuller et al. 2020). A value inside only the total band looks like a total. A value inside only the active band looks like active only. Anything else is unclear.',
   'energyAvailability.how.summaryRule':
-    'A summary needs at least {min} activities that look like a total or like active only, and at least {share}% of them on the same side.',
+    'The check reads your Strava activities of the last {days} days, with your current weight. A summary needs at least {min} activities that look like a total or like active only, and at least {share}% of them on the same side.',
   'energyAvailability.how.limits':
     'Running with a distance uses the running energy cost and never uses calories. Other sports have no Compendium value here and count as unclear. The Compendium values were read from pages that quote it.',
   'energyAvailability.how.source':

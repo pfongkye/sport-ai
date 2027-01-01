@@ -1368,18 +1368,20 @@ export const fr: Dictionary = {
   'energyAvailability.rangeNote':
     'Strava ne précise pas si ses calories incluent l’énergie de repos : le résultat est donc une plage. La borne inférieure les lit comme un total, la borne supérieure comme de l’énergie active seulement.',
   'energyAvailability.derivation':
-    'Pour {total} de vos activités Strava, les calories ressemblent à un total, {active} ressemblent à de l’énergie active seulement, {unclear} ne sont pas claires.',
+    'Activités Strava des {days} derniers jours. Calories qui ressemblent à un total : {total}. Énergie active seulement : {active}. Peu claires : {unclear}.',
   'energyAvailability.derivationSummary.mostly_total':
     'La plupart des activités Strava que l’on peut départager ressemblent à des totaux. C’est indiqué à titre d’information et ne modifie pas le calcul.',
   'energyAvailability.derivationSummary.mostly_active':
     'La plupart des activités Strava que l’on peut départager ressemblent à de l’énergie active seulement. C’est indiqué à titre d’information et ne modifie pas le calcul.',
+  'energyAvailability.derivationSummary.not_enough':
+    'Pas encore assez de données : une tendance demande au moins {min} activités qui ressemblent à un total ou à de l’énergie active seulement. D’ici là, la plage est conservée.',
   'energyAvailability.derivationSummary.unclear':
     'Aucune tendance nette pour l’instant : la plage est conservée. Un total et une valeur active diffèrent de moins que l’erreur possible d’une montre.',
   'energyAvailability.how.title': 'Comment les calories Strava ont été vérifiées',
   'energyAvailability.how.method':
     'Chaque activité Strava avec des calories est comparée à l’énergie donnée par le Compendium 2024 des activités physiques (adultes) pour le même sport, la même durée et le même poids (vélo selon la vitesse, renforcement musculaire, football). La bande de comparaison est élargie de {tolerance} % de chaque côté, car les estimations d’énergie des montres comportent de grandes erreurs (Fuller et al. 2020). Une valeur dans la seule bande du total ressemble à un total. Une valeur dans la seule bande de l’énergie active ressemble à de l’énergie active seulement. Tout le reste est peu clair.',
   'energyAvailability.how.summaryRule':
-    'Un résumé demande au moins {min} activités qui ressemblent à un total ou à de l’énergie active seulement, et au moins {share} % d’entre elles du même côté.',
+    'La vérification lit vos activités Strava des {days} derniers jours, avec votre poids actuel. Un résumé demande au moins {min} activités qui ressemblent à un total ou à de l’énergie active seulement, et au moins {share} % d’entre elles du même côté.',
   'energyAvailability.how.limits':
     'La course avec une distance utilise le coût énergétique de la course et jamais les calories. Les autres sports n’ont pas de valeur du Compendium ici et comptent comme peu clairs. Les valeurs du Compendium ont été lues sur des pages qui le citent.',
   'energyAvailability.how.source':

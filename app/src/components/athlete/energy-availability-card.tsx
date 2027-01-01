@@ -56,6 +56,12 @@ export function EnergyAvailabilityCard({
   const refs = { balance: referencePoints.energyBalance, low: referencePoints.impairedFunctionBelow }
   const hasStrava = quality.deviceBasis.uncertain > 0
   const unclear = deviceCalories.inconclusive + deviceCalories.notClassifiable
+  // 'unclear' has two causes: too few activities told apart, or no majority among them.
+  const summaryKey =
+    deviceCalories.summary === 'unclear' &&
+    deviceCalories.looksTotal + deviceCalories.looksActive < deviceCalories.minClassified
+      ? 'not_enough'
+      : deviceCalories.summary
 
   return (
     <section
@@ -152,12 +158,15 @@ export function EnergyAvailabilityCard({
       {hasStrava ? (
         <p className="text-sm" data-testid="energy-availability-derivation">
           {t('energyAvailability.derivation', {
+            days: deviceCalories.historyDays,
             total: deviceCalories.looksTotal,
             active: deviceCalories.looksActive,
             unclear,
           })}{' '}
           <span className="text-xs text-[var(--muted-foreground)]">
-            {t(`energyAvailability.derivationSummary.${deviceCalories.summary}`)}
+            {t(`energyAvailability.derivationSummary.${summaryKey}`, {
+              min: deviceCalories.minClassified,
+            })}
           </span>
         </p>
       ) : null}
@@ -178,6 +187,7 @@ export function EnergyAvailabilityCard({
               {t('energyAvailability.how.summaryRule', {
                 min: deviceCalories.minClassified,
                 share: Math.round(deviceCalories.majorityShare * 100),
+                days: deviceCalories.historyDays,
               })}
             </p>
             <p>{t('energyAvailability.how.limits')}</p>
