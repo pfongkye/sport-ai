@@ -153,11 +153,12 @@ describe('restingEnergy', () => {
       restingEnergy({ ...base, gender: 'male', calcConstant: 'female' })!.inputs.constant
     ).toBe('male')
   })
-  it('uses Katch-McArdle when body fat is known, whatever the gender', () => {
+  it('uses Cunningham 1991 when body fat is known, whatever the gender', () => {
     // FFM = 70 × 0.8 = 56 ; 370 + 21.6 × 56 = 1579.6
     const r = restingEnergy({ weightKg: 70, bodyFatPct: 20, gender: 'other' })!
     expect(r.range).toEqual({ min: 1579.6, max: 1579.6 })
-    expect(r.formula).toContain('Katch-McArdle')
+    expect(r.formula).toContain('Cunningham 1991')
+    expect(r.formulaId).toBe('cunningham_ffm')
     expect(r.inputs.constant).toBeNull()
     expect(r.kind).toBe('estimate')
   })

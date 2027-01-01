@@ -40,7 +40,7 @@
 ## Code layout
 
 - `lib/athlete/formulas.ts`: pure functions, no I/O. `tanakaMaxHr`, `karvonenZones`,
-  `mifflinStJeor`, `katchMcArdle`, `runningEnergyKcal`, `carbTargetRange`, `proteinRange`,
+  `mifflinStJeor`, `cunningham1991` (implemented inside `restingEnergy`), `runningEnergyKcal`, `carbTargetRange`, `proteinRange`,
   `energyAvailability`, `riegel`. Each returns `{ value | range, formula, inputs }`.
 - `lib/athlete/metrics.ts`: resolves the current value and its source using the precedence in Req 2.1.
 - `lib/athlete/validate.ts`: bounds (Req 2.6) and deviation check (Req 2.5):
