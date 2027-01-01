@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { http } from '@/lib/http'
-import { useT } from '@/lib/i18n/client'
+import { useLocale, useT } from '@/lib/i18n/client'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import type { NutritionDayType, RecipeMealSlot } from '@/lib/nutrition/types'
 import type { DailyTargets } from '@/lib/nutrition/day-type'
@@ -22,6 +22,9 @@ import { applyTranslation } from '@/lib/nutrition/translations'
 import { localizeWhy } from './why'
 import { TodayHero } from './today-hero'
 import { MealLogger } from './meal-logger'
+import { EnergyAvailabilityCard } from '@/components/athlete/energy-availability-card'
+import { RecommendationNote } from '@/components/athlete/recommendation-note'
+import type { EnergyAvailabilityResult } from '@/lib/athlete/energy-availability-service'
 import { DuringExercise } from './during-exercise'
 import { HydrationGuide } from './hydration-guide'
 import { optimisticLike, sumMacros, withLike } from './ui-state'
@@ -38,6 +41,8 @@ export interface NutritionViewProps {
   likedIds: string[]
   /** Recipes still being translated into the user's language (shown in their base language meanwhile). */
   pendingTranslationIds?: string[]
+  /** Energy availability of the last 7 days (Req 3.4). Null when it could not be read. */
+  energyAvailability?: EnergyAvailabilityResult | null
 }
 
 type Tab = 'today' | 'favorites'
@@ -70,8 +75,10 @@ export function NutritionView({
   favorites: baseFavorites,
   likedIds,
   pendingTranslationIds = [],
+  energyAvailability = null,
 }: NutritionViewProps) {
   const t = useT()
+  const locale = useLocale()
   const router = useRouter()
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set())
   const [tab, setTab] = useState<Tab>('today')
@@ -218,6 +225,13 @@ export function NutritionView({
             planned={planned}
             daily={daily}
           />
+          {energyAvailability && (
+            <EnergyAvailabilityCard
+              result={energyAvailability}
+              locale={locale}
+              showNote={false}
+            />
+          )}
           <DuringExercise sessions={duringExercise} />
           <MealLogger />
           {hasAny ? (
@@ -241,6 +255,9 @@ export function NutritionView({
             </div>
           )}
           <HydrationGuide hydration={hydration} />
+          <div data-testid="nutrition-recommendation-note">
+            <RecommendationNote locale={locale} />
+          </div>
         </div>
       ) : (
         <div

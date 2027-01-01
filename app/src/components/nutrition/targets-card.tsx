@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { RecommendationNote } from '@/components/athlete/recommendation-note'
 import { useLocale, useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
 import type { DailyTargets } from '@/lib/nutrition/day-type'
@@ -130,8 +129,6 @@ export function TargetsCard({ daily, planned }: { daily: DailyTargets; planned: 
           <p className="break-words">{t('nutrition.targets.howSource', { source: daily.source })}</p>
         </div>
       </details>
-
-      <RecommendationNote locale={locale} />
     </section>
   )
 }

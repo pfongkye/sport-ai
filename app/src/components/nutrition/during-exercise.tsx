@@ -1,8 +1,7 @@
 'use client'
 
-import { useLocale, useT } from '@/lib/i18n/client'
+import { useT } from '@/lib/i18n/client'
 import type { DictKey } from '@/lib/i18n/dictionaries/en'
-import { RecommendationNote } from '@/components/athlete/recommendation-note'
 import type { SessionFuel } from '@/lib/nutrition/service'
 
 function duration(t: ReturnType<typeof useT>, minutes: number): string {
@@ -17,7 +16,6 @@ function duration(t: ReturnType<typeof useT>, minutes: number): string {
  */
 export function DuringExercise({ sessions }: { sessions: SessionFuel[] }) {
   const t = useT()
-  const locale = useLocale()
   if (sessions.length === 0) return null
   return (
     <section className="space-y-2" aria-labelledby="nutrition-during-title" data-testid="during-exercise">
@@ -41,7 +39,6 @@ export function DuringExercise({ sessions }: { sessions: SessionFuel[] }) {
       </ul>
       <p className="text-xs text-[var(--muted-foreground)]">{t('nutrition.during.practice')}</p>
       <p className="text-xs text-[var(--muted-foreground)]">{t('nutrition.during.source')}</p>
-      <RecommendationNote locale={locale} />
     </section>
   )
 }

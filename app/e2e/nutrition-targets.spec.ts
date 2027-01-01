@@ -5,15 +5,15 @@ import { expectNoHorizontalOverflow } from './support/layout'
 
 // Phase 2 nutrition targets (spec athlete-profile-body-map, Req 3.3-3.6, 9).
 // Tokens: `e2e-nutrition-` has a 110 min long run today and no weight. `-weight-` sets profiles.weight_kg to 72.
-// `-ride-` adds a 3 h ride. Each test has its own token per project and language, so none shares state.
+// `-ride-` adds a 3 h ride. `-weight-ea-` adds the energy availability inputs (consent, body fat, 7 days of food logs, a run). Each test has its own token per project and language, so none shares state.
 const SHOTS = 'docs/pr-screenshots/nutrition-targets'
-const style = 'nextjs-portal { display: none !important }'
+const style = 'nextjs-portal, nav.fixed { display: none !important }'
 
 type Lang = 'en' | 'fr'
-type Mode = 'weight' | 'noweight' | 'ride'
+type Mode = 'weight' | 'noweight' | 'ride' | 'ea'
 
 async function open(page: Page, context: BrowserContext, baseURL: string, project: string, lang: Lang, mode: Mode, test_: string) {
-  const flags = mode === 'weight' ? 'weight-' : mode === 'ride' ? 'weight-ride-' : ''
+  const flags = { weight: 'weight-', noweight: '', ride: 'weight-ride-', ea: 'weight-ea-' }[mode]
   await signIn(context, baseURL, `e2e-nutrition-${flags}targets-${test_}-${project}-${lang}`)
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
   await mockBrowserApis(page)
@@ -90,6 +90,18 @@ const T = {
   },
 } as const
 
+/** The Req 9.2 sentence appears once on the page, after the last computed block and after the EA card. */
+async function expectSingleNote(page: Page, note: string) {
+  await expect(page.getByText(note)).toHaveCount(1)
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!
+  const noteBox = await box('nutrition-recommendation-note')
+  for (const id of ['nutrition-targets', 'during-exercise', 'hydration-guide', 'energy-availability-card']) {
+    if ((await page.getByTestId(id).count()) === 0) continue
+    const b = await box(id)
+    expect(noteBox.y, `note below ${id}`).toBeGreaterThanOrEqual(b.y + b.height - 1)
+  }
+}
+
 for (const lang of ['en', 'fr'] as const) {
   const s = T[lang]
   test.describe(lang, () => {
@@ -108,7 +120,7 @@ for (const lang of ['en', 'fr'] as const) {
       const text = await page.locator('main').innerText()
       expect(text).not.toMatch(/\bkcal left\b|restant/)
       expect(text).not.toMatch(/your target|you must|votre objectif est|vous devez/i)
-      await expect(targets).toContainText(s.note)
+      await expectSingleNote(page, s.note)
       await expectNoHorizontalOverflow(page)
       await shoot(page, project, lang, 'with-weight')
     })
@@ -173,7 +185,8 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(ride).toContainText(s.duringRideText)
       await expect(ride).toHaveAttribute('data-band', 'high')
       await expect(during).toContainText('ACSM/AND/DC')
-      await expect(during).toContainText(s.note)
+      await expect(during).not.toContainText(s.note)
+      await expectSingleNote(page, s.note)
       await expectNoHorizontalOverflow(page)
       await shoot(page, project, lang, 'during-exercise', during)
     })
@@ -189,8 +202,34 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(h.getByTestId('hydration-limit')).toContainText(s.limit)
       await expect(h).toContainText(s.sweat)
       await expect(h).toContainText('ACSM/AND/DC')
+      await expect(h).not.toContainText(s.note)
       await expectNoHorizontalOverflow(page)
       await shoot(page, project, lang, 'hydration', h)
+    })
+
+    test('energy availability card: value, reference points and the single note below it', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'ea', 'ea')
+      const card = page.getByTestId('energy-availability-card')
+      await expect(card).toBeVisible()
+      await expect(card.getByTestId('energy-availability-value')).toContainText(/\d+(?:[.,]\d)?\s*kcal/)
+      await expect(card).toContainText('45')
+      await expect(card).toContainText('30')
+      await expect(card).not.toContainText(s.note)
+      // Under the targets, above the single note.
+      const targets = (await page.getByTestId('nutrition-targets').boundingBox())!
+      const ea = (await card.boundingBox())!
+      expect(ea.y).toBeGreaterThanOrEqual(targets.y + targets.height - 1)
+      await expectSingleNote(page, s.note)
+      await expectNoHorizontalOverflow(page)
+      await shoot(page, project, lang, 'energy-availability', card)
+    })
+
+    test('energy availability card is absent without the inputs (Req 3.4) and nothing replaces it', async ({ page, context, baseURL }, testInfo) => {
+      await open(page, context, baseURL!, testInfo.project.name, lang, 'weight', 'eau')
+      await expect(page.getByTestId('energy-availability-card')).toHaveCount(0)
+      await expect(page.getByText(s.note)).toHaveCount(1)
+      await expectNoHorizontalOverflow(page)
     })
 
     test('hydration without a weight has no millilitres and links to Settings', async ({ page, context, baseURL }, testInfo) => {

@@ -1,6 +1,5 @@
 'use client'
 
-import { RecommendationNote } from '@/components/athlete/recommendation-note'
 import { useLocale, useT } from '@/lib/i18n/client'
 import { formatAmount, formatRange } from '@/lib/nutrition/format'
 import type { HydrationGuidance } from '@/lib/nutrition/hydration'
@@ -54,7 +53,6 @@ export function HydrationGuide({ hydration }: { hydration: HydrationGuidance }) 
         <p className="text-xs text-[var(--muted-foreground)]">{t('nutrition.hydration.sweat')}</p>
       </div>
       <p className="text-xs text-[var(--muted-foreground)]">{t('nutrition.hydration.source')}</p>
-      <RecommendationNote locale={locale} />
     </section>
   )
 }
