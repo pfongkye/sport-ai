@@ -87,6 +87,17 @@ const post = (body: unknown, raw = false) =>
     method: 'POST',
     body: raw ? (body as string) : JSON.stringify(body),
   })
+const NOTE = 'Target HR 118-138 bpm (zone 2, from max HR 197).'
+const seedPlans = () => {
+  db.planned_sessions = [
+    { id: 's1', user_id: 'u1', description: `Easy. ${NOTE}` },
+    { id: 's2', user_id: 'u2', description: `Easy. ${NOTE}` },
+  ]
+  db.training_plans = [
+    { id: 'p1', user_id: 'u1', recap: { maxHr: { bpm: 197, source: 'athlete_entered' } } },
+    { id: 'p2', user_id: 'u2', recap: { maxHr: { bpm: 197, source: 'athlete_entered' } } },
+  ]
+}
 const metric = (user_id: string, m: string) => ({ user_id, date: '2026-12-01', metric: m, value: 60 })
 
 beforeEach(() => {
@@ -216,5 +227,40 @@ describe('POST /api/athlete/consent', () => {
     expect(logged).toContain('deletedMetrics')
     expect(logged).not.toContain('187')
     expect(logged).not.toContain('secret')
+  })
+
+  describe('stored max HR in plan text and recaps', () => {
+    const active = (kind: string) => ({ id: `c-${kind}`, user_id: 'u1', kind, version: 'v', granted_at: 't', withdrawn_at: null })
+    const mine = () => JSON.stringify([db.planned_sessions[0], db.training_plans[0]])
+    const other = () => JSON.stringify([db.planned_sessions[1], db.training_plans[1]])
+
+    it.each(['health_data', 'ai_share'])('withdrawing %s scrubs the caller plan text and recap only, before the withdrawal', async (kind) => {
+      db.health_consents.push(active(kind))
+      seedPlans()
+      const res = await POST(post({ kind, action: 'withdraw' }))
+      expect(res.status).toBe(200)
+      expect(mine()).not.toContain('197')
+      expect(db.planned_sessions[0].description).toBe('Easy.')
+      expect(db.training_plans[0].recap).toEqual({ maxHr: { bpm: null, source: 'athlete_entered' } })
+      expect(other()).toContain('197')
+      expect(adminOps.indexOf('update:planned_sessions')).toBeLessThan(adminOps.indexOf('update:health_consents'))
+    })
+
+    it('grant does not touch the plans', async () => {
+      seedPlans()
+      await POST(post({ kind: 'ai_share', action: 'grant' }))
+      expect(mine()).toContain('197')
+    })
+
+    it('a failed scrub keeps the consent active and logs no value', async () => {
+      db.health_consents.push(active('ai_share'))
+      seedPlans()
+      failOn = { table: 'training_plans', op: 'select', code: '57014' }
+      const res = await POST(post({ kind: 'ai_share', action: 'withdraw' }))
+      expect(res.status).toBe(500)
+      expect(db.health_consents[0].withdrawn_at).toBeNull()
+      const logs = JSON.stringify([...vi.mocked(console.warn).mock.calls, ...vi.mocked(console.error).mock.calls])
+      expect(logs).not.toContain('197')
+    })
   })
 })

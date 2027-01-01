@@ -4,6 +4,7 @@ import { getAthleteTimezone } from './session-guard'
 import { addDays, localDateInTz, mondayOf } from './dates'
 import { bucketActivities, type PlanActivity, type RawActivity } from './day-items'
 import { asConstraints, type PlanConstraints } from './constraints'
+import { stripHrTargetNote } from './scrub-max-hr'
 import { asRecap, type TrainingRecap } from '@/lib/ai/workflows/training-recap'
 
 export interface PlanSessionRow {
@@ -21,6 +22,11 @@ export interface PlanSessionRow {
   /** Distance / duration of the linked activity (null when not linked or unknown). Used for the completion ring. */
   completed_distance_m?: number | null
   completed_duration_s?: number | null
+  /**
+   * bpm range of the target zone, from the athlete's current max HR. Set by `attachHrTargets` for
+   * the plan screen only. Never stored, and never part of what the AI reads.
+   */
+  hr_target?: { low: number; high: number; maxHr: number } | null
 }
 
 export interface ActivePlan {
@@ -74,7 +80,11 @@ export async function loadActivePlan(
   if (sErr) throw new Error(`Failed to load plan sessions: ${sErr.message}`)
 
   const timezone = await getAthleteTimezone(supabase, userId, cookieTz)
-  const rows = (sessions ?? []) as PlanSessionRow[]
+  // Rows written before the stored max HR left the session text still carry it: read them without it.
+  const rows = ((sessions ?? []) as PlanSessionRow[]).map((r) => ({
+    ...r,
+    description: stripHrTargetNote(r.description),
+  }))
 
   // Whole plan weeks (Monday-first, as the calendar shows them), padded by a day
   // each side so activities near local midnight are bucketed by local date below.

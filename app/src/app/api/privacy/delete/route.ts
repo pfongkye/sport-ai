@@ -13,6 +13,8 @@ export const runtime = 'nodejs'
  *   { scope: 'all' }   every athlete_metrics row, and profile gender and calc_constant
  * 200: { deleted: { metrics, profileFields }, consentsKept: true }
  *
+ * `max_hr` and `all` also remove the stored max HR from old plan text and recaps (logged as counts).
+ *
  * health_consents rows are never deleted here. They are the record that consent was given
  * (GDPR Art. 7(1)), `authenticated` has no DELETE on them, and they go with the account
  * (ON DELETE CASCADE). Withdrawing consent is a separate endpoint.
@@ -50,6 +52,8 @@ export async function DELETE(request: Request) {
     scope: parsed.data.scope,
     metrics: result.counts.metrics,
     profileFields: result.counts.profileFields,
+    planSessions: result.scrubbed?.sessions ?? 0,
+    planRecaps: result.scrubbed?.plans ?? 0,
   })
   return NextResponse.json({ deleted: result.counts, consentsKept: true })
 }

@@ -648,6 +648,8 @@ http
         rows = rows.map((r) => ({ ...r, weight_kg: null, height_cm: 175, date_of_birth: dayOffset(10, 35).slice(0, 10), gender: token.includes('-estimate-any-') ? null : 'male' }))
       }
       if (table === 'profiles' && isAthleteToken(token)) rows = [athleteProfile(token, athleteUserId(token))]
+      // Plan athletes are 40, so the plan page can compute a Tanaka max HR for the bpm ranges.
+      if (table === 'profiles' && plan) rows = rows.map((r) => ({ ...r, date_of_birth: dayOffset(1, 40).slice(0, 10) }))
       if (table === 'activities' && isAthleteToken(token)) rows = athleteActivities(token)
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (token.startsWith('e2e-edit-') && table === 'activities') {

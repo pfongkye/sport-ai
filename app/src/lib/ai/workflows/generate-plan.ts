@@ -19,6 +19,7 @@ import { applyRecapTargets } from './plan-recap-targets'
 import {
   computeTrainingRecaps,
   RECAP_WEEKS,
+  toStoredRecap,
   type TrainingRecap,
 } from './training-recap'
 import { formatPace } from '@/lib/utils'
@@ -404,7 +405,7 @@ export async function persistPlan(
       start_date: plan.startDate,
       end_date: plan.endDate,
       status: 'active',
-      recap: recap as unknown as Json | null,
+      recap: (recap ? toStoredRecap(recap) : null) as unknown as Json | null,
       // Only sent when set, so plans without constraints still save before migration 017 is applied.
       ...(constraints && constraintsForStorage(constraints)
         ? { constraints: constraints as unknown as Json }
@@ -515,6 +516,7 @@ export function buildSystemPrompt(language?: string | null): string {
     '- Every base/build/peak week with 3+ slots needs exactly one session whose sessionType is "long run" (use the week\'s long-run km).',
     '- Each week has a maxLongRunKm: NO single run may be longer than it, whatever the athlete\'s history shows.',
     '- Distances are in METRES (targetDistanceM), durations in SECONDS (targetDurationS), HR zone is an integer 1-5 or null.',
+    '- Never write a heart rate in bpm or a max HR in a session description. Give the zone in targetHrZone; the app shows the bpm range.',
     'RACE: when the prompt gives a race, the system adds the race session on the race date itself (the date is a slot even if the athlete does not usually train that weekday). Do not schedule it yourself. Leave the day before the race empty. The race week has phase "race": give it at most 2 short easy runs (optionally with a few strides), none longer than maxLongRunKm, whose total stays at or below that week\'s maxRunKm. The taper keeps a little intensity (short tempo or strides) while the volume drops.',
     'The workouts must suit the goal distance: for a 5 km goal use speed work and short intervals; for a 10 km goal use threshold work and 10 km specific paces, never marathon-pace long runs; for a half marathon use tempo and half-marathon-pace segments; for a marathon use long runs with marathon-pace segments. The athlete\'s history may include a longer race: treat it as context for fitness only, never as the size of the long run.',
     'PERIODIZATION: progressive overload through base and build, a lighter recovery week as marked, a taper (reduced volume, keep a little intensity) before the goal date. Most running is easy (zone 2); add tempo or intervals once or twice a week in build/peak phases only.',

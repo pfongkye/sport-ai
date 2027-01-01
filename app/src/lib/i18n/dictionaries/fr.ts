@@ -455,6 +455,7 @@ export const fr: Dictionary = {
   'plan.syncedMany': '{day} synchronisé : {n} nouvelles activités.',
   'plan.syncNotConnected': '{day} : affichage des activités enregistrées. Connectez Strava dans les Réglages pour importer.',
   'plan.syncNone': '{day} : aucune nouvelle activité.',
+  'plan.hrTarget': 'FC cible {low}-{high} bpm (zone {zone}, d\'après une FC max de {max}).',
   'plan.zone': 'Zone {n}',
   'plan.completed': 'Terminée',
   'plan.viewActivity': "Voir l'activité",
