@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import type { Database } from '@/types/database'
+import { scrubStoredMaxHr, type ScrubCounts } from '@/lib/plan/scrub-max-hr'
 
 /** Metrics stored in `athlete_metrics` (035). Same values as its CHECK constraint. */
 export const DELETABLE_METRICS = ['weight_kg', 'resting_hr', 'max_hr', 'body_fat_pct'] as const
@@ -54,7 +55,14 @@ export interface DeleteCounts {
   profileFields: number
 }
 
-export type DeleteResult = { ok: true; counts: DeleteCounts } | { ok: false; code: string | null }
+export type DeleteResult =
+  | {
+      ok: true
+      counts: DeleteCounts
+      /** Plan rows rewritten by `scrubStoredMaxHr`; absent when the scope did not touch max HR. */
+      scrubbed?: ScrubCounts
+    }
+  | { ok: false; code: string | null }
 
 /**
  * Apply a validated delete request for `userId` with the caller's own client (RLS applies) and
@@ -64,6 +72,8 @@ export type DeleteResult = { ok: true; counts: DeleteCounts } | { ok: false; cod
  * (GDPR Art. 7(1)), `authenticated` has no DELETE on them (035), and they are removed with the
  * account (ON DELETE CASCADE).
  *
+ * A `max_hr` metric delete, and `all`, also run `scrubStoredMaxHr` (plan text and recap snapshots).
+ *
  * Only the `metric` column is selected back from a delete, to count rows. No value is read.
  */
 export async function applyDelete(
@@ -72,6 +82,7 @@ export async function applyDelete(
   req: DeleteRequest
 ): Promise<DeleteResult> {
   const counts: DeleteCounts = { metrics: 0, profileFields: 0 }
+  let scrubbed: ScrubCounts | undefined
 
   if (req.scope === 'metric' || req.scope === 'all') {
     let q = supabase.from('athlete_metrics').delete().eq('user_id', userId)
@@ -82,6 +93,14 @@ export async function applyDelete(
     const { data, error } = await q.select('metric')
     if (error) return { ok: false, code: error.code ?? null }
     counts.metrics = data?.length ?? 0
+
+    // Old plan text and recap snapshots still hold the stored max HR: remove it with the value.
+    // A failure is reported so the athlete retries; the delete above and the scrub are idempotent.
+    if (req.scope === 'all' || req.metric === 'max_hr') {
+      const scrub = await scrubStoredMaxHr(supabase, userId)
+      if (!scrub.ok) return { ok: false, code: scrub.code }
+      scrubbed = scrub.counts
+    }
   }
 
   if (req.scope === 'profile' || req.scope === 'all') {
@@ -99,5 +118,5 @@ export async function applyDelete(
     counts.profileFields = data && data.length > 0 ? fields.length : 0
   }
 
-  return { ok: true, counts }
+  return { ok: true, counts, ...(scrubbed ? { scrubbed } : {}) }
 }

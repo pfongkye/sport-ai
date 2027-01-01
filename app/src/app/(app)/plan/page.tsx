@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { loadActivePlan } from '@/lib/plan/load-plan'
+import { attachHrTargets, loadDisplayMaxHr } from '@/lib/plan/hr-targets'
 import { readTzCookie } from '@/lib/plan/request-timezone'
 import { getT } from '@/lib/i18n/server'
 import { PlanView } from '@/components/plan/plan-view'
@@ -25,6 +26,10 @@ export default async function PlanPage() {
       ])
     : [null, { data: null }]
 
+  // Bpm ranges come from the current max HR at render time, they are not stored with the plan.
+  const shown =
+    user && active ? attachHrTargets(active, await loadDisplayMaxHr(supabase, user.id, active.today)) : active
+
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-6xl short-landscape:max-w-none">
       <div>
@@ -33,7 +38,7 @@ export default async function PlanPage() {
           {t('plan.subtitle')}
         </p>
       </div>
-      <PlanView active={active} defaultGoal={profile.data?.primary_goal ?? ''} />
+      <PlanView active={shown} defaultGoal={profile.data?.primary_goal ?? ''} />
     </div>
   )
 }

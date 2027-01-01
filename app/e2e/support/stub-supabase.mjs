@@ -612,6 +612,8 @@ http
       if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
       if (table === 'profiles' && isAthleteToken(token)) rows = [athleteProfile(token, athleteUserId(token))]
+      // Plan athletes are 40, so the plan page can compute a Tanaka max HR for the bpm ranges.
+      if (table === 'profiles' && plan) rows = rows.map((r) => ({ ...r, date_of_birth: dayOffset(1, 40).slice(0, 10) }))
       if (table === 'activities' && isAthleteToken(token)) rows = athleteActivities(token)
       if (plan && table === 'training_plans') rows = plan.training_plans
       if (token.startsWith('e2e-edit-') && table === 'activities') {

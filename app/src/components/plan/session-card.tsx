@@ -143,6 +143,16 @@ export function SessionCard({ session, today, minDate, maxDate, onMoved, onDelet
         )}
       </div>
       {targets && <p className="text-sm text-[var(--foreground)]">{targets}</p>}
+      {session.hr_target && (
+        <p className="text-xs text-[var(--muted-foreground)] break-words">
+          {t('plan.hrTarget', {
+            low: session.hr_target.low,
+            high: session.hr_target.high,
+            zone: session.target_hr_zone ?? '',
+            max: session.hr_target.maxHr,
+          })}
+        </p>
+      )}
       {session.description && (
         <p className="text-xs text-[var(--muted-foreground)] break-words">{session.description}</p>
       )}

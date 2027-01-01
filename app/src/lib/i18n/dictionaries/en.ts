@@ -452,6 +452,7 @@ export const en = {
   'plan.syncedMany': 'Synced {day}: {n} new activities.',
   'plan.syncNotConnected': '{day}: showing saved activities. Connect Strava in Settings to import.',
   'plan.syncNone': '{day}: No new activities.',
+  'plan.hrTarget': 'Target HR {low}-{high} bpm (zone {zone}, from max HR {max}).',
   'plan.zone': 'Zone {n}',
   'plan.completed': 'Completed',
   'plan.viewActivity': 'View activity',

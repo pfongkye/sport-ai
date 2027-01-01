@@ -6,6 +6,7 @@ import type {
   RecipeMealSlot,
   RecipeSuggestion,
 } from '@/types/database'
+import { stripHrTargetNote } from '@/lib/plan/scrub-max-hr'
 import { DEFAULT_PREFERENCES, type DietaryPreferences } from '@/lib/nutrition/types'
 
 /**
@@ -42,7 +43,7 @@ export async function plannedSessionsForDate(
     .eq('user_id', userId)
     .eq('scheduled_date', date)
   if (error) throw error
-  return (data ?? []) as SessionForDay[]
+  return ((data ?? []) as SessionForDay[]).map((r) => ({ ...r, description: stripHrTargetNote(r.description) }))
 }
 
 /** Recipes the caller may see (global, shared and own private; enforced by RLS). */

@@ -27,6 +27,7 @@ import { buildAskHabitsTool } from './habits'
 import type { AnalystAnswer } from '../agents/analyst'
 import type { RecipeCard } from '@/lib/nutrition/cards'
 import { buildSuggestRouteTool } from './routes'
+import { stripHrTargetNote } from '@/lib/plan/scrub-max-hr'
 import type { EnabledFeatures } from '@/lib/features/types'
 
 /**
@@ -243,7 +244,8 @@ export function buildCoachTools(
         .order('scheduled_date', { ascending: true })
 
       if (error) throw new Error(`Failed to fetch planned sessions: ${error.message}`)
-      return { sessions: data ?? [] }
+      // Old rows may still carry the stored max HR in the description: the AI gets the text without it.
+      return { sessions: (data ?? []).map((r) => ({ ...r, description: stripHrTargetNote(r.description) })) }
     },
   })
 

@@ -549,6 +549,28 @@ export function computeTrainingRecaps(
  * becomes the observation. Its notes are kept as written.
  */
 export function asRecap(value: unknown): TrainingRecap | null {
+  const recap = parseRecap(value)
+  if (!recap) return null
+  // A snapshot keeps the source of a stored max HR, not the value (`toStoredRecap`). Old snapshots
+  // still hold the value: it is dropped here, so it never reaches a screen or a prompt.
+  const m = recap.maxHr as { bpm?: unknown; source?: string } | null
+  return m && (typeof m.bpm !== 'number' || m.source !== 'formula') ? { ...recap, maxHr: null } : recap
+}
+
+/**
+ * The recap as it is saved with the plan. The max HR value is kept only when it is the Tanaka
+ * estimate (from the date of birth, not a health metric). A stored athlete value (`athlete_metrics`)
+ * is health data and can be deleted or withdrawn later, so the snapshot keeps the source and no
+ * number. The plan page computes bpm ranges from the current max HR when it renders.
+ */
+export function toStoredRecap(recap: TrainingRecap): Omit<TrainingRecap, 'maxHr'> & {
+  maxHr: { bpm: number | null; source: AthleteMetricSource } | null
+} {
+  const m = recap.maxHr
+  return { ...recap, maxHr: m && m.source !== 'formula' ? { bpm: null, source: m.source } : m }
+}
+
+function parseRecap(value: unknown): TrainingRecap | null {
   if (!value || typeof value !== 'object') return null
   const v = value as Omit<Partial<TrainingRecap>, 'maxHr'> & {
     maxHr?: { bpm?: number; source?: string } | null

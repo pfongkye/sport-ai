@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { apiError } from '@/lib/i18n/api-error'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { HEALTH_CONSENT_VERSION, METRICS_DELETED_ON_WITHDRAWAL } from '@/lib/athlete/consent'
+import { scrubStoredMaxHr } from '@/lib/plan/scrub-max-hr'
 import type { HealthConsent, HealthConsentKind } from '@/types/database'
 
 export const runtime = 'nodejs'
@@ -55,7 +56,8 @@ async function activeConsent(
  * withdraw 200 `{ withdrawn, deletedMetrics }`. Sets `withdrawn_at` on the active row (`withdrawn:
  *          false` when none was active). For `health_data` it first deletes the athlete's resting HR,
  *          max HR and body fat rows, which were stored under that consent (GDPR Art. 7(3), 17(1)(b)).
- *          Weight rows stay. Delete first, then withdraw: when the delete fails the consent stays
+ *          Weight rows stay. Both kinds then remove the stored max HR from old plan text and recaps
+ *          (`scrubStoredMaxHr`). Delete first, then withdraw: when the delete fails the consent stays
  *          active and the athlete can retry. Consent rows are never deleted.
  * 400 invalid body | 401 | 500. Logs carry ids and counts only (Req 7.6).
  */
@@ -110,6 +112,12 @@ export async function POST(request: Request) {
     if (error) return dbError('metrics delete failed', error, user.id)
     deletedMetrics = data?.length ?? 0
   }
+
+  // Either withdrawal ends the use of the stored max HR outside the athlete's own screen: remove it
+  // from old plan text and recap snapshots. Before the withdrawal, so a failure leaves the consent
+  // active and the athlete can retry.
+  const scrub = await scrubStoredMaxHr(admin, user.id)
+  if (!scrub.ok) return dbError('max HR scrub failed', { code: scrub.code ?? undefined }, user.id)
 
   const { data: updated, error } = await admin
     .from('health_consents')

@@ -375,14 +375,15 @@ describe('training recap in the workflow', () => {
     expect(stored).toMatchObject({ schemaVersion: 2, qualifyingWeeks: 4, baseline: { weeklyKm: 32 } })
   })
 
-  it('derives durations from the easy pace and adds the bpm range to descriptions', async () => {
+  it('derives durations from the easy pace and keeps the bpm range out of descriptions', async () => {
     const sk = makeSkeleton({ goalDate: GOAL_DATE, baseline: 32 })
     generateObjectMock.mockResolvedValue({ object: validPlanFor(sk) })
     const { client, tables } = seed({ activities: acts, athlete_metrics: [maxHrRow(190)] })
     await generateTrainingPlan(client, USER, { goalDate: GOAL_DATE, now: NOW })
     const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
     expect(easy.target_duration_s).toBe(Math.round(((easy.target_distance_m as number) / 1000) * 360))
-    expect(easy.description).toMatch(/Target HR 114-133 bpm \(zone 2, from max HR 190\)\./)
+    expect(easy.description).not.toMatch(/bpm|max HR/)
+    expect(easy.target_hr_zone).toBe(2)
   })
 
   describe('max HR precedence and the ai_share consent', () => {
@@ -397,7 +398,7 @@ describe('training recap in the workflow', () => {
       return { prompt, r, tables }
     }
 
-    it('with ai_share the prompt carries the stored max HR and its source; the zones use it', async () => {
+    it('with ai_share the prompt carries the stored max HR and its source; the plan stores neither the bpm nor the value', async () => {
       const { prompt, r, tables } = await run({
         athlete_metrics: [maxHrRow(187, 'medical_test')],
         health_consents: [consentRow('ai_share')],
@@ -405,17 +406,22 @@ describe('training recap in the workflow', () => {
       expect(prompt).toMatch(/Max HR \(used for zones and the intensity split\): 187 bpm \(medical test\)/)
       expect(r.recap.maxHr).toEqual({ bpm: 187, source: 'medical_test' })
       const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
-      expect(easy.description).toMatch(/Target HR 112-131 bpm \(zone 2, from max HR 187\)\./)
+      expect(easy.description).not.toMatch(/bpm|187/)
+      // The snapshot keeps the source, not the value.
+      expect(tables.training_plans[0].recap).toMatchObject({ maxHr: { bpm: null, source: 'medical_test' } })
+      expect(JSON.stringify(tables.training_plans[0].recap)).not.toContain('187')
     })
 
-    it('without ai_share the prompt has no stored value: Tanaka and the observation instead; the zones still use the stored value', async () => {
+    it('without ai_share the prompt has no stored value: Tanaka and the observation instead; nothing stored carries it', async () => {
       const { prompt, r, tables } = await run({ athlete_metrics: [maxHrRow(187)], health_consents: [consentRow('health_data')] })
       expect(prompt).not.toContain('187')
       expect(prompt).toMatch(/Max HR \(used for zones and the intensity split\): 183 bpm \(Tanaka formula, 208 minus 0\.7 times age\)/)
       expect(prompt).toMatch(/Highest max heart rate recorded in activities: 190 bpm \(observed in activities, not confirmed by the athlete\)/)
       expect(r.recap.maxHr).toEqual({ bpm: 187, source: 'athlete_entered' })
       const easy = tables.planned_sessions.find((s) => s.session_type === 'easy')!
-      expect(easy.description).toMatch(/from max HR 187\)/)
+      expect(easy.description).not.toMatch(/bpm|187/)
+      expect(JSON.stringify(tables.training_plans[0].recap)).not.toContain('187')
+      expect(JSON.stringify(tables.planned_sessions)).not.toContain('187')
     })
 
     it('a withdrawn ai_share does not count', async () => {

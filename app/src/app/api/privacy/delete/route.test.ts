@@ -19,6 +19,8 @@ import { DELETE } from './route'
 
 const CANARY_WEIGHT = 71.31
 const CANARY_DOB = '1987-06-05'
+const CANARY_MAX_HR = 197
+const NOTE = `Target HR 118-138 bpm (zone 2, from max HR ${CANARY_MAX_HR}).`
 
 let spies: ReturnType<typeof vi.spyOn>[] = []
 const logged = () => JSON.stringify(spies.flatMap((s) => s.mock.calls))
@@ -67,6 +69,14 @@ beforeEach(() => {
       metric('u1', '2026-01-01', 'resting_hr', 50),
       metric('u2', '2026-01-01', 'weight_kg', 60),
       metric('u2', '2026-01-01', 'max_hr', 180),
+    ],
+    planned_sessions: [
+      { id: 's1', user_id: 'u1', description: `Easy. ${NOTE}` },
+      { id: 's2', user_id: 'u2', description: `Easy. ${NOTE}` },
+    ],
+    training_plans: [
+      { id: 'p1', user_id: 'u1', recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } } },
+      { id: 'p2', user_id: 'u2', recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } } },
     ],
     health_consents: [
       {
@@ -226,5 +236,43 @@ describe('DELETE /api/privacy/delete', () => {
     expect(out).not.toContain(String(CANARY_WEIGHT))
     expect(out).not.toContain(CANARY_DOB)
     expect(out).not.toContain('2026-01-01')
+  })
+
+  describe('stored max HR in plan text and recaps', () => {
+    const planRows = (uid: string) => JSON.stringify([...mine('planned_sessions', uid), ...mine('training_plans', uid)].map((r) => [r.description, r.recap]))
+
+    it('deleting the max_hr metric scrubs the caller plan text and recap only', async () => {
+      const res = await DELETE(del({ scope: 'metric', metric: 'max_hr' }))
+      expect(res.status).toBe(200)
+      expect(planRows('u1')).not.toContain(String(CANARY_MAX_HR))
+      expect(mine('planned_sessions')[0].description).toBe('Easy.')
+      expect(mine('training_plans')[0].recap).toEqual({ schemaVersion: 2, maxHr: { bpm: null, source: 'athlete_entered' } })
+      expect(planRows('u2')).toContain(String(CANARY_MAX_HR))
+    })
+
+    it('scope all scrubs too', async () => {
+      expect((await DELETE(del({ scope: 'all' }))).status).toBe(200)
+      expect(planRows('u1')).not.toContain(String(CANARY_MAX_HR))
+      expect(planRows('u2')).toContain(String(CANARY_MAX_HR))
+    })
+
+    it('deleting another metric leaves the plan text alone', async () => {
+      await DELETE(del({ scope: 'metric', metric: 'weight_kg' }))
+      await DELETE(del({ scope: 'metric', metric: 'resting_hr' }))
+      expect(planRows('u1')).toContain(String(CANARY_MAX_HR))
+    })
+
+    it('a failed scrub answers 500 so the athlete retries, and logs no value', async () => {
+      failing = ['training_plans']
+      const res = await DELETE(del({ scope: 'metric', metric: 'max_hr' }))
+      expect(res.status).toBe(500)
+      expect(logged()).not.toContain(String(CANARY_MAX_HR))
+    })
+
+    it('logs counts, never the value', async () => {
+      await DELETE(del({ scope: 'metric', metric: 'max_hr' }))
+      expect(logged()).toContain('planSessions')
+      expect(logged()).not.toContain(String(CANARY_MAX_HR))
+    })
   })
 })

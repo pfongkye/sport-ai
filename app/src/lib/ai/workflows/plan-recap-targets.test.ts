@@ -51,10 +51,16 @@ describe('applyRecapTargets', () => {
     ).sessions
     expect(out.map((x) => x.targetDurationS)).toEqual([2700, 1234])
   })
-  it('appends the bpm range for the HR zone when max HR is known, once', () => {
-    const once = applyRecapTargets(plan([s({ targetHrZone: 2 })]), recap)
-    expect(once.sessions[0].description).toBe('Steady. Target HR 114-133 bpm (zone 2, from max HR 190).')
-    expect(applyRecapTargets(once, recap).sessions[0].description).toBe(once.sessions[0].description)
+  it('writes no bpm range or max HR into the description, and strips a note the model echoed', () => {
+    const out = applyRecapTargets(plan([s({ targetHrZone: 2 })]), recap)
+    expect(out.sessions[0].description).toBe('Steady.')
+    expect(out.sessions[0].targetHrZone).toBe(2)
+    const echoed = applyRecapTargets(
+      plan([s({ targetHrZone: 2, description: 'Steady. Target HR 114-133 bpm (zone 2, from max HR 190).' })]),
+      recap
+    )
+    expect(echoed.sessions[0].description).toBe('Steady.')
+    expect(JSON.stringify(out)).not.toContain('190')
   })
   it('adds no bpm text without max HR or without a zone', () => {
     expect(applyRecapTargets(plan([s({})]), recapWith({}, null)).sessions[0].description).toBe('Steady.')
