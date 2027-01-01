@@ -54,7 +54,7 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 2.7 HR zones use heart rate reserve (Karvonen) when resting HR is known, and % of max HR otherwise.
 
 ### Req 3 — Nutrition targets
-3.1 Resting energy: Mifflin-St Jeor, or an FFM-based equation (Cunningham, cited by the stand, or
+3.1 Resting energy: Mifflin-St Jeor, or the FFM-based Cunningham 1991 equation (often called
     Katch-McArdle) when body fat is known. The stand says RMR may be about 10% above BMR and that
     population-specific equations are encouraged, so the value is shown as an estimate.
 3.2 Running energy cost: about 1 kcal per kg per km of **net** cost for flat running, from logged

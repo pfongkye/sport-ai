@@ -104,7 +104,7 @@ DOIs are given in the code only where they were checked. The sandbox could not r
 | Loucks 2011 and Loucks & Thuma 2003 | author, journal, year, volume, pages | DOI not checked |
 | Cunningham 1980 (comment only, not implemented) | author, journal, year, volume, pages | DOI not checked |
 | Daniels & Gilbert 1979 | book title and year | Publisher and page not recorded. A book has no DOI. |
-| Katch-McArdle (370 + 21.6 × fat-free mass) | textbook title and authors | **Edition, year and the constants are not checked against the book.** Decision needed before release: find a primary or verifiable source, or replace it with Cunningham once its constants are confirmed. |
+| FFM resting energy (370 + 21.6 × fat-free mass), called Katch-McArdle by calculators | Cunningham JJ. Am J Clin Nutr 1991;54(6):963-969 | **Confirmed (31 Dec 2026).** The journal abstract (ajcn.nutrition.org, PubMed 1957828) gives these constants and says the equation explains 65–90% of the variation. Code and UI renamed to Cunningham 1991, formula id `cunningham_ffm`. Athletes: O'Neill, Corish, Horner, Sports Med 2023;53(12):2373-2398 (doi:10.1007/s40279-023-01896-z): Cunningham 1980 and 1991 did not differ from measured RMR; ten Haaf 2014 was the most accurate. |
 | Heart rate zone split (50–60% … 90–100%) | marked as a convention | No source. It is shown as a convention in the code, the docs and the UI. |
 | Plausibility bounds and the 10% deviation rule (`validate.ts`) | marked as app design values | No source and none claimed. |
 
@@ -123,8 +123,8 @@ A trademark check before release (Req 10.4) is still open: no register was searc
 
 | Material | Phase | Licence checked | Status |
 |---|---|---|---|
-| OSIICS body-region and diagnosis lists | 3 and 4 | No | Not used yet. Check the licence before Phase 3. |
-| OSTRC overuse injury questions | 4 | No | Not used yet. Check the licence before Phase 3. |
+| OSIICS body-region and diagnosis lists | 3 and 4 | Yes, 31 Dec 2026 (web, secondary) | **Usable with acknowledgement.** The author's site says OSIICS is free to use provided it is appropriately acknowledged, and that four commercial injury management systems use it (johnorchard.com/about-osiics.html, quoted in search results; the page itself returned HTTP 403). The BMJ 2020 consensus article is "No commercial re-use": do not copy its text or tables; use the code list from the OSIICS release and cite it. To do before Phase 3: read the licence line of the current release (version 16, Orchard et al. 2025, J Sci Med Sport) and add the acknowledgement text to the app's credits. |
+| OSTRC overuse injury questions (OSTRC-O2, OSTRC-H2) | 4 | Yes, 31 Dec 2026 (web, secondary) | **Not usable word for word without permission.** The BMJ articles (Clarsen 2013; Clarsen 2020, Br J Sports Med 54(7):390) are "No commercial re-use" or CC BY-NC. No separate licence for the questionnaire was found. Plan: write our own questions on the same concepts (participation, training volume, performance, pain), cite the OSTRC as the basis, and do not present them as the OSTRC questionnaire. Using the exact questions needs written permission from the OSTRC (Oslo Sports Trauma Research Center) or the authors. |
 | Body-map artwork | 3 | No | Not used yet. Silhouettes are to be drawn in-house. BodyParts3D and Z-Anatomy are CC BY-SA, so derived assets would need the same licence. Check before Phase 3. |
 
 ### Repository content (Req 10.2, 10.3)
@@ -133,3 +133,13 @@ A trademark check before release (Req 10.4) is still open: no register was searc
 - The Daniels-Gilbert test holds five spot values. No part of a published table is committed.
 - Source comments, `docs/athlete-formulas.md` and the dictionaries use our own wording. No long passage matches a source. The sentence "General recommendation from published guidelines. It does not replace advice from a registered dietitian, doctor or coach." is our own wording for Req 9.2.
 - No calculator URL, calculator header comment or copied calculator code is present.
+
+### Device calories (energy availability, exercise energy source 2)
+
+| Source | Finding (31 Dec 2026) | Source | Effect |
+|---|---|---|---|
+| Garmin activity total and FIT `session.total_calories` | Total calories = active + resting (Garmin support "Calorie terminology"; Garmin forums). | https://support.garmin.com/en-US?faq=lkl4cwCLlK7ox362uGQEV7 | Treated as gross: resting energy of the duration is subtracted. Correct for Garmin. |
+| Strava `calories` (DetailedActivity) | Not documented as gross or active. A Strava community answer says Strava uses the active value when a source gives both (Apple Watch example); another says all Strava calories are activity calories. | communityhub.strava.com (developers forum, secondary) | Subtracting resting energy may count a Strava value low, which raises energy availability. Not confirmed either way. |
+| TCX `Calories` | Not checked. | none | Treated as gross. |
+
+Running activities with a distance do not use device calories (the net running cost comes first), so the open question affects rides, gym sessions and other sports.

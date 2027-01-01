@@ -1243,7 +1243,7 @@ export const fr: Dictionary = {
   'athleteValues.formula.tanaka_max_hr': 'Tanaka 2001 : 208 − 0,7 × âge',
   'athleteValues.formula.percent_max_hr': '% de la FC max',
   'athleteValues.formula.karvonen_hrr': 'Karvonen (réserve de fréquence cardiaque)',
-  'athleteValues.formula.katch_mcardle': 'Katch-McArdle : 370 + 21,6 × masse maigre (kg)',
+  'athleteValues.formula.cunningham_ffm': 'Cunningham 1991 : 370 + 21,6 × masse maigre (kg)',
   'athleteValues.formula.mifflin_st_jeor':
     'Mifflin-St Jeor : 10 × kg + 6,25 × cm − 5 × âge + (5 homme | −161 femme)',
   'athleteValues.formula.running_net_cost':

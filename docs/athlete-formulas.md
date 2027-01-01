@@ -53,7 +53,7 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
 - Status: Confirmed that the paper exists. The 60% of reserve threshold comes from a secondary page. The zone percentages: not verified.
 - Limits: zones are only as good as the max HR and resting HR entered. Max HR carries the error described above. The app shows the method used, either `karvonen` or `percent_max_hr`.
 
-## Resting energy (Mifflin-St Jeor, Katch-McArdle)
+## Resting energy (Mifflin-St Jeor, Cunningham 1991)
 
 - Function: `restingEnergy(input)`. Result in kcal per day, as a range `{ min, max }`. Values are rounded to 1 decimal.
 - Inputs: `weightKg`, `heightCm`, `ageYears`, `gender`, `calcConstant`, `bodyFatPct`.
@@ -65,10 +65,10 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
     - `other` or `unspecified` (a missing gender counts as `unspecified`): if the athlete chose `calcConstant` as `female` or `male`, that constant is used. If not, the range spans both constants (min is the female value, max is the male value).
   - Source: Mifflin MD, St Jeor ST, et al. Am J Clin Nutr 1990;51(2):241-247. DOI 10.1093/ajcn/51.2.241.
   - Status: Confirmed. The abstract gives the sex constants.
-- With body fat known (0 or above and below 100): Katch-McArdle replaces Mifflin-St Jeor, and gender is not needed.
+- With body fat known (0 or above and below 100): Cunningham 1991 replaces Mifflin-St Jeor, and gender is not needed. Calculators call this equation "Katch-McArdle".
   - Formula: 370 + 21.6 × fat-free mass (kg). Fat-free mass = weight × (1 − body fat % / 100).
-  - Source: McArdle WD, Katch FI, Katch VL. Exercise Physiology (textbook), Katch-McArdle equation.
-  - Status: **Not checked.** `references.md` has no entry for the Katch-McArdle equation or its constants. The ACSM/AND/DC stand cites Cunningham and Harris-Benedict for athletes and does not name Katch-McArdle. Cunningham (500 + 22 × fat-free mass, Am J Clin Nutr 1980;33(11):2372-2374) is named in a code comment and is not implemented.
+  - Source: Cunningham JJ. Am J Clin Nutr 1991;54(6):963-969. Formula id `cunningham_ffm`.
+  - Status: Confirmed. The journal abstract gives 370 + 21.6 × fat-free mass and says it explains 65–90% of the variation in resting energy expenditure. In athletes, a meta-analysis found the Cunningham equations (1980 and 1991) did not differ from measured values (O'Neill, Corish, Horner. Sports Med 2023;53(12):2373-2398); the ten Haaf equation was the most accurate there. Cunningham 1980 (500 + 22 × fat-free mass) is not implemented.
 - Limits:
   - Mifflin-St Jeor: the constants come from a 1990 study of men and women. Frankenfield et al. (J Am Diet Assoc 2005;105(5):775-89) found it landed within 10% of measured resting metabolic rate more often than the other equations compared. The review warns of notable errors in some individuals. It covers non-obese and obese adults, not athletes specifically (status: Corrected from "most accurate").
   - The ACSM/AND/DC stand says resting metabolic rate may be about 10% above basal metabolic rate, and encourages population-specific equations.

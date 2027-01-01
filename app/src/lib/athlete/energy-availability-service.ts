@@ -33,9 +33,12 @@ import {
  *   1. `running_net_cost`: sport `run` with a distance above 0 -> `runningEnergyNet(weight, km)`
  *      (net, Margaria 1963).
  *   2. `device_minus_resting`: `calories_kcal` above 0 and a duration above 0 -> the device value
- *      minus the resting energy of the same duration (Katch-McArdle from `restingEnergy`, which
+ *      minus the resting energy of the same duration (Cunningham 1991 from `restingEnergy`, which
  *      the body fat input allows), never below 0. This ASSUMES the device value is gross (resting
- *      included), as Strava and wearable totals are. Manual entries are treated the same.
+ *      included). Garmin documents its activity total as active plus resting calories, and the FIT
+ *      session `total_calories` is that total. For Strava the `calories` field is not documented as
+ *      gross or active, and Strava says it keeps the active value for some sources (Apple Watch),
+ *      so a Strava value may be counted low (references.md). Manual entries are treated as gross.
  *   3. otherwise `unknown`: the activity adds nothing and is counted in
  *      `quality.activitiesWithoutEnergy`. The exercise energy of that day is then a lower bound.
  * The distance rule needs no device value, so a run with both uses 1. A run with a distance is

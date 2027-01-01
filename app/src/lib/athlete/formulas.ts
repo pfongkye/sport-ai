@@ -24,7 +24,7 @@ export const FORMULA_IDS = [
   'tanaka_max_hr',
   'percent_max_hr',
   'karvonen_hrr',
-  'katch_mcardle',
+  'cunningham_ffm',
   'mifflin_st_jeor',
   'running_net_cost',
   'energy_availability',
@@ -206,15 +206,19 @@ export interface RestingEnergyEstimate extends EstimateMeta<{
 /**
  * Resting energy in kcal/day.
  *
- * With body fat known: Katch-McArdle, 370 + 21.6 × FFM kg. Gender is not needed (Req 1.3).
- * (Cunningham 1980, 500 + 22 × FFM kg, is the other FFM-based option; it is not implemented.)
+ * With body fat known: Cunningham 1991, 370 + 21.6 × FFM kg. Gender is not needed (Req 1.3).
+ * Calculators call this equation "Katch-McArdle"; the published source is Cunningham 1991.
+ * (Cunningham 1980, 500 + 22 × FFM kg, is an earlier FFM-based equation; it is not implemented.)
  * Otherwise Mifflin-St Jeor: 10 × kg + 6.25 × cm − 5 × age + 5 (male) or − 161 (female).
  * For `other` / `unspecified` without `calcConstant`, the range spans both constants.
  *
  * Sources:
  * - Mifflin MD, St Jeor ST, et al. Am J Clin Nutr 1990;51(2):241-247. doi:10.1093/ajcn/51.2.241
- * - McArdle WD, Katch FI, Katch VL. Exercise Physiology (textbook), Katch-McArdle equation.
- *   Edition, year and the constants 370 and 21.6 are not checked against the book (references.md).
+ * - Cunningham JJ. Body composition as a determinant of energy expenditure: a synthetic review and
+ *   a proposed general prediction equation. Am J Clin Nutr 1991;54(6):963-969. The abstract gives
+ *   370 + 21.6 × FFM and says it explains 65-90% of the variation in resting energy expenditure.
+ *   Athletes: the Cunningham equations did not differ from measured values in a meta-analysis
+ *   (O'Neill, Corish, Horner. Sports Med 2023;53(12):2373-2398. doi:10.1007/s40279-023-01896-z).
  * - Cunningham JJ. Am J Clin Nutr 1980;33(11):2372-2374 (comment only).
  * The result is an estimate: the ACSM/AND/DC 2016 stand says RMR may be about 10% above BMR.
  */
@@ -230,8 +234,8 @@ export function restingEnergy(input: RestingEnergyInputs): RestingEnergyEstimate
     return {
       kind: 'estimate',
       range: { min: kcal, max: kcal },
-      formulaId: 'katch_mcardle',
-      formula: 'Katch-McArdle: 370 + 21.6 × fat-free mass (kg)',
+      formulaId: 'cunningham_ffm',
+      formula: 'Cunningham 1991: 370 + 21.6 × fat-free mass (kg)',
       inputs: {
         weightKg,
         heightCm: null,
@@ -239,7 +243,7 @@ export function restingEnergy(input: RestingEnergyInputs): RestingEnergyEstimate
         bodyFatPct: bf,
         constant: null,
       },
-      source: 'McArdle, Katch, Katch. Exercise Physiology (textbook). Katch-McArdle equation',
+      source: 'Cunningham JJ. Am J Clin Nutr 1991;54(6):963-969',
     }
   }
 

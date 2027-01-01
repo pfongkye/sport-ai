@@ -30,6 +30,7 @@
 - [ ] Nutrition UI shows ranges with formula tooltips.
 
 ## Phase 3 — 2D body map and soreness
+> Licences checked 31 Dec 2026 (references.md "Licences of lists and artwork"): OSIICS usable with acknowledgement; OSTRC questions only in our own words unless permission is obtained.
 - [ ] Migration `036_region_soreness.sql` (Req 4).
 - [ ] `lib/body/regions.ts`, `exposure.ts` with tests.
 - [ ] SVG front/back, female/male, `RegionSheet`, accessible `RegionList`.
