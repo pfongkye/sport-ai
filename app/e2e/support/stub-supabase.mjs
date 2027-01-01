@@ -17,7 +17,13 @@
 //                             PATCH /rest/v1/activities is remembered per token and row (activity edit).
 //   Tokens starting with `e2e-new-` have no profile row (onboarding not completed).
 //   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
-//   Tokens starting with `e2e-nutrition-` have one long run planned today (all four fueling slots).
+//   Tokens starting with `e2e-nutrition-` have one long run planned today (all four fueling slots) and no weight
+//                             (profiles.weight_kg null: the nutrition page shows g/kg ranges and a prompt to add a weight).
+//                             `-ea-` (with `-weight-`) adds the energy availability inputs: health_data consent, body fat 15 %,
+//                             confirmed food logs of the 7 days before today (2800 kcal) and a 10 km run yesterday.
+//                             Other nutrition tokens have no consent, so the energy availability card is absent.
+//                             `-weight-` in the token sets profiles.weight_kg to 72. `-ride-` adds a 3 h ride the same day.
+//                             `-estimate-` sets no weight, height 175 cm, age 35 and gender male (`-estimate-any-`: gender null).
 //   GET /auth/v1/admin/users -> ADMIN_USERS (admin portal athlete list)
 //   feature_access / global_ai_keys (admin portal) are kept in memory, shared by every token: GET with eq filters,
 //                             POST (upsert by primary key), DELETE with eq filters. rpc encrypt_api_key / decrypt_api_key
@@ -193,6 +199,31 @@ function athleteProfile(token, userId) {
 function athleteActivities(token) {
   if (!token.includes('-observed')) return []
   return [{ id: 'a0a0a0a0-0000-4000-8000-000000000192', user_id: USER.id, started_at: dayOffset(60), max_hr_bpm: 192 }]
+}
+
+/** Energy availability inputs of `e2e-nutrition-*-ea-*` tokens (see the header). Dates are UTC days. */
+function energyAvailabilityRows(table, rows) {
+  const day = (n) => dayOffset(n).slice(0, 10)
+  if (table === 'health_consents') {
+    return [{ id: 'c0000000-0000-4000-8000-0000000000ea', user_id: USER.id, kind: 'health_data', granted_at: dayOffset(30), withdrawn_at: null }]
+  }
+  if (table === 'athlete_metrics') {
+    return [{ id: 'm0000000-0000-4000-8000-0000000000ea', user_id: USER.id, metric: 'body_fat_pct', value: 15, date: day(2), source: 'manual' }]
+  }
+  if (table === 'nutrition_logs') {
+    return [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+      user_id: USER.id,
+      status: 'confirmed',
+      local_date: day(n),
+      macros: { kcal: 2800, protein_g: 120, carbs_g: 380, fat_g: 90 },
+      items: [],
+    }))
+  }
+  if (table === 'activities') {
+    const started = new Date(`${day(1)}T10:00:00Z`).toISOString()
+    return [{ id: 'a0a0a0a0-0000-4000-8000-0000000000ea', user_id: USER.id, sport_type: 'run', started_at: started, duration_s: 3000, distance_m: 10000, calories_kcal: null }]
+  }
+  return rows
 }
 
 /** Row filters PostgREST-style: eq, in, is.null (see applyFilters) plus order=<col>.desc and limit. */
@@ -611,6 +642,11 @@ http
       // Tokens starting with `e2e-new-` are a user who has not completed onboarding yet (no profile row).
       if (table === 'profiles' && 'goal' in state) rows = rows.map((r) => ({ ...r, primary_goal: state.goal }))
       if (table === 'profiles' && token.startsWith('e2e-new-')) rows = []
+      if (table === 'profiles' && token.startsWith('e2e-nutrition-') && token.includes('-weight-')) rows = rows.map((r) => ({ ...r, weight_kg: 72 }))
+      // `-estimate-`: no weight, 175 cm, 35 years old, male (`-estimate-any-`: gender not set), for the population weight estimate.
+      if (table === 'profiles' && token.startsWith('e2e-nutrition-') && token.includes('-estimate-')) {
+        rows = rows.map((r) => ({ ...r, weight_kg: null, height_cm: 175, date_of_birth: dayOffset(10, 35).slice(0, 10), gender: token.includes('-estimate-any-') ? null : 'male' }))
+      }
       if (table === 'profiles' && isAthleteToken(token)) rows = [athleteProfile(token, athleteUserId(token))]
       if (table === 'activities' && isAthleteToken(token)) rows = athleteActivities(token)
       if (plan && table === 'training_plans') rows = plan.training_plans
@@ -630,7 +666,8 @@ http
       if (plan && table === 'planned_sessions') rows = applyFilters(liveSessions(), url.searchParams)
       // `-pending-` tokens have no French text for the main-meal recipe yet (see fixtures.mjs).
       if (table === 'recipe_translations' && token.includes('-pending-')) rows = rows.filter((r) => r.recipe_id !== RECIPES[3].id)
-      if (token.startsWith('e2e-nutrition-') && table === 'planned_sessions') rows = applyFilters(nutritionSessions(), url.searchParams)
+      if (token.startsWith('e2e-nutrition-') && table === 'planned_sessions') rows = applyFilters(nutritionSessions(new Date(), token.includes('-ride-')), url.searchParams)
+      if (token.startsWith('e2e-nutrition-') && token.includes('-ea-')) rows = energyAvailabilityRows(table, rows)
       const limit = Number(url.searchParams.get('limit'))
       if (limit > 0) rows = rows.slice(0, limit)
       if ((req.headers.accept || '').includes('vnd.pgrst.object')) {

@@ -15,6 +15,11 @@ import {
 } from '@/lib/nutrition/service'
 import { scheduleRecipeImages } from '@/lib/nutrition/images-server'
 import { localizeAndSchedule } from '@/lib/nutrition/translations-server'
+import {
+  loadEnergyAvailability,
+  type EnergyAvailabilityResult,
+} from '@/lib/athlete/energy-availability-service'
+import { resolveAthleteTimeZone } from '@/lib/plan/timezone'
 import { NutritionView } from '@/components/nutrition/nutrition-view'
 import type { Recipe } from '@/types/database'
 
@@ -35,7 +40,7 @@ export default async function NutritionPage() {
   let props: ComponentProps<typeof NutritionView> | null = null
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
-    const fueling = await fuelingContext(supabase, user.id, tz)
+    const fueling = await fuelingContext(supabase, user.id, tz, undefined, { locale })
     const recs = await recommendForDay(supabase, user.id, fueling, { locale })
     const cards = recs.flatMap((r) => (r.card ? [r.card] : []))
     await logSuggestions(supabase, user.id, fueling, cards).catch((e) =>
@@ -64,17 +69,30 @@ export default async function NutritionPage() {
     const recipes = Object.fromEntries(cards.flatMap((c) => (byId.has(c.id) ? [[c.id, byId.get(c.id)!]] : [])))
     const pendingTranslationIds = [...new Set([...localized.pending, ...cards.flatMap((c) => (c.translationPending ? [c.id] : []))])]
 
+    // Energy availability (Req 3.4). A failed read hides the card and leaves the page as it was.
+    let energyAvailability: EnergyAvailabilityResult | null = null
+    try {
+      energyAvailability = await loadEnergyAvailability(supabase, user.id, {
+        tz: resolveAthleteTimeZone({ cookieTz: tz }),
+      })
+    } catch (e) {
+      console.error('[nutrition page] energy availability failed:', e)
+    }
+
     // Generate missing images after the page is sent; the view polls and swaps them in.
     scheduleRecipeImages(user.id, Object.values(recipes))
 
     props = {
       dayType: fueling.dayType,
       daily: fueling.daily,
+      duringExercise: fueling.duringExercise,
+      hydration: fueling.hydration,
       timeline: recs.map((r) => ({ slot: r.slot, target: r.target, card: r.card })),
       recipes,
       favorites,
       likedIds: [...liked],
       pendingTranslationIds,
+      energyAvailability,
     }
   } catch (e) {
     console.error('[nutrition page]', e)

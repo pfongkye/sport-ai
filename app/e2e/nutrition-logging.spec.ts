@@ -18,14 +18,19 @@ const shoot = async (page: Page, project: string, name: string) => {
   await page.screenshot({ path: `../${SHOTS}/${project}-${name}.png`, style, fullPage: true })
 }
 
-test('empty state, then type a meal, edit it, confirm and see intake vs target', async ({ page, context, baseURL }, testInfo) => {
+test('empty state, then type a meal, edit it, confirm and see intake vs the suggested ranges (no weight)', async ({ page, context, baseURL }, testInfo) => {
   const project = testInfo.project.name
   await open(page, context, baseURL!, project)
   await page.goto('/nutrition')
 
   const logger = page.getByTestId('meal-logger')
   await expect(logger.getByText('Nothing logged yet')).toBeVisible()
-  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2800 kcal left')
+  // No weight: calories have no target, protein and carbs show the g/kg range, and a prompt links to Settings.
+  await expect(logger.getByTestId('intake-kcal')).toContainText('0 kcal')
+  await expect(logger.getByTestId('intake-carbs')).toContainText('0 g · suggested 6–10 g/kg')
+  await expect(logger.getByTestId('intake-protein')).toContainText('0 g · suggested 1.2–2 g/kg')
+  await expect(logger.getByTestId('intake-no-weight').getByRole('link', { name: 'Add your weight in Settings' })).toHaveAttribute('href', '/settings#athlete-parameters-title')
+  await expect(logger.getByTestId('position-carbs')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
   await shoot(page, project, 'empty')
 
@@ -61,15 +66,36 @@ test('empty state, then type a meal, edit it, confirm and see intake vs target',
   const list = logger.getByTestId('logged-meals')
   await expect(list.getByRole('listitem')).toHaveCount(1)
   await expect(list).toContainText('Lunch · 267 kcal')
-  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2534 kcal left')
-  await expect(logger.getByTestId('intake-kcal')).toContainText('267 / 2800 kcal')
+  await expect(logger.getByTestId('intake-kcal')).toContainText('267 kcal')
+  await expect(logger.getByTestId('intake-carbs')).toContainText('· suggested 6–10 g/kg')
   await expectNoHorizontalOverflow(page)
   await shoot(page, project, 'logged')
 
   // Delete returns to the empty state.
   await list.getByRole('button', { name: 'Delete meal: Lunch' }).click()
   await expect(logger.getByText('Nothing logged yet')).toBeVisible()
-  await expect(logger.getByTestId('remaining-kcal')).toHaveText('2800 kcal left')
+  await expect(logger.getByTestId('intake-kcal')).toContainText('0 kcal')
+})
+
+test('with a weight the logged meal is compared with the gram ranges', async ({ page, context, baseURL }, testInfo) => {
+  const project = testInfo.project.name
+  await signIn(context, baseURL!, `e2e-nutrition-weight-logging-${project}`)
+  await mockBrowserApis(page)
+  await mockMealLogging(page, { weightKg: 72, analyzeItems: [{ name: 'cooked rice', grams: 150, confidence: 0.9 }] })
+  await page.goto('/nutrition')
+  const logger = page.getByTestId('meal-logger')
+  // 72 kg: carbs 6–10 g/kg = 432–720 g, protein 1.2–2 g/kg = 86.4–144 g.
+  await expect(logger.getByTestId('intake-carbs')).toContainText('0 g · suggested 432–720 g')
+  await expect(logger.getByTestId('intake-protein')).toContainText('0 g · suggested 86–144 g')
+  await expect(logger.getByTestId('position-carbs')).toHaveText('432 g below the suggested range')
+  await expect(logger.getByTestId('intake-no-weight')).toHaveCount(0)
+  await logger.getByLabel('What did you eat?').fill('150 g cooked rice')
+  await logger.getByRole('button', { name: 'Analyze' }).click()
+  const review = page.getByTestId('meal-review')
+  await review.getByRole('button', { name: 'Confirm and save' }).click()
+  await expect(logger.getByTestId('logged-meals')).toBeVisible()
+  await expect(logger.getByTestId('position-carbs')).toContainText('below the suggested range')
+  await expectNoHorizontalOverflow(page)
 })
 
 test('a photo is downscaled to JPEG and uploaded as multipart', async ({ page, context, baseURL }, testInfo) => {
@@ -144,7 +170,8 @@ test('french: every label is translated and the flow works', async ({ page, cont
   await shoot(page, project, 'fr-editing')
   await review.getByRole('button', { name: 'Confirmer et enregistrer' }).click()
   await expect(logger.getByTestId('logged-meals')).toContainText('Dîner')
-  await expect(logger.getByTestId('remaining-kcal')).toContainText('restant')
+  await expect(logger.getByTestId('intake-carbs')).toContainText('suggéré 6–10 g/kg')
+  await expect(logger.getByTestId('intake-protein')).toContainText('suggéré 1,2–2 g/kg')
   await expectNoHorizontalOverflow(page)
   await shoot(page, project, 'fr-logged')
   const body = await page.locator('body').innerText()

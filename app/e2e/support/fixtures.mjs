@@ -150,8 +150,9 @@ export const NUTRITION_PREFERENCES = [
 ]
 
 // One long run today for `e2e-nutrition-` tokens (a long day uses all four timing slots).
-export function nutritionSessions(now = new Date()) {
-  return [
+// `withRide` adds a 3 h ride the same day (during-exercise band "up to 90 g/h").
+export function nutritionSessions(now = new Date(), withRide = false) {
+  const sessions = [
     {
       id: '00000000-0000-4000-8000-0000000004aa',
       user_id: USER.id,
@@ -165,6 +166,21 @@ export function nutritionSessions(now = new Date()) {
       status: 'pending',
     },
   ]
+  if (withRide) {
+    sessions.push({
+      id: '00000000-0000-4000-8000-0000000004ab',
+      user_id: USER.id,
+      scheduled_date: now.toISOString().slice(0, 10),
+      sport_type: 'cycle',
+      session_type: 'long ride',
+      description: 'Long ride.',
+      target_distance_m: 90000,
+      target_duration_s: 10800,
+      target_hr_zone: 2,
+      status: 'pending',
+    })
+  }
+  return sessions
 }
 
 // table name -> rows. Missing tables return [].

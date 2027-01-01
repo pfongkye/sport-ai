@@ -135,6 +135,56 @@ Verification status comes from [`references.md`](../.kiro/specs/athlete-profile-
   - A second source, Jäger et al. (J Int Soc Sports Nutr 2017;14:20), gives 1.4 to 2.0 g/kg/day of protein as sufficient for most exercising people (Confirmed). It is not used in the code. Its higher range for resistance-trained people in a calorie deficit does not apply to this app.
   - The app sets no body-weight or body-fat target and does not use BMI (Req 3.7). Weight-loss plans are out of scope (Req 3.8).
 
+### Day type to training load (nutrition page)
+
+The nutrition page calls `dailyMacroRanges` with the load in `DAY_TYPE_LOAD` (`app/src/lib/nutrition/day-type.ts`). The day types come from `classifyDayType`, which uses the planned session durations.
+
+| Day type | What the classifier means | Load | Carbohydrate |
+|---|---|---|---|
+| `rest` | No active session | `light` | 3–5 g/kg |
+| `easy` | No session reaches the long threshold (run 75 min, ride 120 min, other 90 min), under 150 min in total, no hard session. About 1 h of training. | `moderate` | 5–7 g/kg |
+| `strength` | A gym session, about 1 h | `moderate` | 5–7 g/kg |
+| `quality` | Tempo, intervals, zone 4 or above, or football, under the long thresholds. 1–2.5 h in total. | `high` | 6–10 g/kg |
+| `long` | One long session or 150 min or more in the day | `high` | 6–10 g/kg |
+
+- `very_high` (more than 4–5 h a day) is never chosen from the day type. The classifier cannot tell a 3 h day from a 5 h day, so a very long day shows the `high` row.
+- The mapping is a decision of this app, not a statement of the stand. The stand's rows are described by hours per day, and the table above matches each day type to the closest row.
+- Weight: `profiles.weight_kg`, which the metrics API keeps equal to the latest `athlete_metrics` weight (AGENTS.md #129). Only values from 25 to 250 kg are used (`METRIC_BOUNDS.weight_kg`). With no usable weight the grams use the population estimate below when it exists, otherwise the page shows g/kg ranges only. No default weight exists.
+- Estimated weight (`lib/athlete/population-weight.ts`, Req 3.9): mean BMI of the survey group × height². French interface: ESTEBAN 2015 by sex (men 26.0, women 25.7, ages 18–74; Verdot et al. BEH 2017;(13):234-41). Other languages: NHANES 2021–2023 Table 10 by sex and 10-year age group (ages 20+; Fryar et al. Vital Health Stat 3 2025;(50)). Gender other, unspecified or not set: the range between the female and male values, grams from low end × lowest weight to high end × highest weight. Age is computed on the fueling date. No estimate without height or date of birth or outside the survey ages. Example: 1.75 m man, 35, French interface: 26.0 × 1.75² = 79.6 kg, high-load carbohydrate 478–796 g. The card says it is an estimate and not the athlete's weight. Hydration and energy availability never use it. The AI tools send it (and any gram figure) only with an active `ai_share` consent.
+- Fat is shown as 20–35 % of energy. The app has no total energy figure, so it shows no fat grams.
+- Recipe ranking uses the centre of the slot gram ranges as a closeness measure only. It is never displayed. With no weight, macro closeness is neutral.
+
+## Carbohydrate during exercise
+
+- Function: `duringExerciseCarbs(minutes)` in `app/src/lib/nutrition/during-exercise.ts`.
+- Shown for planned endurance sessions over 60 min (gym excluded) on the nutrition page.
+
+| Session length | Typical carbohydrate |
+|---|---|
+| Under 45 min | None |
+| 45–75 min | Small amounts or a mouth rinse |
+| 76–150 min | 30–60 g/h |
+| Over 150 min | Up to 90 g/h, from multiple transportable carbohydrates (glucose and fructose) |
+
+- Source: Thomas, Erdman, Burke 2016, Table 2 (confirmed in the primary text, see references.md). The stand lists 45–75 min and 1–2.5 h with an overlap at 60–75 min, and gives the 90 g/h band as "beyond 2.5–3 h". The code resolves the overlap by ending the mouth-rinse band at 75 min, and starts the 90 g/h band above 150 min (2.5 h), the earlier end of the stand's 2.5–3 h.
+- The stand tells athletes to practise the plan and adjust it to gut comfort. The page says so.
+
+## Hydration
+
+- Constants: `HYDRATION` and `hydrationGuidance(weightKg)` in `app/src/lib/nutrition/hydration.ts`.
+- Typical ranges only, from the same stand (confirmed in the primary text, see references.md):
+
+| Item | Range |
+|---|---|
+| Body weight loss to stay under | 2 % |
+| Intake during exercise | 0.4–0.8 L/h |
+| In the 2–4 h before exercise | 5–10 ml/kg |
+| After exercise | 125–150 % of the fluid deficit |
+
+- Millilitres before exercise are computed from the weight and rounded to 10 ml (70 kg gives 350–700 ml). Without a weight only ml/kg is shown.
+- Sweat rate: weigh before and after a session. 1 kg lost is about 1 L. Add the fluid drunk during the session.
+- The app never advises drinking more than the sweat rate. Over-drinking causes hyponatraemia, and the stand names recreational athletes and women as at higher risk.
+
 ## Race time equivalence (Riegel)
 
 - Function: `riegelTime(knownDistanceM, knownTimeS, targetDistanceM)`.

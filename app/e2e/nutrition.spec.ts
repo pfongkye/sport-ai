@@ -17,7 +17,12 @@ test('today view: hero, fuel timeline, rings and one card per slot', async ({ pa
   await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible()
   await expect(page.getByTestId('day-type-chip')).toHaveText('Long day')
   await expect(page.getByTestId('fuel-timeline').getByRole('listitem')).toHaveCount(4)
-  await expect(page.getByRole('list', { name: "Today's picks vs daily target" }).getByRole('listitem')).toHaveCount(4)
+  // No weight on this token: the daily ranges are per kg and a prompt asks for the weight.
+  const targets = page.getByTestId('nutrition-targets')
+  await expect(targets.getByTestId('target-carbs')).toContainText('Suggested: 6–10 g/kg a day')
+  await expect(targets.getByTestId('target-protein')).toContainText('Suggested: 1.2–2 g/kg a day')
+  await expect(targets.getByTestId('target-fat')).toContainText('Typical range: 20–35 % of energy')
+  await expect(targets.getByTestId('no-weight-prompt')).toBeVisible()
   for (const slot of ['pre', 'during', 'post', 'main']) {
     await expect(page.getByTestId(`slot-${slot}`)).toBeVisible()
   }

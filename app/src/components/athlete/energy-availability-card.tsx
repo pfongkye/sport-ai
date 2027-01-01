@@ -23,17 +23,20 @@ const QUALITY_COUNT: Record<
  * the data-quality notes. Hidden (renders nothing) when the result is `unavailable`: missing body
  * fat, weight or food logs, or no health_data consent. No pass or fail wording: the sentence about
  * a clinician or dietitian appears when the shown value is below the 30 reference point.
- * Presentational and unmounted for now: a page passes the result of
- * `GET /api/athlete/energy-availability` (or `loadEnergyAvailability`).
+ * Presentational: a page passes the result of `loadEnergyAvailability` (or of
+ * `GET /api/athlete/energy-availability`). The nutrition page mounts it.
  */
 export function EnergyAvailabilityCard({
   result,
   locale,
   className,
+  showNote = true,
 }: {
   result: EnergyAvailabilityResult
   locale: Locale
   className?: string
+  /** False when the page shows one RecommendationNote below this card and other computed blocks. */
+  showNote?: boolean
 }) {
   if (result.status !== 'ok') return null
   const t = makeT(locale)
@@ -119,7 +122,7 @@ export function EnergyAvailabilityCard({
       <p className="text-xs text-[var(--muted-foreground)]">
         {t('energyAvailability.underReport')}
       </p>
-      <RecommendationNote locale={locale} />
+      {showNote ? <RecommendationNote locale={locale} /> : null}
     </section>
   )
 }

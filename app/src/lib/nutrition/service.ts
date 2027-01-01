@@ -9,11 +9,28 @@ import {
   recipeCandidates,
   recipeLikeCounts,
   suggestionSignals,
+  userEstimateInputs,
   userNutritionPreferences,
   userWeightKg,
 } from '@/lib/ai/data/nutrition'
+import { ageYears } from '@/lib/athlete/formulas'
+import {
+  estimatedWeightFromPopulation,
+  populationDatasetForLocale,
+  type PopulationWeightEstimate,
+} from '@/lib/athlete/population-weight'
 import { EMPTY_TOTALS, sumMacros, type MacroTotals } from './food-composition'
-import { classifyDayType, dailyTargets, slotTargets, type SlotTarget } from './day-type'
+import {
+  classifyDayType,
+  dailyTargets,
+  usableWeightKg,
+  rankingTarget,
+  slotTargets,
+  type DailyTargets,
+  type SlotTarget,
+} from './day-type'
+import { duringExerciseCarbs, type DuringExerciseCarbs } from './during-exercise'
+import { hydrationGuidance, type HydrationGuidance } from './hydration'
 import { pickRecommendations, rankRecipes } from './ranking'
 import { toCard, whyLine, type RecipeCard } from './cards'
 import { loadTranslations, localizeRecipes, translationsDisabled, type RecipeTranslation } from './translations'
@@ -23,7 +40,6 @@ import {
   DIETS,
   type DietaryPreferences,
   type NutritionDayType,
-  type RecipeMacros,
   type RecipeMealSlot,
 } from './types'
 
@@ -52,33 +68,96 @@ export function seededRng(seed: string): () => number {
   }
 }
 
+/** A planned endurance session over this many minutes gets a during-exercise carbohydrate line. */
+export const DURING_LINE_MIN_MINUTES = 60
+
+export interface SessionFuel {
+  sessionId: string
+  sportType: string
+  sessionType: string | null
+  minutes: number
+  carbs: DuringExerciseCarbs
+}
+
 export interface FuelingContext {
   date: string
   dayType: NutritionDayType
-  daily: RecipeMacros
+  /** Current weight (profiles.weight_kg) or null. Never the estimate. */
+  weightKg: number | null
+  /**
+   * Population estimate used for the grams when no weight is entered (null otherwise, or when
+   * height, age or the survey age range is missing). Hydration never uses it.
+   */
+  weightEstimate: PopulationWeightEstimate | null
+  daily: DailyTargets
   slots: SlotTarget[]
+  /** Planned endurance sessions over 60 min with their carbohydrate-per-hour band (gym sessions excluded). */
+  duringExercise: SessionFuel[]
+  hydration: HydrationGuidance
   preferences: DietaryPreferences
 }
 
-/** Day type, daily target and per-slot targets for a date (default: the athlete's today). */
+/** Pure: during-exercise carbohydrate bands for the day's planned endurance sessions over 60 min. */
+export function sessionFuels(
+  sessions: ReadonlyArray<{
+    id: string
+    sport_type: string
+    session_type?: string | null
+    target_duration_s?: number | null
+    status?: string | null
+  }>
+): SessionFuel[] {
+  return sessions.flatMap((s) => {
+    if (s.status === 'skipped' || s.sport_type === 'gym') return []
+    const minutes = (s.target_duration_s ?? 0) / 60
+    if (minutes <= DURING_LINE_MIN_MINUTES) return []
+    const carbs = duringExerciseCarbs(minutes)
+    return carbs
+      ? [{ sessionId: s.id, sportType: s.sport_type, sessionType: s.session_type ?? null, minutes: Math.round(minutes), carbs }]
+      : []
+  })
+}
+
+/**
+ * Day type, daily ranges and per-slot ranges for a date (default: the athlete's today).
+ * `locale` picks the population table for the weight estimate: 'fr' uses ESTEBAN 2015, any other
+ * value (or none) NHANES 2021-2023.
+ */
 export async function fuelingContext(
   supabase: Client,
   userId: string,
   timeZone?: string | null,
-  date?: string
+  date?: string,
+  opts: { locale?: string | null } = {}
 ): Promise<FuelingContext> {
   const day = date ?? (await getAthleteToday(supabase, userId, new Date(), timeZone))
   const [sessions, weight, preferences] = await Promise.all([
     plannedSessionsForDate(supabase, userId, day),
+    // profiles.weight_kg: the metrics API keeps it equal to the latest athlete_metrics weight (AGENTS.md #129).
     userWeightKg(supabase, userId),
     userNutritionPreferences(supabase, userId),
   ])
   const dayType = classifyDayType(sessions)
+  let estimate: PopulationWeightEstimate | null = null
+  if (usableWeightKg(weight) === null) {
+    const p = await userEstimateInputs(supabase, userId)
+    estimate = estimatedWeightFromPopulation({
+      gender: p.gender,
+      heightCm: p.height_cm,
+      ageYears: ageYears(p.date_of_birth, day),
+      dataset: populationDatasetForLocale(opts.locale),
+    })
+  }
+  const daily = dailyTargets(dayType, weight, estimate)
   return {
     date: day,
     dayType,
-    daily: dailyTargets(dayType, weight),
-    slots: slotTargets(dayType, weight),
+    weightKg: daily.weightKg,
+    weightEstimate: daily.weightEstimate,
+    daily,
+    slots: slotTargets(dayType, weight, estimate),
+    duringExercise: sessionFuels(sessions),
+    hydration: hydrationGuidance(weight),
     preferences,
   }
 }
@@ -95,7 +174,7 @@ export function missingIngredients(recipe: Pick<Recipe, 'ingredients'>, availabl
 
 export interface SlotRecommendation {
   slot: RecipeMealSlot
-  target: RecipeMacros
+  target: SlotTarget
   card: RecipeCard | null
 }
 
@@ -177,7 +256,7 @@ export async function recommendForDay(
     const ctx = {
       dayType: fueling.dayType,
       slot: st.slot,
-      target: st.macros,
+      target: rankingTarget(st),
       preferences: fueling.preferences,
       likeCounts,
       daysSinceSuggested,
@@ -228,7 +307,7 @@ export async function recommendForDay(
         pending.has(p.recipe.id)
       )
     })
-    return { slot: st.slot, target: st.macros, card: cards[0] ?? null, cards }
+    return { slot: st.slot, target: st, card: cards[0] ?? null, cards }
   })
 }
 
@@ -492,35 +571,61 @@ export async function intakeForDay(supabase: Client, userId: string, date: strin
   return summarizeIntake(date, (data ?? []) as NutritionLog[])
 }
 
-type Macro4 = Pick<RecipeMacros, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g'>
-const remaining = (target: Macro4, eaten: Macro4): Macro4 => ({
-  kcal: Math.round(target.kcal - eaten.kcal),
-  protein_g: Math.round((target.protein_g - eaten.protein_g) * 10) / 10,
-  carbs_g: Math.round((target.carbs_g - eaten.carbs_g) * 10) / 10,
-  fat_g: Math.round((target.fat_g - eaten.fat_g) * 10) / 10,
-})
+export interface RangePosition {
+  state: 'below' | 'within' | 'above'
+  /** Grams still missing to reach the low end of the range (0 when within or above). */
+  toMinG: number
+  /** Grams above the high end of the range (0 when within or below). */
+  overMaxG: number
+}
+
+/** Pure: where an amount sits against a gram range. Null without a range (weight unknown). */
+export function rangePosition(eaten: number, range: { min: number; max: number } | null): RangePosition | null {
+  if (!range) return null
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  if (eaten < range.min) return { state: 'below', toMinG: r1(range.min - eaten), overMaxG: 0 }
+  if (eaten > range.max) return { state: 'above', toMinG: 0, overMaxG: r1(eaten - range.max) }
+  return { state: 'within', toMinG: 0, overMaxG: 0 }
+}
 
 export interface IntakeVsTarget {
   date: string
   dayType: NutritionDayType
-  target: RecipeMacros
+  weightKg: number | null
+  /** Suggested ranges. Grams are null when the weight is unknown. */
+  daily: DailyTargets
   intake: MacroTotals
-  /** target minus intake; negative means over the target. */
-  remaining: Macro4
-  slots: Array<{ slot: RecipeMealSlot; target: RecipeMacros; intake: MacroTotals; remaining: Macro4 }>
+  /** Intake against the gram ranges. Null when the weight is unknown. */
+  position: { carbs: RangePosition | null; protein: RangePosition | null }
+  /** Share of the logged energy that came from fat, in percent. Null when nothing is logged. */
+  fatPctOfIntakeEnergy: number | null
+  slots: Array<{
+    slot: RecipeMealSlot
+    carbs: SlotTarget['carbs']
+    protein: SlotTarget['protein']
+    intake: MacroTotals
+    position: { carbs: RangePosition | null; protein: RangePosition | null }
+  }>
 }
 
-/** Pure: daily and per-slot remaining = target - intake. */
+/** Pure: intake against the daily and per-slot suggested ranges. There is no single target to subtract. */
 export function intakeVsTarget(f: FuelingContext, intake: DayIntake): IntakeVsTarget {
+  const pos = (t: { carbs: SlotTarget['carbs']; protein: SlotTarget['protein'] }, m: MacroTotals) => ({
+    carbs: rangePosition(m.carbs_g, t.carbs.grams),
+    protein: rangePosition(m.protein_g, t.protein.grams),
+  })
   return {
     date: f.date,
     dayType: f.dayType,
-    target: f.daily,
+    weightKg: f.weightKg,
+    daily: f.daily,
     intake: intake.total,
-    remaining: remaining(f.daily, intake.total),
+    position: pos(f.daily, intake.total),
+    fatPctOfIntakeEnergy:
+      intake.total.kcal > 0 ? Math.round(((intake.total.fat_g * 9) / intake.total.kcal) * 1000) / 10 : null,
     slots: f.slots.map((s) => {
       const eaten = intake.bySlot[s.slot] ?? { ...EMPTY_TOTALS }
-      return { slot: s.slot, target: s.macros, intake: eaten, remaining: remaining(s.macros, eaten) }
+      return { slot: s.slot, carbs: s.carbs, protein: s.protein, intake: eaten, position: pos(s, eaten) }
     }),
   }
 }

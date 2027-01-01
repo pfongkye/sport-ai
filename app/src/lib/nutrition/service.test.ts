@@ -6,6 +6,8 @@ import {
   favoriteRecipes,
   fuelingContext,
   likeRecipe,
+  rangePosition,
+  sessionFuels,
   logSuggestions,
   missingIngredients,
   parsePreferences,
@@ -25,13 +27,107 @@ describe('fuelingContext', () => {
     expect(f.dayType).toBe('long')
     expect(f.slots.map((s) => s.slot)).toEqual(['pre', 'during', 'post', 'main'])
   })
+  it('uses profiles.weight_kg for the grams', async () => {
+    const { client } = makeNutritionFake({ planned_sessions: [longRun], profiles: [{ id: 'u1', weight_kg: 70 }] })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    expect(f.weightKg).toBe(70)
+    expect(f.daily.carbs.grams).toEqual({ min: 420, max: 700 })
+    expect(f.hydration.beforeMl).toEqual({ min: 350, max: 700 })
+  })
+  it('has no weight, no grams and no millilitres when the profile has no weight', async () => {
+    const { client } = makeNutritionFake({ planned_sessions: [longRun] })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    expect(f.weightKg).toBeNull()
+    expect(f.daily.carbs.grams).toBeNull()
+    expect(f.slots.every((s) => s.carbs.grams === null && s.protein.grams === null)).toBe(true)
+    expect(f.hydration.beforeMl).toBeNull()
+  })
+  it('lists the during-exercise band of a planned long session', async () => {
+    const { client } = makeNutritionFake({ planned_sessions: [{ ...longRun, id: 's1' }] })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    expect(f.duringExercise).toHaveLength(1)
+    expect(f.duringExercise[0]).toMatchObject({ sessionId: 's1', minutes: 100 })
+    expect(f.duringExercise[0].carbs.band).toBe('moderate')
+  })
+  it('no weight entered: grams from the population estimate, hydration without ml', async () => {
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const fr = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE, { locale: 'fr' })
+    expect(fr.weightKg).toBeNull()
+    expect(fr.weightEstimate).toMatchObject({ dataset: 'esteban_2015', rangeKg: { min: 79.6, max: 79.6 } })
+    expect(fr.daily.weightBasis).toBe('estimate')
+    expect(fr.daily.carbs.grams).toEqual({ min: 477.6, max: 796 })
+    expect(fr.slots.every((s) => s.carbs.grams !== null)).toBe(true)
+    expect(fr.hydration.beforeMl).toBeNull()
+    const en = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE, { locale: 'en' })
+    expect(en.weightEstimate).toMatchObject({ dataset: 'nhanes_2021_2023', rangeKg: { min: 90.3, max: 90.3 } })
+    // No locale: NHANES (every language but French).
+    const none = await fuelingContext(makeNutritionFake({ planned_sessions: [longRun], profiles }).client, 'u1', null, DATE)
+    expect(none.weightEstimate?.dataset).toBe('nhanes_2021_2023')
+  })
+  it('age is computed on the fueling date', async () => {
+    // 20 on 2025-06-02 (NHANES 20-29), 19 the day before (no NHANES estimate).
+    const profiles = [{ id: 'u1', weight_kg: null, height_cm: 170, date_of_birth: '2005-06-02', gender: 'female' }]
+    const on = await fuelingContext(makeNutritionFake({ profiles }).client, 'u1', null, DATE, { locale: 'en' })
+    expect(on.weightEstimate?.ageGroup).toEqual({ min: 20, max: 29 })
+    const before = await fuelingContext(makeNutritionFake({ profiles }).client, 'u1', null, '2025-06-01', { locale: 'en' })
+    expect(before.weightEstimate).toBeNull()
+  })
+  it('no estimate without height or date of birth, and none with an entered weight', async () => {
+    const noHeight = [{ id: 'u1', weight_kg: null, height_cm: null, date_of_birth: '1990-01-15', gender: 'male' }]
+    expect((await fuelingContext(makeNutritionFake({ profiles: noHeight }).client, 'u1', null, DATE)).weightEstimate).toBeNull()
+    const noDob = [{ id: 'u1', weight_kg: null, height_cm: 175, date_of_birth: null, gender: 'male' }]
+    expect((await fuelingContext(makeNutritionFake({ profiles: noDob }).client, 'u1', null, DATE)).weightEstimate).toBeNull()
+    const weighed = [{ id: 'u1', weight_kg: 64, height_cm: 175, date_of_birth: '1990-01-15', gender: 'male' }]
+    const f = await fuelingContext(makeNutritionFake({ profiles: weighed }).client, 'u1', null, DATE)
+    expect(f.weightEstimate).toBeNull()
+    expect(f.daily.weightBasis).toBe('measured')
+  })
   it('falls back to rest with no sessions', async () => {
     const { client } = makeNutritionFake()
     expect((await fuelingContext(client, 'u1', null, DATE)).dayType).toBe('rest')
   })
 })
 
+describe('sessionFuels', () => {
+  const s = (over: Record<string, unknown>) => ({ id: 'x', sport_type: 'run', session_type: 'easy', target_duration_s: 3600, status: 'pending', ...over })
+  it('keeps only endurance sessions over 60 minutes', () => {
+    expect(sessionFuels([s({ target_duration_s: 3600 })])).toEqual([])
+    expect(sessionFuels([s({ target_duration_s: 3660 })])).toHaveLength(1)
+    expect(sessionFuels([s({ sport_type: 'gym', target_duration_s: 7200 })])).toEqual([])
+    expect(sessionFuels([s({ status: 'skipped', target_duration_s: 7200 })])).toEqual([])
+    expect(sessionFuels([s({ target_duration_s: null })])).toEqual([])
+  })
+  it('gives one band per session', () => {
+    const out = sessionFuels([s({ id: 'a', target_duration_s: 4200 }), s({ id: 'b', target_duration_s: 10800 })])
+    expect(out.map((x) => [x.sessionId, x.minutes, x.carbs.band])).toEqual([
+      ['a', 70, 'mouth_rinse'],
+      ['b', 180, 'high'],
+    ])
+  })
+})
+
+describe('rangePosition', () => {
+  it('is null without a range', () => {
+    expect(rangePosition(100, null)).toBeNull()
+  })
+  it('says below, within or above, with the gap in grams', () => {
+    const r = { min: 200, max: 300 }
+    expect(rangePosition(150, r)).toEqual({ state: 'below', toMinG: 50, overMaxG: 0 })
+    expect(rangePosition(200, r)).toEqual({ state: 'within', toMinG: 0, overMaxG: 0 })
+    expect(rangePosition(300, r)).toEqual({ state: 'within', toMinG: 0, overMaxG: 0 })
+    expect(rangePosition(340.25, r)).toEqual({ state: 'above', toMinG: 0, overMaxG: 40.3 })
+  })
+})
+
 describe('recommendForDay', () => {
+  it('still picks one card per slot when the weight is unknown', async () => {
+    const { client } = makeNutritionFake({ planned_sessions: [longRun] })
+    const f = await fuelingContext(client, 'u1', null, DATE)
+    expect(f.weightKg).toBeNull()
+    const recs = await recommendForDay(client, 'u1', f, { rng: () => 0.99 })
+    expect(recs.map((r) => r.slot)).toEqual(['pre', 'during', 'post', 'main'])
+    expect(recs.every((r) => r.card !== null)).toBe(true)
+  })
   it('returns one card per slot, in the right slot', async () => {
     const { client } = makeNutritionFake({ planned_sessions: [longRun] })
     const f = await fuelingContext(client, 'u1', null, DATE)
@@ -89,7 +185,8 @@ describe('recommendForDay', () => {
     expect(after[0].card?.id).not.toBe(prev.id)
   })
   it('ingredient mode keeps fit: a missing item does not outrank a clearly better recipe', async () => {
-    const { client } = makeNutritionFake()
+    // With a known weight the macro closeness is part of "fit". Without one it is neutral (see the test below).
+    const { client } = makeNutritionFake({ profiles: [{ id: 'u1', weight_kg: 70 }] })
     const f = await fuelingContext(client, 'u1', null, DATE)
     const off = SEED_RECIPES.find((r) => r.meal_slot === 'main' && !r.day_types.includes('rest'))!
     const recs = await recommendForDay(client, 'u1', f, {
@@ -300,18 +397,31 @@ describe('intake vs target', () => {
     expect(summarizeIntake('2025-06-02', []).total).toMatchObject({ kcal: 0, unmatched: 0 })
   })
 
-  it('intakeForDay reads only the user day confirmed logs; intakeVsTarget subtracts', async () => {
+  it('intakeForDay reads only the user day confirmed logs; intakeVsTarget compares with the ranges', async () => {
     const { intakeForDay, intakeVsTarget, fuelingContext } = await import('./service')
     const fake = makeNutritionFake({
       nutrition_logs: [log({}), log({ id: 'd', status: 'draft' }), log({ id: 'e', user_id: 'other' }), log({ id: 'f', local_date: '2025-06-03' })],
+      profiles: [{ id: 'u1', weight_kg: 70 }],
     })
     const intake = await intakeForDay(fake.client, 'u1', '2025-06-02')
     expect(intake.logs).toHaveLength(1)
     const f = await fuelingContext(fake.client, 'u1', null, '2025-06-02')
     const v = intakeVsTarget(f, intake)
-    expect(v.remaining.kcal).toBe(f.daily.kcal - 500)
+    expect(v.weightKg).toBe(70)
+    expect(v.position.carbs?.state).toBe('below')
     const main = v.slots.find((s) => s.slot === 'main')!
-    expect(main.remaining.kcal).toBe(main.target.kcal - 500)
+    expect(main.carbs.grams).not.toBeNull()
+    expect(main.position.carbs).not.toBeNull()
     expect(v.slots.find((s) => s.slot === 'pre')?.intake.kcal ?? 0).toBe(0)
+  })
+
+  it('intakeVsTarget has no position when the weight is unknown', async () => {
+    const { intakeForDay, intakeVsTarget, fuelingContext } = await import('./service')
+    const fake = makeNutritionFake({ nutrition_logs: [log({})] })
+    const f = await fuelingContext(fake.client, 'u1', null, '2025-06-02')
+    const v = intakeVsTarget(f, await intakeForDay(fake.client, 'u1', '2025-06-02'))
+    expect(v.weightKg).toBeNull()
+    expect(v.position).toEqual({ carbs: null, protein: null })
+    expect(v.daily.carbs.perKg.min).toBeGreaterThan(0)
   })
 })

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { requireFeature } from '@/lib/features/guard'
-import { apiError } from '@/lib/i18n/api-error'
+import { apiError, apiLocale } from '@/lib/i18n/api-error'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
 import { fuelingContext, skipRecipe } from '@/lib/nutrition/service'
 import { MEAL_SLOTS, type RecipeMealSlot } from '@/lib/nutrition/types'
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
-    const f = await fuelingContext(supabase, user.id, tz)
+    const f = await fuelingContext(supabase, user.id, tz, undefined, { locale: await apiLocale() })
     if (!(await skipRecipe(supabase, user.id, f, recipeId, slot as RecipeMealSlot))) {
       return apiError('api.recipeNotFound', 404)
     }

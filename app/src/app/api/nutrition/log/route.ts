@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { requireFeature } from '@/lib/features/guard'
-import { apiError } from '@/lib/i18n/api-error'
+import { apiError, apiLocale } from '@/lib/i18n/api-error'
 import { TZ_COOKIE } from '@/lib/plan/timezone'
 import { isIsoDate } from '@/lib/plan/dates'
 import { getAthleteToday } from '@/lib/plan/session-guard'
@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
   try {
     const tz = (await cookies()).get(TZ_COOKIE)?.value ?? null
-    const f = await fuelingContext(supabase, user.id, tz, date ?? undefined)
+    const f = await fuelingContext(supabase, user.id, tz, date ?? undefined, { locale: await apiLocale() })
     const intake = await intakeForDay(supabase, user.id, f.date)
     return NextResponse.json({
       date: f.date,

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
+  AthleteGender,
   Database,
   PlannedSession,
   Recipe,
@@ -132,6 +133,25 @@ export async function userNutritionPreferences(
     allergies: data.allergies ?? [],
     dislikes: data.dislikes ?? [],
     cuisines: data.cuisines ?? [],
+  }
+}
+
+/** Profile fields behind the population weight estimate. Read only when no weight is entered. */
+export async function userEstimateInputs(
+  supabase: Client,
+  userId: string
+): Promise<{ height_cm: number | null; date_of_birth: string | null; gender: AthleteGender | null }> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('height_cm, date_of_birth, gender')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) throw error
+  const row = (data ?? {}) as { height_cm?: number | null; date_of_birth?: string | null; gender?: AthleteGender | null }
+  return {
+    height_cm: row.height_cm ?? null,
+    date_of_birth: row.date_of_birth ?? null,
+    gender: row.gender ?? null,
   }
 }
 

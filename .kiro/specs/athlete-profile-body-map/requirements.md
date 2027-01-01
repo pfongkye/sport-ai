@@ -87,8 +87,22 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
 3.6 Every target is a range with its formula shown, never a single exact figure.
 3.7 Body composition: the app sets no ideal weight or body-fat target and does not use BMI (the stand
     says BMI is not appropriate for athletes and that no single rigid optimal composition should be
-    recommended). It shows the athlete's own trend only.
+    recommended). It shows the athlete's own trend only. The one use of BMI is 3.9: a population mean
+    that stands in for a weight the athlete has not entered. It never describes or judges the athlete.
 3.8 Weight-loss targets and deficit plans are out of scope.
+3.9 Estimated weight when none is entered (decided with the requester, 2027-01): the gram amounts of
+    the daily and per-slot ranges use mean BMI of the athlete's survey group × height². French
+    interface: ESTEBAN 2015 (Verdot et al. BEH 2017;(13):234-41, adults 18–74, by sex: men 26.0,
+    women 25.7 kg/m²). Every other language: NHANES August 2021–August 2023 (Fryar et al. Vital Health
+    Stat 3 2025;(50), Table 10, adults 20+, by sex and 10-year age group). Gender other, unspecified or
+    not set gives the range between the female and male values. Outside the survey ages, or without
+    height or date of birth, there is no estimate and only g/kg is shown.
+    - It is labelled as an estimate with its survey, says it is not the athlete's weight and that
+      athletes are often lighter, and keeps the link to enter a weight. An entered weight always wins.
+    - Hydration millilitres and energy availability never use it.
+    - The AI gets it, labelled as an estimate, only with an active `ai_share` consent (Req 7.2). Without
+      that consent the nutrition tools send no weight, no estimate and no gram or ml figure (all are
+      derived from weight, height, sex or age).
 
 ### Req 4 — Body map (2D)
 4.1 Front and back SVG silhouettes, female and male variants. The default follows the gender field.

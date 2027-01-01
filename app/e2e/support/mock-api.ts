@@ -39,7 +39,6 @@ const FOODS: Record<string, { per100: [number, number, number, number, number] }
   'pork sausage': { per100: [300, 15, 1.5, 26, 0] },
   'fried noodles': { per100: [175, 5, 25, 6, 1.5] },
 }
-const DAILY = { kcal: 2800, protein_g: 140, carbs_g: 420, fat_g: 80, fiber_g: 30 }
 const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 }
 
 type MockLog = { id: string; meal_type: string | null; macros: typeof ZERO; items: Array<{ name: string; label?: string }> }
@@ -52,14 +51,36 @@ function macrosFor(name: string, grams: number) {
   return { kcal: kcal * k, protein_g: protein_g * k, carbs_g: carbs_g * k, fat_g: fat_g * k, fiber_g: fiber_g * k }
 }
 
-function progressFor(logs: MockLog[]) {
+/** Same shape as IntakeVsTarget (lib/nutrition/service.ts) for the long-run day of the e2e-nutrition tokens: load "high", 6-10 g/kg carbs, 1.2-2 g/kg protein. */
+function progressFor(logs: MockLog[], weightKg: number | null) {
   const intake = { ...ZERO, unmatched: 0 }
   for (const l of logs) for (const k of Object.keys(ZERO) as Array<keyof typeof ZERO>) intake[k] += l.macros[k]
-  const left = (k: keyof typeof ZERO) => Math.round((DAILY[k] - intake[k]) * 10) / 10
+  const grams = (min: number, max: number) => (weightKg === null ? null : { min: Math.round(min * weightKg * 10) / 10, max: Math.round(max * weightKg * 10) / 10 })
+  const range = (min: number, max: number) => ({ perKg: { min, max }, grams: grams(min, max) })
+  const daily = {
+    dayType: 'long',
+    load: 'high',
+    weightKg,
+    carbs: range(6, 10),
+    protein: range(1.2, 2),
+    fatPctOfEnergy: { min: 20, max: 35 },
+    formulaId: 'daily_macro_ranges',
+    source: 'Thomas, Erdman, Burke. J Acad Nutr Diet 2016;116(3):501-28. doi:10.1016/j.jand.2015.12.006',
+  }
+  const position = (eaten: number, r: { min: number; max: number } | null) => {
+    if (!r) return null
+    if (eaten < r.min) return { state: 'below', toMinG: Math.round((r.min - eaten) * 10) / 10, overMaxG: 0 }
+    if (eaten > r.max) return { state: 'above', toMinG: 0, overMaxG: Math.round((eaten - r.max) * 10) / 10 }
+    return { state: 'within', toMinG: 0, overMaxG: 0 }
+  }
   return {
-    target: DAILY,
+    date: '2025-06-20',
+    dayType: 'long',
+    weightKg,
+    daily,
     intake,
-    remaining: { kcal: Math.round(DAILY.kcal - intake.kcal), protein_g: left('protein_g'), carbs_g: left('carbs_g'), fat_g: left('fat_g') },
+    position: { carbs: position(intake.carbs_g, daily.carbs.grams), protein: position(intake.protein_g, daily.protein.grams) },
+    fatPctOfIntakeEnergy: intake.kcal > 0 ? Math.round(((intake.fat_g * 9) / intake.kcal) * 1000) / 10 : null,
     slots: [],
   }
 }
@@ -74,6 +95,8 @@ export async function mockMealLogging(
     analyzeItems?: Array<{ name: string; label?: string; grams: number; confidence: number }>
     logs?: MockLog[]
     analyzeStatus?: number
+    /** Weight of the athlete (profiles.weight_kg) the mocked progress is computed for. Default: unknown. */
+    weightKg?: number | null
   } = {}
 ) {
   const logs: MockLog[] = [...(opts.logs ?? [])]
@@ -110,7 +133,7 @@ export async function mockMealLogging(
       if (idx >= 0) logs.splice(idx, 1)
       return r.fulfill({ json: { id, deleted: true } })
     }
-    return r.fulfill({ json: { date: '2025-06-20', logs, totals: progressFor(logs).intake, progress: progressFor(logs) } })
+    return r.fulfill({ json: { date: '2025-06-20', logs, totals: progressFor(logs, opts.weightKg ?? null).intake, progress: progressFor(logs, opts.weightKg ?? null) } })
   })
 }
 

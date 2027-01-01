@@ -29,8 +29,11 @@ export type RankableRecipe = Pick<
 export interface RankingContext {
   dayType: NutritionDayType
   slot: RecipeMealSlot
-  /** Macro target for this slot (see slotTargets). */
-  target: RecipeMacros
+  /**
+   * Centre of the slot's suggested ranges (see rankingTarget), or null when the athlete's weight is
+   * unknown. Null means ranking ignores macro closeness. A missing field is ignored the same way.
+   */
+  target: Partial<RecipeMacros> | null
   preferences: DietaryPreferences
   /** recipe id -> number of likes across users. */
   likeCounts?: ReadonlyMap<string, number> | Record<string, number>
@@ -96,14 +99,18 @@ function relErr(actual: number, target: number): number {
   return Math.min(1, Math.abs(actual - target) / target)
 }
 
-/** 1 when macros match the target, towards 0 as kcal, carbs and protein drift away. */
-export function macroFit(macros: RecipeMacros, target: RecipeMacros): number {
-  const err =
-    (relErr(macros.kcal, target.kcal) +
-      relErr(macros.carbs_g, target.carbs_g) +
-      relErr(macros.protein_g, target.protein_g)) /
-    3
-  return 1 - err
+/**
+ * 1 when macros match the target, towards 0 as kcal, carbs and protein drift away. Only the target
+ * fields that are present count. With no target the fit is neutral (1): nothing is guessed.
+ */
+export function macroFit(macros: RecipeMacros, target: Partial<RecipeMacros> | null): number {
+  if (!target) return 1
+  const errs: number[] = []
+  if (target.kcal !== undefined) errs.push(relErr(macros.kcal, target.kcal))
+  if (target.carbs_g !== undefined) errs.push(relErr(macros.carbs_g, target.carbs_g))
+  if (target.protein_g !== undefined) errs.push(relErr(macros.protein_g, target.protein_g))
+  if (errs.length === 0) return 1
+  return 1 - errs.reduce((a, b) => a + b, 0) / errs.length
 }
 
 /** Slot match is required; day type match is preferred; then macro closeness. */
