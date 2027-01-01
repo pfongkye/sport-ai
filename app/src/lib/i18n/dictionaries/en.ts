@@ -1344,7 +1344,41 @@ export const en = {
   'energyAvailability.note.activities_without_energy':
     'Activities with no distance or calories are not counted, so the exercise energy is a minimum: {count}.',
   'energyAvailability.note.device_calories_assumed_gross':
-    'Calories from a device are taken to include resting energy, and resting energy is subtracted.',
+    'Calories from a TCX file or a manual entry are taken to include resting energy, and resting energy is subtracted. This was not checked: {count}.',
+  'energyAvailability.valueRange': 'between {low} and {high} kcal/kg fat-free mass/day',
+  'energyAvailability.rangeShort': '{low} to {high}',
+  'energyAvailability.position.above_45': 'The estimate is at or above {balance}.',
+  'energyAvailability.position.between_30_45': 'The estimate is between {low} and {balance}.',
+  'energyAvailability.position.below_30': 'The estimate is below {low}.',
+  'energyAvailability.position.spans_45': 'The range includes values between {low} and {balance} and values at or above {balance}.',
+  'energyAvailability.position.spans_30': 'The range includes values below {low} and values between {low} and {balance}.',
+  'energyAvailability.position.spans_both': 'The range includes values below {low} and values at or above {balance}.',
+  'energyAvailability.positionNote': 'This says where the estimate sits against the reference points. It is not a diagnosis.',
+  'energyAvailability.clinicianRange':
+    'The lower end of this range is below {low}. Talk to a clinician or a dietitian about it.',
+  'energyAvailability.rangeNote':
+    'Strava does not say whether its calories include resting energy, so this is shown as a range. The lower end reads them as a total, the upper end as active energy only.',
+  'energyAvailability.derivation':
+    'Strava activities of the last {days} days. Calories that look like a total: {total}. Active only: {active}. Unclear: {unclear}.',
+  'energyAvailability.derivationSummary.mostly_total':
+    'Most of the Strava activities that could be told apart look like totals. This is shown for information and does not change the calculation.',
+  'energyAvailability.derivationSummary.mostly_active':
+    'Most of the Strava activities that could be told apart look like active only. This is shown for information and does not change the calculation.',
+  'energyAvailability.derivationSummary.not_enough':
+    'Not enough data yet: a pattern needs at least {min} activities that look like a total or like active only. Until then the range stays.',
+  'energyAvailability.derivationSummary.unclear':
+    'There is no clear pattern yet, so the range stays. A total and an active value differ by less than a watch estimate can be off.',
+  'energyAvailability.how.title': 'How the Strava calories were checked',
+  'energyAvailability.how.method':
+    'Each Strava activity with calories is compared with the energy the 2024 Adult Compendium of Physical Activities gives for the same sport, duration and weight (cycling by speed, strength training, football). The comparison band is widened by {tolerance}% each way, because energy estimates from watches have large errors (Fuller et al. 2020). A value inside only the total band looks like a total. A value inside only the active band looks like active only. Anything else is unclear.',
+  'energyAvailability.how.summaryRule':
+    'The check reads your Strava activities of the last {days} days, with your current weight. A summary needs at least {min} activities that look like a total or like active only, and at least {share}% of them on the same side.',
+  'energyAvailability.how.limits':
+    'Running with a distance uses the running energy cost and never uses calories. Other sports have no Compendium value here and count as unclear. The Compendium values were read from pages that quote it.',
+  'energyAvailability.how.source':
+    'Herrmann SD et al. 2024 Adult Compendium of Physical Activities. J Sport Health Sci 2024;13(1):6-12. Fuller D et al. JMIR Mhealth Uhealth 2020;8(9):e18694.',
+  'energyAvailability.note.device_calories_uncertain':
+    'Strava calories are treated as uncertain (total or active): {count}.',
   // Athlete parameters settings (spec athlete-profile-body-map, Req 1, 2, 7, 9). Texts under
   // athleteSettings.consent are the consent text: change them only together with HEALTH_CONSENT_VERSION.
   'athleteSettings.title': 'Athlete parameters',

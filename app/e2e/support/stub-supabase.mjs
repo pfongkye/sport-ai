@@ -19,7 +19,8 @@
 //   Tokens starting with `e2e-many-` see 45 activities with eq / or(keyset) / order / limit applied.
 //   Tokens starting with `e2e-nutrition-` have one long run planned today (all four fueling slots) and no weight
 //                             (profiles.weight_kg null: the nutrition page shows g/kg ranges and a prompt to add a weight).
-//                             `-ea-` (with `-weight-`) adds the energy availability inputs: health_data consent, body fat 15 %,
+//                             `-ea-` (with `-weight-`) adds the energy availability inputs (`-ea-fit-` adds a FIT ride, `-ea-strava-` four Strava activities, `-ea-low-` the same with 2500 kcal a day, `-history-` with `-ea-strava-` six
+//                             older Strava rides 20-70 days ago that look like totals): health_data consent, body fat 15 %,
 //                             confirmed food logs of the 7 days before today (2800 kcal) and a 10 km run yesterday.
 //                             Other nutrition tokens have no consent, so the energy availability card is absent.
 //                             `-weight-` in the token sets profiles.weight_kg to 72. `-ride-` adds a 3 h ride the same day.
@@ -202,7 +203,7 @@ function athleteActivities(token) {
 }
 
 /** Energy availability inputs of `e2e-nutrition-*-ea-*` tokens (see the header). Dates are UTC days. */
-function energyAvailabilityRows(table, rows) {
+function energyAvailabilityRows(table, rows, token = '') {
   const day = (n) => dayOffset(n).slice(0, 10)
   if (table === 'health_consents') {
     return [{ id: 'c0000000-0000-4000-8000-0000000000ea', user_id: USER.id, kind: 'health_data', granted_at: dayOffset(30), withdrawn_at: null }]
@@ -215,13 +216,33 @@ function energyAvailabilityRows(table, rows) {
       user_id: USER.id,
       status: 'confirmed',
       local_date: day(n),
-      macros: { kcal: 2800, protein_g: 120, carbs_g: 380, fat_g: 90 },
+      macros: { kcal: token.includes('-ea-low-') ? 2500 : 2800, protein_g: 120, carbs_g: 380, fat_g: 90 },
       items: [],
     }))
   }
   if (table === 'activities') {
-    const started = new Date(`${day(1)}T10:00:00Z`).toISOString()
-    return [{ id: 'a0a0a0a0-0000-4000-8000-0000000000ea', user_id: USER.id, sport_type: 'run', started_at: started, duration_s: 3000, distance_m: 10000, calories_kcal: null }]
+    const at = (n) => new Date(`${day(n)}T10:00:00Z`).toISOString()
+    const row = (id, n, over) => ({ id: `a0a0a0a0-0000-4000-8000-0000000000${id}`, user_id: USER.id, source: 'upload_fit', sport_type: 'run', started_at: at(n), duration_s: 3000, distance_m: null, calories_kcal: null, ...over })
+    // A 10 km run: net running cost, never the device value.
+    const run = row('e1', 1, { distance_m: 10000, calories_kcal: 650 })
+    // `-ea-fit-`: FIT rides are gross and certain, so the value stays a point.
+    if (token.includes('-ea-fit-')) return [run, row('e2', 2, { sport_type: 'cycle', duration_s: 5400, distance_m: 40000, calories_kcal: 1100 })]
+    // `-ea-strava-` and `-ea-low-`: Strava calories are uncertain. 72 kg, 15% fat: 1 h at 27 km/h gives a
+    // gross band 1814-3370 kcal for 3 h. Classes: total, total, unclear, active only.
+    if (token.includes('-ea-strava-') || token.includes('-ea-low-')) {
+      const s = (id, n, over) => row(id, n, { source: 'strava', ...over })
+      const older = token.includes('-history-')
+        ? [20, 30, 40, 50, 60, 70].map((n, i) => s(`f${i}`, n, { sport_type: 'cycle', duration_s: 10800, distance_m: 81000, calories_kcal: 3200 }))
+        : []
+      return [
+        ...older,
+        s('e3', 1, { sport_type: 'cycle', duration_s: 10800, distance_m: 81000, calories_kcal: 3200 }),
+        s('e4', 2, { sport_type: 'gym', duration_s: 3600, calories_kcal: 300 }),
+        s('e5', 3, { sport_type: 'cycle', duration_s: 5400, distance_m: 40000, calories_kcal: 1270 }),
+        s('e6', 4, { sport_type: 'gym', duration_s: 3600, calories_kcal: 150 }),
+      ]
+    }
+    return [run]
   }
   return rows
 }
@@ -669,7 +690,18 @@ http
       // `-pending-` tokens have no French text for the main-meal recipe yet (see fixtures.mjs).
       if (table === 'recipe_translations' && token.includes('-pending-')) rows = rows.filter((r) => r.recipe_id !== RECIPES[3].id)
       if (token.startsWith('e2e-nutrition-') && table === 'planned_sessions') rows = applyFilters(nutritionSessions(new Date(), token.includes('-ride-')), url.searchParams)
-      if (token.startsWith('e2e-nutrition-') && token.includes('-ea-')) rows = energyAvailabilityRows(table, rows)
+      if (token.startsWith('e2e-nutrition-') && token.includes('-ea-')) {
+        rows = energyAvailabilityRows(table, rows, token)
+        // Activities: source=eq and started_at=gte/lt like PostgREST, so the 7-day window and the 90-day history differ.
+        if (table === 'activities') {
+          const src = url.searchParams.get('source')
+          if (src?.startsWith('eq.')) rows = rows.filter((a) => a.source === src.slice(3))
+          for (const e of url.searchParams.getAll('started_at')) {
+            if (e.startsWith('gte.')) rows = rows.filter((a) => a.started_at >= e.slice(4))
+            if (e.startsWith('lt.')) rows = rows.filter((a) => a.started_at < e.slice(3))
+          }
+        }
+      }
       const limit = Number(url.searchParams.get('limit'))
       if (limit > 0) rows = rows.slice(0, limit)
       if ((req.headers.accept || '').includes('vnd.pgrst.object')) {

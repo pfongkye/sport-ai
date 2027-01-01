@@ -31,6 +31,7 @@ const example = () =>
     activities: [
       {
         id: 'a',
+        source: 'upload_fit',
         sport_type: 'run',
         localDate: '2026-03-08',
         duration_s: 3000,
@@ -104,6 +105,7 @@ describe('EnergyAvailabilityCard', () => {
       activities: [
         {
           id: 'u',
+          source: 'upload_fit',
           sport_type: 'gym',
           localDate: '2026-03-08',
           duration_s: 3600,
@@ -124,5 +126,124 @@ describe('EnergyAvailabilityCard', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('energyAvailability.'))
     expect(keys.length).toBeGreaterThan(10)
     for (const key of keys) expect(fr[key as keyof typeof fr]).toBeTruthy()
+  })
+})
+
+describe('EnergyAvailabilityCard with Strava calories', () => {
+  const ride = { sport_type: 'cycle', distance_m: 30000, duration_s: 3600 }
+  const strava = (id: string, calories_kcal: number) => ({
+    id,
+    source: 'strava',
+    localDate: '2026-03-08',
+    calories_kcal,
+    ...ride,
+  })
+  // 60 kg, 1 h at 30 km/h: total band above 860, active band below 504. Range 42.1 to 45.7 (spans 45).
+  const withStrava = (over: Partial<Parameters<typeof computeEnergyAvailability>[0]> = {}) =>
+    compute({
+      foodLogs: [food('2026-03-08', 4100)],
+      activities: [strava('t', 900), strava('a', 480), strava('u', 700)],
+      deviceHistory: { days: 90, activities: [strava('t', 900), strava('a', 480), strava('u', 700)] },
+      ...over,
+    })
+
+  it('shows a range, the position, the Strava note and the derivation summary', () => {
+    const out = text(render(withStrava(), 'en'))
+    expect(out).toMatch(/between \d+\.\d and \d+\.\d kcal\/kg fat-free mass\/day/)
+    expect(out).toContain('The range includes values between 30 and 45 and values at or above 45')
+    expect(out).toContain('Strava does not say whether its calories include resting energy, so this is shown as a range')
+    expect(out).toContain(
+      'Strava activities of the last 90 days. Calories that look like a total: 1. Active only: 1. Unclear: 1.'
+    )
+    // 2 activities told apart, below the 5 needed.
+    expect(out).toContain('Not enough data yet: a pattern needs at least 5 activities')
+    expect(out).not.toContain('no clear pattern yet')
+    expect(out).toContain('It is not a diagnosis')
+    expect(out).toContain('across a continuum of energy availability, not at a single threshold')
+  })
+
+  it('with enough data and no majority, says there is no clear pattern', () => {
+    const history = [900, 900, 900, 480, 480, 480].map((k, i) => strava(`h${i}`, k))
+    const out = text(render(withStrava({ deviceHistory: { days: 90, activities: history } }), 'en'))
+    expect(out).toContain('Calories that look like a total: 3. Active only: 3. Unclear: 0.')
+    expect(out).toContain('no clear pattern yet')
+    expect(out).not.toContain('Not enough data yet')
+  })
+
+  it('with enough data and a majority, shows the summary', () => {
+    const history = [900, 900, 900, 900, 900].map((k, i) => strava(`h${i}`, k))
+    const out = text(render(withStrava({ deviceHistory: { days: 90, activities: history } }), 'en'))
+    expect(out).toContain('Most of the Strava activities that could be told apart look like totals')
+  })
+
+  it('has the method in a closed disclosure with the Compendium, the tolerance and the limits', () => {
+    const html = render(withStrava(), 'en')
+    expect(html).toMatch(/<details[^>]*data-testid="energy-availability-source"/)
+    expect(html).not.toMatch(/<details[^>]* open/)
+    const out = text(html)
+    expect(out).toContain('2024 Adult Compendium of Physical Activities')
+    expect(out).toContain('widened by 30% each way')
+    expect(out).toContain('at least 5 activities')
+    expect(out).toContain('75%')
+    expect(out).toContain('Strava activities of the last 90 days, with your current weight')
+    expect(out).toContain('Fuller')
+  })
+
+  it('shows the French texts', () => {
+    const out = text(render(withStrava(), 'fr'))
+    expect(out).toMatch(/entre \d+,\d et \d+,\d kcal\/kg de masse maigre\/jour/)
+    expect(out).toContain('Strava ne précise pas si ses calories incluent l’énergie de repos')
+    expect(out).toContain('Activités Strava des 90 derniers jours. Calories qui ressemblent à un total : 1.')
+    expect(out).toContain('Pas encore assez de données')
+    expect(out).toContain('Comment les calories Strava ont été vérifiées')
+  })
+
+  it('shows no Strava text for FIT only, and a point value', () => {
+    const r = compute({
+      foodLogs: [food('2026-03-08', 2400)],
+      activities: [{ ...strava('f', 900), source: 'upload_fit' }],
+    })
+    const out = text(render(r, 'en'))
+    expect(out).not.toMatch(/Strava/)
+    expect(out).not.toMatch(/between \d+\.\d and/)
+    expect(out).toMatch(/\d+\.\d kcal\/kg fat-free mass\/day/)
+    expect(render(r, 'en')).not.toContain('<details')
+  })
+
+  it('adds the clinician line for a range when the lower end is below 30', () => {
+    const r = compute({
+      foodLogs: [food('2026-03-08', 1500)],
+      activities: [
+        { ...strava('w', 1200), sport_type: 'other', duration_s: 86400, distance_m: null },
+      ],
+    })
+    const out = text(render(r, 'en'))
+    expect(out).toContain('The range includes values below 30 and values between 30 and 45')
+    expect(out).toContain('The lower end of this range is below 30. Talk to a clinician or a dietitian about it.')
+    expect(text(render(r, 'fr'))).toContain('La borne inférieure de cette plage est sous 30')
+  })
+
+  it('has no clinician line when the whole range is at or above 30', () => {
+    expect(text(render(withStrava(), 'en'))).not.toMatch(/clinician/i)
+  })
+
+  it('uses none of the verdict words in the new strings', () => {
+    const banned = /\b(normal|adequate|low|healthy|risk)\b/i
+    const bannedFr = /\b(normal|normale|adéquat|adéquate|faible|sain|saine|risque)\b/i
+    for (const [k, v] of Object.entries(en)) {
+      if (k.startsWith('energyAvailability.') && !/^energyAvailability\.(referencePoints|continuum)$/.test(k))
+        expect(v.replace(/\{low\}/g, ''), k).not.toMatch(banned)
+    }
+    for (const [k, v] of Object.entries(fr)) {
+      if (k.startsWith('energyAvailability.') && !/^energyAvailability\.(referencePoints|continuum)$/.test(k))
+        expect(v.replace(/\{low\}/g, ''), k).not.toMatch(bannedFr)
+    }
+  })
+
+  it('renders each position sentence in both languages', () => {
+    for (const p of ['above_45', 'between_30_45', 'below_30', 'spans_45', 'spans_30', 'spans_both']) {
+      expect(en[`energyAvailability.position.${p}` as keyof typeof en]).toBeTruthy()
+      expect(fr[`energyAvailability.position.${p}` as keyof typeof fr]).toBeTruthy()
+    }
   })
 })

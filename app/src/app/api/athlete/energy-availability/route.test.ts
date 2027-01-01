@@ -73,6 +73,37 @@ describe('GET /api/athlete/energy-availability', () => {
     expect(body.average.inputs).toMatchObject({ intakeKcal: CANARY_KCAL, bodyFatPct: CANARY_BF })
     expect(body.window).toMatchObject({ endDate: yesterday, days: 1 })
     expect(body.referencePoints).toEqual({ energyBalance: 45, impairedFunctionBelow: 30 })
+    // New shape: a range with a point value, the position and the Strava check.
+    expect(body.availability.point).toBe(body.availability.low)
+    expect(body.availability.low).toBe(body.availability.high)
+    expect(body.position).toBe('above_45')
+    expect(body.deviceCalories).toMatchObject({ total: 0, summary: 'unclear' })
+    expect(body.quality.deviceBasis).toEqual({ confirmed_gross: 0, assumed_gross: 0, uncertain: 0 })
+  })
+
+  it('returns a range, the position and the Strava check for a Strava activity', async () => {
+    db.activities = [
+      {
+        id: 's1',
+        user_id: 'u1',
+        source: 'strava',
+        sport_type: 'cycle',
+        started_at: `${yesterday}T08:00:00Z`,
+        duration_s: 3600,
+        distance_m: 30000,
+        calories_kcal: 900,
+      },
+    ]
+    const body = await (await get('?days=1')).json()
+    expect(body.availability.point).toBeNull()
+    expect(body.availability.low).toBeLessThan(body.availability.high)
+    expect(body.quality.deviceBasis.uncertain).toBe(1)
+    expect(body.quality.notes).toContain('device_calories_uncertain')
+    expect(body.deviceCalories.total).toBe(1)
+    expect(body.perDay[0].activities[0]).toMatchObject({ source: 'device_uncertain' })
+    // No values of the activity in the log.
+    await get('?days=1')
+    expect(logs.join('\n')).not.toContain('900')
   })
 
   it('defaults to a 7 day window', async () => {
