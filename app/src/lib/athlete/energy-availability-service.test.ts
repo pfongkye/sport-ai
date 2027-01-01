@@ -24,6 +24,7 @@ const log = (local_date: string, kcal: number | null, items: unknown = null) => 
 })
 const act = (over: Partial<ActivityInput> & { localDate: string }): ActivityInput => ({
   id: 'a1',
+  source: 'upload_fit',
   sport_type: 'gym',
   duration_s: null,
   distance_m: null,
@@ -72,24 +73,26 @@ describe('activityEnergy', () => {
   const rest = restingEnergy({ weightKg: 60, bodyFatPct: 20 })!.range.min // 1406.8 kcal/day
   it('1: a run with a distance uses the net running cost, even with device calories', () => {
     const e = activityEnergy(
-      { id: 'r', sport_type: 'run', distance_m: 10000, duration_s: 3600, calories_kcal: 700 },
+      { id: 'r', source: 'upload_fit', sport_type: 'run', distance_m: 10000, duration_s: 3600, calories_kcal: 700 },
       60,
       rest
     )
-    expect(e).toEqual({ id: 'r', source: 'running_net_cost', kcal: 600 })
+    expect(e).toMatchObject({ id: 'r', source: 'running_net_cost', kcal: { low: 600, high: 600 } })
   })
   it('2: device calories minus the resting energy of the same duration', () => {
     const e = activityEnergy(
-      { id: 'c', sport_type: 'cycle', distance_m: 30000, duration_s: 3600, calories_kcal: 600 },
+      { id: 'c', source: 'upload_fit', sport_type: 'cycle', distance_m: 30000, duration_s: 3600, calories_kcal: 600 },
       60,
       rest
     )
     expect(e.source).toBe('device_minus_resting')
-    expect(e.kcal).toBeCloseTo(600 - rest / 24, 1)
+    expect(e.kcal!.low).toBeCloseTo(600 - rest / 24, 1)
+    expect(e.kcal!.high).toBe(e.kcal!.low)
+    expect(e.deviceBasis).toBe('confirmed_gross')
   })
   it('2: a run without a distance falls back to device calories', () => {
     const e = activityEnergy(
-      { id: 'r', sport_type: 'run', distance_m: null, duration_s: 1800, calories_kcal: 300 },
+      { id: 'r', source: 'upload_fit', sport_type: 'run', distance_m: null, duration_s: 1800, calories_kcal: 300 },
       60,
       rest
     )
@@ -97,34 +100,34 @@ describe('activityEnergy', () => {
   })
   it('2: never below 0', () => {
     const e = activityEnergy(
-      { id: 'g', sport_type: 'gym', distance_m: null, duration_s: 86400, calories_kcal: 100 },
+      { id: 'g', source: 'upload_fit', sport_type: 'gym', distance_m: null, duration_s: 86400, calories_kcal: 100 },
       60,
       rest
     )
-    expect(e).toEqual({ id: 'g', source: 'device_minus_resting', kcal: 0 })
+    expect(e).toMatchObject({ id: 'g', source: 'device_minus_resting', kcal: { low: 0, high: 0 } })
   })
   it('3: unknown without distance (run) and without calories', () => {
     expect(
       activityEnergy(
-        { id: 'x', sport_type: 'gym', distance_m: null, duration_s: 3600, calories_kcal: null },
+        { id: 'x', source: 'upload_fit', sport_type: 'gym', distance_m: null, duration_s: 3600, calories_kcal: null },
         60,
         rest
       )
-    ).toEqual({ id: 'x', source: 'unknown', kcal: null })
+    ).toEqual({ id: 'x', source: 'unknown', kcal: null, deviceBasis: null, deviceCalories: null })
   })
   it('3: unknown with calories but no duration (the resting share cannot be removed)', () => {
     expect(
       activityEnergy(
-        { id: 'x', sport_type: 'gym', distance_m: null, duration_s: null, calories_kcal: 400 },
+        { id: 'x', source: 'upload_fit', sport_type: 'gym', distance_m: null, duration_s: null, calories_kcal: 400 },
         60,
         rest
       )
-    ).toEqual({ id: 'x', source: 'unknown', kcal: null })
+    ).toEqual({ id: 'x', source: 'unknown', kcal: null, deviceBasis: null, deviceCalories: null })
   })
   it('3: a distance on a sport that is not running is not priced', () => {
     expect(
       activityEnergy(
-        { id: 'x', sport_type: 'cycle', distance_m: 20000, duration_s: null, calories_kcal: null },
+        { id: 'x', source: 'upload_fit', sport_type: 'cycle', distance_m: 20000, duration_s: null, calories_kcal: null },
         60,
         rest
       ).source
@@ -146,14 +149,18 @@ describe('computeEnergyAvailability', () => {
     expect(r.average.inputs).toMatchObject({ intakeKcal: 2400, exerciseKcal: 500, ffmKg: 48 })
     expect(r.average.kcalPerKgFfm).toBeCloseTo(39.583, 3)
     expect(r.average.kcalPerKgFfm.toFixed(1)).toBe('39.6')
-    expect(r.perDay[0].kcalPerKgFfm).toBeCloseTo(39.583, 3)
+    expect(r.perDay[0].availability!.point).toBeCloseTo(39.583, 3)
+    expect(r.availability.point).toBeCloseTo(39.583, 3)
+    expect(r.availability.low).toBe(r.availability.high)
+    expect(r.position).toBe('between_30_45')
+    expect(r.belowImpairedReference).toBe(false)
     expect(r.referencePoints).toBe(ENERGY_AVAILABILITY_REFERENCE_POINTS)
     expect(r.average.referencePoints).toEqual({ energyBalance: 45, impairedFunctionBelow: 30 })
   })
 
   it('returns data and no verdict field', () => {
     const r = ok(computeEnergyAvailability(base({ foodLogs: [log('2026-03-08', 1000)] })))
-    expect(JSON.stringify(r)).not.toMatch(/adequate|"low"|verdict|"pass"|"fail"|risk/i)
+    expect(JSON.stringify(r)).not.toMatch(/adequate|:"low"|verdict|"pass"|"fail"|risk/i)
   })
 
   it('lists every missing input', () => {
@@ -210,12 +217,12 @@ describe('computeEnergyAvailability', () => {
     it('lists them and keeps per-day entries', () => {
       expect(r.quality.daysWithoutFoodLogs).toEqual(['2026-03-06', '2026-03-08'])
       expect(r.quality.notes).toContain('days_without_food_logs')
-      expect(r.perDay.map((d) => [d.date, d.hasFoodLog, d.kcalPerKgFfm === null])).toEqual([
+      expect(r.perDay.map((d) => [d.date, d.hasFoodLog, d.availability === null])).toEqual([
         ['2026-03-06', false, true],
         ['2026-03-07', true, false],
         ['2026-03-08', false, true],
       ])
-      expect(r.perDay[0].exerciseKcal).toBe(1200)
+      expect(r.perDay[0].exerciseKcal).toEqual({ low: 1200, high: 1200 })
     })
   })
 
@@ -234,8 +241,8 @@ describe('computeEnergyAvailability', () => {
     )
     const day1 = (2000 - 600) / 48
     const day2 = (3400 - 300) / 48
-    expect(r.perDay[0].kcalPerKgFfm).toBeCloseTo(day1, 6)
-    expect(r.perDay[2].kcalPerKgFfm).toBeCloseTo(day2, 6)
+    expect(r.perDay[0].availability!.point).toBeCloseTo(day1, 6)
+    expect(r.perDay[2].availability!.point).toBeCloseTo(day2, 6)
     expect(r.average.kcalPerKgFfm).toBeCloseTo((day1 + day2) / 2, 6)
     expect(r.daysUsed).toBe(2)
     expect(r.quality).toMatchObject({ daysInWindow: 3, daysWithFoodLogs: 2, logsCounted: 3 })
@@ -257,13 +264,17 @@ describe('computeEnergyAvailability', () => {
     expect(r.quality.exerciseSources).toEqual({
       running_net_cost: 0,
       device_minus_resting: 1,
+      device_uncertain: 0,
       unknown: 1,
     })
-    expect(r.quality.notes).toEqual(['activities_without_energy', 'device_calories_assumed_gross'])
+    expect(r.quality.deviceBasis).toEqual({ confirmed_gross: 1, assumed_gross: 0, uncertain: 0 })
+    expect(r.quality.notes).toEqual(['activities_without_energy'])
     expect(r.perDay[0].activities.find((a) => a.id === 'u')).toEqual({
       id: 'u',
       source: 'unknown',
       kcal: null,
+      deviceBasis: null,
+      deviceCalories: null,
     })
   })
 
@@ -465,5 +476,181 @@ describe('loadEnergyAvailability', () => {
     expect(err).toBeInstanceOf(EnergyAvailabilityQueryError)
     expect(err.pg).toBe('42P01')
     expect(JSON.stringify(err) + err.message).not.toContain('187.37')
+  })
+})
+
+describe('device calorie sources and the energy availability range', () => {
+  // 60 kg, 20% fat: resting 1406.8 kcal/day, FFM 48 kg. A 1 h activity has 58.6 kcal of resting energy.
+  const rest = restingEnergy({ weightKg: 60, bodyFatPct: 20 })!.range.min
+  const restHour = rest / 24
+  const one = (over: Partial<ActivityInput>) =>
+    ok(
+      computeEnergyAvailability(
+        base({
+          foodLogs: [log('2026-03-08', 2400)],
+          activities: [act({ localDate: '2026-03-08', duration_s: 3600, ...over })],
+        })
+      )
+    )
+
+  it('a run with a distance never uses the device value, whatever the source', () => {
+    for (const source of ['strava', 'upload_fit', 'upload_tcx', 'manual']) {
+      const r = one({ source, sport_type: 'run', distance_m: 10000, calories_kcal: 900 })
+      expect(r.perDay[0].activities[0]).toMatchObject({
+        source: 'running_net_cost',
+        kcal: { low: 600, high: 600 },
+        deviceBasis: null,
+      })
+      expect(r.availability.point).toBeCloseTo((2400 - 600) / 48, 6)
+    }
+  })
+
+  it.each(['upload_fit', 'garmin'])('%s: gross, resting subtracted, confirmed', (source) => {
+    const r = one({ source, calories_kcal: 600 })
+    const a = r.perDay[0].activities[0]
+    expect(a.source).toBe('device_minus_resting')
+    expect(a.deviceBasis).toBe('confirmed_gross')
+    expect(a.kcal!.low).toBeCloseTo(600 - restHour, 1)
+    expect(a.kcal!.high).toBe(a.kcal!.low)
+    expect(r.availability.point).not.toBeNull()
+    expect(r.quality.notes).not.toContain('device_calories_assumed_gross')
+    expect(r.quality.notes).not.toContain('device_calories_uncertain')
+  })
+
+  it('strava: a range from (device - resting) to device', () => {
+    const r = one({ source: 'strava', sport_type: 'cycle', calories_kcal: 600 })
+    const a = r.perDay[0].activities[0]
+    expect(a.source).toBe('device_uncertain')
+    expect(a.deviceBasis).toBe('uncertain')
+    expect(a.kcal!.low).toBeCloseTo(600 - restHour, 1)
+    expect(a.kcal!.high).toBe(600)
+    expect(r.exerciseKcal.high).toBe(600)
+    // EA low uses the high exercise energy, EA high uses the low one.
+    expect(r.availability.low).toBeCloseTo((2400 - 600) / 48, 6)
+    expect(r.availability.high).toBeCloseTo((2400 - (600 - restHour)) / 48, 2)
+    expect(r.availability.point).toBeNull()
+    expect(r.average.kcalPerKgFfm).toBeCloseTo(r.availability.high, 6)
+    expect(r.quality.exerciseSources.device_uncertain).toBe(1)
+    expect(r.quality.deviceBasis).toEqual({ confirmed_gross: 0, assumed_gross: 0, uncertain: 1 })
+    expect(r.quality.notes).toEqual(['device_calories_uncertain'])
+  })
+
+  it.each(['upload_tcx', 'manual', 'coros', 'upload_gpx'])(
+    '%s: keeps the gross reading and records it as assumed',
+    (source) => {
+      const r = one({ source, calories_kcal: 600 })
+      const a = r.perDay[0].activities[0]
+      expect(a.source).toBe('device_minus_resting')
+      expect(a.deviceBasis).toBe('assumed_gross')
+      expect(a.kcal!.low).toBe(a.kcal!.high)
+      expect(r.availability.point).not.toBeNull()
+      expect(r.quality.notes).toEqual(['device_calories_assumed_gross'])
+    }
+  )
+
+  it('sums ranges over a day and averages them over the logged days', () => {
+    const r = ok(
+      computeEnergyAvailability(
+        base({
+          days: 2,
+          foodLogs: [log('2026-03-07', 2000), log('2026-03-08', 2400)],
+          activities: [
+            act({ id: 's', localDate: '2026-03-07', source: 'strava', calories_kcal: 600, duration_s: 3600 }),
+            act({ id: 'f', localDate: '2026-03-07', source: 'upload_fit', calories_kcal: 300, duration_s: 1800 }),
+          ],
+        })
+      )
+    )
+    const sLow = 600 - restHour
+    const fNet = 300 - restHour / 2
+    expect(r.perDay[0].exerciseKcal.low).toBeCloseTo(sLow + fNet, 1)
+    expect(r.perDay[0].exerciseKcal.high).toBeCloseTo(600 + fNet, 1)
+    expect(r.perDay[1].availability).toEqual({ low: 2400 / 48, high: 2400 / 48, point: 2400 / 48 })
+    expect(r.exerciseKcal.high).toBeCloseTo((600 + fNet) / 2, 0)
+  })
+
+  it('counts the Strava classification per activity and for the window', () => {
+    // 60 kg, 1 h ride at 30 km/h: gross 12 x 60 = 720 (504..936), net 661.4 (463..860)
+    const ride = { sport_type: 'cycle', distance_m: 30000, duration_s: 3600 }
+    const r = ok(
+      computeEnergyAvailability(
+        base({
+          foodLogs: [log('2026-03-08', 2400)],
+          activities: [
+            act({ id: 't', localDate: '2026-03-08', source: 'strava', calories_kcal: 900, ...ride }),
+            act({ id: 'a', localDate: '2026-03-08', source: 'strava', calories_kcal: 480, ...ride }),
+            act({ id: 'u', localDate: '2026-03-08', source: 'strava', calories_kcal: 700, ...ride }),
+            act({ id: 'n', localDate: '2026-03-08', source: 'strava', sport_type: 'other', calories_kcal: 700, duration_s: 3600 }),
+          ],
+        })
+      )
+    )
+    const byId = Object.fromEntries(
+      r.perDay[0].activities.map((a) => [
+        a.id,
+        a.deviceCalories === 'not_classifiable' ? 'not_classifiable' : a.deviceCalories?.result,
+      ])
+    )
+    expect(byId).toEqual({ t: 'looks_total', a: 'looks_active', u: 'inconclusive', n: 'not_classifiable' })
+    expect(r.deviceCalories).toMatchObject({
+      looksTotal: 1,
+      looksActive: 1,
+      inconclusive: 1,
+      notClassifiable: 1,
+      total: 4,
+      summary: 'unclear',
+    })
+  })
+
+  it('does not classify or switch on FIT activities', () => {
+    const r = one({ source: 'upload_fit', sport_type: 'cycle', distance_m: 30000, calories_kcal: 900 })
+    expect(r.perDay[0].activities[0].deviceCalories).toBeNull()
+    expect(r.deviceCalories.total).toBe(0)
+  })
+
+  it('never switches the calculation on a clear majority: the range stays', () => {
+    const ride = { sport_type: 'cycle', distance_m: 30000, duration_s: 3600 }
+    const r = ok(
+      computeEnergyAvailability(
+        base({
+          days: 7,
+          endDate: '2026-03-08',
+          foodLogs: ['02', '03', '04', '05', '06', '07', '08'].map((d) => log(`2026-03-${d}`, 2400)),
+          activities: ['02', '03', '04', '05', '06', '07'].map((d) =>
+            act({ id: d, localDate: `2026-03-${d}`, source: 'strava', calories_kcal: 900, ...ride })
+          ),
+        })
+      )
+    )
+    expect(r.deviceCalories.summary).toBe('mostly_total')
+    expect(r.availability.point).toBeNull()
+    expect(r.availability.low).toBeLessThan(r.availability.high)
+  })
+
+  it('stand example stays 39.6 as a point value', () => {
+    const r = one({ source: 'strava', sport_type: 'run', distance_m: 8333.3333, calories_kcal: 999 })
+    expect(r.availability.point!.toFixed(1)).toBe('39.6')
+  })
+
+  it('puts the position and the clinician flag on the result', () => {
+    const below = ok(computeEnergyAvailability(base({ foodLogs: [log('2026-03-08', 1000)] })))
+    expect(below.position).toBe('below_30')
+    expect(below.belowImpairedReference).toBe(true)
+    // 24 h at 1200 kcal: exercise energy 0 (total reading, resting 1406.8 exceeds it) to 1200.
+    // Intake 1500: EA from 6.25 (active reading) to 31.25 (total reading).
+    const wide = ok(
+      computeEnergyAvailability(
+        base({
+          foodLogs: [log('2026-03-08', 1500)],
+          activities: [
+            act({ localDate: '2026-03-08', source: 'strava', sport_type: 'other', calories_kcal: 1200, duration_s: 86400 }),
+          ],
+        })
+      )
+    )
+    expect(wide.availability.low).toBeCloseTo(6.25, 6)
+    expect(wide.availability.high).toBeCloseTo(31.25, 6)
+    expect(wide.position).toBe('spans_30')
+    expect(wide.belowImpairedReference).toBe(true)
   })
 })

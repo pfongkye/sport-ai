@@ -10,10 +10,10 @@ const SHOTS = 'docs/pr-screenshots/nutrition-targets'
 const style = 'nextjs-portal, nav.fixed { display: none !important }'
 
 type Lang = 'en' | 'fr'
-type Mode = 'weight' | 'noweight' | 'estimate' | 'estimateany' | 'ride' | 'ea'
+type Mode = 'weight' | 'noweight' | 'estimate' | 'estimateany' | 'ride' | 'ea' | 'eafit' | 'eastrava' | 'ealow'
 
 async function open(page: Page, context: BrowserContext, baseURL: string, project: string, lang: Lang, mode: Mode, test_: string) {
-  const flags = { weight: 'weight-', noweight: '', estimate: 'estimate-', estimateany: 'estimate-any-', ride: 'weight-ride-', ea: 'weight-ea-' }[mode]
+  const flags = { weight: 'weight-', noweight: '', estimate: 'estimate-', estimateany: 'estimate-any-', ride: 'weight-ride-', ea: 'weight-ea-', eafit: 'weight-ea-fit-', eastrava: 'weight-ea-strava-', ealow: 'weight-ea-low-' }[mode]
   await signIn(context, baseURL, `e2e-nutrition-${flags}targets-${test_}-${project}-${lang}`)
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }])
   await mockBrowserApis(page)
@@ -31,6 +31,14 @@ const shoot = async (page: Page, project: string, lang: Lang, name: string, targ
   } else {
     await page.screenshot({ path, style, fullPage: true })
   }
+}
+
+// Device calories (energy availability with Strava calories as a range). Screenshots: desktop and 360 px phone.
+const EA_SHOTS = 'docs/pr-screenshots/ea-device-calories'
+const shootEa = async (page: Page, project: string, lang: Lang, name: string, target: ReturnType<Page['getByTestId']>) => {
+  if (project === 'mobile-390x844') return
+  await target.scrollIntoViewIfNeeded()
+  await target.screenshot({ path: `../${EA_SHOTS}/${project}-${name}-${lang}.png`, style })
 }
 
 const T = {
@@ -70,6 +78,15 @@ const T = {
     hydrationAfter: 'typical range 125–150 % of the fluid lost.',
     limit: 'Do not drink more than you sweat. Over-drinking can cause hyponatraemia',
     sweat: 'Each kilogram lost is about 1 litre of fluid.',
+    ea: {
+      continuum: 'not at a single threshold',
+      range: /between \d+\.\d and \d+\.\d kcal\/kg fat-free mass\/day/,
+      position: 'The estimate is between 30 and 45.',
+      rangeNote: 'Strava does not say whether its calories include resting energy, so this is shown as a range',
+      derivation: 'For 2 of your Strava activities the calories look like a total, 1 look like active only, 1 are unclear.',
+      method: '2024 Adult Compendium of Physical Activities',
+      clinician: 'The lower end of this range is below 30. Talk to a clinician or a dietitian about it.',
+    },
   },
   fr: {
     est: {
@@ -107,6 +124,15 @@ const T = {
     hydrationAfter: 'plage habituelle de 125–150 % du liquide perdu.',
     limit: 'Ne buvez pas plus que vous ne transpirez. Boire trop peut provoquer une hyponatrémie',
     sweat: 'Chaque kilogramme perdu correspond à environ 1 litre de liquide.',
+    ea: {
+      continuum: 'pas à un seuil unique',
+      range: /entre \d+,\d et \d+,\d kcal\/kg de masse maigre\/jour/,
+      position: 'L’estimation est entre 30 et 45.',
+      rangeNote: 'Strava ne précise pas si ses calories incluent l’énergie de repos',
+      derivation: 'Pour 2 de vos activités Strava, les calories ressemblent à un total, 1 ressemblent à de l’énergie active seulement, 1 ne sont pas claires.',
+      method: '2024 Adult Compendium of Physical Activities',
+      clinician: 'La borne inférieure de cette plage est sous 30. Parlez-en à un médecin ou à un diététicien.',
+    },
   },
 } as const
 
@@ -279,6 +305,60 @@ for (const lang of ['en', 'fr'] as const) {
       await expectSingleNote(page, s.note)
       await expectNoHorizontalOverflow(page)
       await shoot(page, project, lang, 'energy-availability', card)
+    })
+
+    test('energy availability with FIT calories only is a point value, no Strava text', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'eafit', 'eaf')
+      const card = page.getByTestId('energy-availability-card')
+      await expect(card).toBeVisible()
+      await expect(card.getByTestId('energy-availability-value')).toHaveText(/^\d+(?:[.,]\d)?\s*kcal\/kg/)
+      await expect(card.getByTestId('energy-availability-value')).not.toContainText(lang === 'en' ? 'between' : 'entre')
+      await expect(card.getByTestId('energy-availability-position')).toHaveAttribute('data-position', 'between_30_45')
+      await expect(card).not.toContainText('Strava')
+      await expect(card.getByTestId('energy-availability-range-note')).toHaveCount(0)
+      await expect(card.getByTestId('energy-availability-source')).toHaveCount(0)
+      await expect(card).toContainText(s.ea.continuum)
+      await expectNoHorizontalOverflow(page)
+      await shootEa(page, project, lang, '1-point-value', card)
+    })
+
+    test('energy availability with Strava calories is a range with the derivation summary', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'eastrava', 'eas')
+      const card = page.getByTestId('energy-availability-card')
+      await expect(card).toBeVisible()
+      await expect(card.getByTestId('energy-availability-value')).toContainText(s.ea.range)
+      await expect(card.getByTestId('energy-availability-position')).toHaveAttribute('data-position', 'between_30_45')
+      await expect(card.getByTestId('energy-availability-position')).toContainText(s.ea.position)
+      await expect(card.getByTestId('energy-availability-range-note')).toContainText(s.ea.rangeNote)
+      await expect(card.getByTestId('energy-availability-derivation')).toContainText(s.ea.derivation)
+      await expect(card.getByTestId('energy-availability-clinician')).toHaveCount(0)
+      await expect(card).toContainText(s.ea.continuum)
+      await expect(card.getByTestId('energy-availability-source')).not.toHaveAttribute('open', '')
+      await expectSingleNote(page, s.note)
+      await expectNoHorizontalOverflow(page)
+      await shootEa(page, project, lang, '2-strava-range', card)
+
+      // The method opens with the keyboard-reachable summary and stays inside the viewport.
+      const source = card.getByTestId('energy-availability-source')
+      await source.locator('summary').click()
+      await expect(source).toHaveAttribute('open', '')
+      await expect(source).toContainText(s.ea.method)
+      await expectNoHorizontalOverflow(page)
+      await shootEa(page, project, lang, '3-source-open', source)
+    })
+
+    test('energy availability range that crosses 30 shows the clinician or dietitian line', async ({ page, context, baseURL }, testInfo) => {
+      const project = testInfo.project.name
+      await open(page, context, baseURL!, project, lang, 'ealow', 'eal')
+      const card = page.getByTestId('energy-availability-card')
+      await expect(card.getByTestId('energy-availability-position')).toHaveAttribute('data-position', 'spans_30')
+      await expect(card.getByTestId('energy-availability-clinician')).toContainText(s.ea.clinician)
+      await expect(card).toContainText(s.ea.continuum)
+      await expect(card).not.toContainText(/\b(normal|adequate|healthy|risk|adéquat|risque)\b/i)
+      await expectNoHorizontalOverflow(page)
+      await shootEa(page, project, lang, '4-clinician-line', card)
     })
 
     test('energy availability card is absent without the inputs (Req 3.4) and nothing replaces it', async ({ page, context, baseURL }, testInfo) => {
