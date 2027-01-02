@@ -118,6 +118,91 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
     Clarkson & Hubal 2002). The UI prompts a rating the day after such sessions (long downhill, first
     long run after a break), not after every hard session.
 
+**Phase 3 details (decided 2027-01).** The requester accepted the proposed default for every
+decision in PR #113 (list in `references.md`, "Decisions"). Source status is in `references.md`
+("Phase 3 body map").
+4.2 note: the region categories are the body areas of IOC 2020 Table 4 (Bahr et al. 2020, read in
+    the primary text). That table lists the OSIICS and SMDCS code letter for each area, so the IOC
+    areas and OSIICS body areas match. Only the area names are used, never the code letters.
+
+4.7 **Regions.** The map has 36 region ids in three groups. Ids are lower-case snake case and never
+    change once released. The full table with the IOC 2020 category of each id is in `design.md`
+    ("Region list"). A side is part of the id (`_left`, `_right`) and is the athlete's own left or
+    right, in both the front and the back view. Midline regions have no side.
+    - Midline (6): `head`, `neck`, `chest`, `abdomen`, `thoracic_spine`, `lumbosacral`.
+    - One id per side (11 × 2): `shoulder`, `upper_arm`, `elbow`, `forearm`, `wrist`, `hand`,
+      `buttock`, `hip_groin`, `knee`, `ankle`, `foot`.
+    - Front and back split per side (4 × 2): `thigh_front`, `thigh_back`, `lower_leg_front`,
+      `lower_leg_back`.
+4.8 **Muscle sub-areas exist only for the exposure hint.** `thigh_front` carries the quadriceps
+    sub-area. `lower_leg_back` carries the gastrocnemius and soleus sub-areas. Sub-areas are drawn
+    inside their region, are never tappable, and are never stored. A soreness rating always belongs
+    to a whole region.
+4.9 **Soreness entry.** One value per athlete, region and local day, whole numbers 0 to 10.
+    `0` is stored and means the athlete rated the region with no soreness. A region with no row is
+    "not rated", and the map shows it unfilled. Rating the same region again the same day replaces
+    the value. The entry has no free-text note (Req 7.3 already bars notes from AI context, and the
+    trade-off is in `design.md`). The scale is the common 0–10 numeric rating scale. Its use for
+    soreness, and its anchor words, are an app choice (`references.md`).
+4.10 **Colour rules.** The soreness fill uses one hue in steps of lightness, with the number printed
+    in the region and in the list. No green, amber or red, and no words such as "normal", "healthy",
+    "good", "bad" or "risk" next to a value. The colour shows the latest rating, and the rating's date
+    is shown beside it. A rating older than 7 days is shown with its date and no fill (app choice,
+    no source).
+4.11 **Exposure hint rule.** After a completed session, the hint layer shades the muscle sub-areas in
+    the table below. The layer is hatched and uses a second hue, so it cannot be mistaken for a
+    soreness fill. Its label is "Estimated load from this session" (fr: "Charge estimée de cette
+    séance"). It carries no number and no level, is never stored, and never goes to the AI.
+    | Activity (`sport_type`) | Sub-areas | Source status |
+    |---|---|---|
+    | `run` | quadriceps, gastrocnemius, soleus | Hamner 2010 (simulation, running). Confirmed for these three groups |
+    | `cycle` | quadriceps | **Not verified.** No source read. The hint is off for cycling (Decision 8) until a source is read and approved |
+    | `football`, `gym`, `other` | none | No source. No hint |
+    The hint text says: "These muscles do most of the work in this activity. This is an estimate, not
+    a measure of how you feel." It never says fatigue, damage, overload or risk.
+4.12 **Day-after prompt.** Req 4.6 stays the reason for the prompt. The trigger is defined from
+    existing code so that no new threshold is invented:
+    - A day D qualifies when `classifyDayType` (`lib/nutrition/day-type.ts`) returns `long` or
+      `quality` for the sessions done on D, or any of them is `isHardSession`
+      (`lib/plan/replan-rules.ts`). `gym` sessions never qualify, as in both functions.
+    - The prompt shows once, on day D + 1 (athlete's local date), the first time the athlete opens
+      the dashboard or the body map. It asks "How do your legs feel today?" (regions named from the
+      exposure table of the session, or the body map if none) and links to the map.
+    - Dismiss: "Not now" hides it for the rest of D + 1. The dismissal is kept in the browser only
+      (`localStorage`, key with the date, no account data). A rating on D + 1 also ends the prompt.
+      There is no prompt on D + 2 or later and no reminder.
+    - This trigger is wider than Req 4.6 ("not after every hard session"), because the app has no
+      data that says a session was unaccustomed. The requester chose the wider rule (Decision 1).
+4.13 **Accessibility.** The region list (Req 4.5) is a real list of the 36 regions grouped by
+    body part, each row a button with the region name, the side, the latest rating and its date.
+    - Keyboard: Tab reaches each row, Enter or Space opens the rating sheet, Escape closes it.
+    - The SVG is `role="img"` with a text alternative pointing to the list. Regions in the SVG are
+      not separate tab stops, so keyboard users use the list only.
+    - The rating is a set of 11 buttons (0 to 10) in a `radiogroup`, each at least 44 × 44 px
+      (WCAG 2.2 target size, level AAA, SC 2.5.5; app choice to meet it). Region hit areas in the SVG
+      are at least 44 × 44 CSS px at a 360 px wide viewport, and where a drawn region is smaller the
+      hit area is enlarged without changing the drawing.
+    - Hint and soreness layers also differ by pattern, not by colour only (WCAG 1.4.1).
+    - The layout works at 360 px width without horizontal scroll, and with text enlarged to 200%.
+4.14 **Medical warning on this screen.** The first time the athlete opens the body map, a notice
+    says the app is not medical advice, and the athlete acknowledges it (same notice as Req 5.4,
+    shared so it is acknowledged once). The body map then shows the persistent line: "This app does
+    not diagnose. If pain persists or worsens, see a doctor or physiotherapist." The wording is
+    neutral: no verdict, no instruction to train or rest. Red-flag logic (Req 5.4, third bullet)
+    stays in Phase 4, so Phase 3 shows no escalation banner.
+4.15 **Consent and AI.** Saving a soreness rating needs an active `health_data` consent (Req 7.1).
+    Without it the map opens read-only and shows the consent prompt. Withdrawing `health_data`
+    deletes all `region_soreness` rows, like `athlete_metrics`. Soreness goes to the AI only with an
+    active `ai_share` consent, as region id and value 0–10: the latest rating per region from the
+    last 7 days (Decision 5), never notes, never timestamps (the entry has no time of day, only a date).
+    Ratings are written only through the server API with the service role (Decision 6), like 035.
+    The first-use medical acknowledgement is kept in the browser only (Decision 7).
+4.16 **Attribution.** The body map screen and the credits page show: "Body regions follow the
+    Orchard Sports Injury and Illness Classification System (OSIICS) and the IOC 2020 consensus."
+    (fr: "Les zones du corps suivent l'Orchard Sports Injury and Illness Classification System
+    (OSIICS) et le consensus du CIO de 2020."). Only region names are used. No OSIICS code, table or
+    paper text is copied (Req 10.2, 10.5). The silhouettes are drawn in-house.
+
 ### Req 5 — Pain and injuries
 5.1 Tapping a region offers "add pain or injury": region, side, onset date, type (pain, stiffness,
     swelling, other), when it appears (during, after, next morning, at rest), pain level 0–10, notes.
