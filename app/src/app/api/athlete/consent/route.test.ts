@@ -98,12 +98,14 @@ const seedPlans = () => {
     { id: 'p2', user_id: 'u2', recap: { maxHr: { bpm: 197, source: 'athlete_entered' } } },
   ]
 }
+const soreness = (user_id: string, region: string) => ({ id: `${user_id}-${region}`, user_id, local_date: '2026-12-01', region, value: 4 })
 const metric = (user_id: string, m: string) => ({ user_id, date: '2026-12-01', metric: m, value: 60 })
 
 beforeEach(() => {
   for (const k of Object.keys(db)) delete db[k]
   db.health_consents = []
   db.athlete_metrics = []
+  db.region_soreness = []
   authUser = { id: 'u1' }
   failOn = null
   insertRace = false
@@ -169,7 +171,7 @@ describe('POST /api/athlete/consent', () => {
     )
     const res = await POST(post({ kind: 'health_data', action: 'withdraw' }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 4 })
+    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 4, deletedSoreness: 0 })
     expect(db.athlete_metrics.map((r) => `${r.user_id}:${r.metric}`).sort()).toEqual(['u2:max_hr'])
     expect(db.health_consents).toHaveLength(1)
     expect(db.health_consents[0].withdrawn_at).toEqual(expect.any(String))
@@ -177,11 +179,38 @@ describe('POST /api/athlete/consent', () => {
     expect(adminOps.indexOf('delete:athlete_metrics')).toBeLessThan(adminOps.indexOf('update:health_consents'))
   })
 
+  it('withdraw health_data deletes every soreness rating of the caller and keeps other athletes', async () => {
+    db.health_consents.push({ id: 'c0', user_id: 'u1', kind: 'health_data', version: 'v', granted_at: 't', withdrawn_at: null })
+    db.region_soreness.push(soreness('u1', 'knee_left'), soreness('u1', 'head'), soreness('u2', 'knee_left'))
+    const res = await POST(post({ kind: 'health_data', action: 'withdraw' }))
+    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 0, deletedSoreness: 2 })
+    expect(db.region_soreness.map((r) => r.user_id)).toEqual(['u2'])
+    expect(adminOps.indexOf('delete:region_soreness')).toBeLessThan(adminOps.indexOf('update:health_consents'))
+  })
+
+  it('500 on a failed soreness delete keeps the consent active', async () => {
+    db.health_consents.push({ id: 'c0', user_id: 'u1', kind: 'health_data', version: 'v', granted_at: 't', withdrawn_at: null })
+    db.region_soreness.push(soreness('u1', 'head'))
+    failOn = { table: 'region_soreness', op: 'delete', code: '57014' }
+    const res = await POST(post({ kind: 'health_data', action: 'withdraw' }))
+    expect(res.status).toBe(500)
+    expect(db.health_consents[0].withdrawn_at).toBeNull()
+    expect(db.region_soreness).toHaveLength(1)
+  })
+
+  it('withdraw ai_share leaves the soreness ratings', async () => {
+    db.health_consents.push({ id: 'c0', user_id: 'u1', kind: 'ai_share', version: 'v', granted_at: 't', withdrawn_at: null })
+    db.region_soreness.push(soreness('u1', 'head'))
+    await POST(post({ kind: 'ai_share', action: 'withdraw' }))
+    expect(db.region_soreness).toHaveLength(1)
+    expect(adminOps).not.toContain('delete:region_soreness')
+  })
+
   it('withdraw ai_share only withdraws and leaves every metric', async () => {
     db.health_consents.push({ id: 'c0', user_id: 'u1', kind: 'ai_share', version: 'v', granted_at: 't', withdrawn_at: null })
     db.athlete_metrics.push(metric('u1', 'max_hr'))
     const res = await POST(post({ kind: 'ai_share', action: 'withdraw' }))
-    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 0 })
+    expect(await res.json()).toEqual({ withdrawn: true, deletedMetrics: 0, deletedSoreness: 0 })
     expect(db.athlete_metrics).toHaveLength(1)
     expect(adminOps).not.toContain('delete:athlete_metrics')
   })
@@ -190,7 +219,7 @@ describe('POST /api/athlete/consent', () => {
     db.athlete_metrics.push(metric('u1', 'resting_hr'))
     const res = await POST(post({ kind: 'health_data', action: 'withdraw' }))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ withdrawn: false, deletedMetrics: 1 })
+    expect(await res.json()).toEqual({ withdrawn: false, deletedMetrics: 1, deletedSoreness: 0 })
   })
 
   it('withdraw only touches the session user, never a user id from the body', async () => {

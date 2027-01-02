@@ -179,6 +179,7 @@ describe('GET /api/account/export', () => {
         'recipe_translation_jobs',
         'recipe_translations',
         'recipes',
+        'region_soreness',
         'strava_connections',
         'suggested_routes',
         'training_plans',

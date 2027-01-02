@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   AI_CONTEXT_KEYS,
   AI_METRIC_KEYS,
+  AI_SORENESS_KEYS,
+  SORENESS_WINDOW_DAYS,
   ageBand,
   buildAiHealthContext,
   hasAiShareConsent,
@@ -64,11 +66,26 @@ const metrics = [
   updated_at: '2026-02-01T10:00:00.000Z',
 }))
 
+// Extra fields a caller might pass by mistake (a full region_soreness row).
+const sorenessRows = [
+  { local_date: '2026-02-27', region: 'thigh_front_left', value: 4 },
+  { local_date: '2026-02-28', region: 'thigh_front_left', value: 6 },
+  { local_date: '2026-03-01', region: 'knee_right', value: 0 },
+].map((r) => ({
+  ...r,
+  id: 'b1a2c3d4-0000-4000-8000-000000000001',
+  user_id: USER_ID,
+  note: NOTES,
+  created_at: '2026-02-28T10:00:00.000Z',
+  updated_at: '2026-02-28T10:00:00.000Z',
+}))
+
 const consentRow = { ...ai, id: 'c1', user_id: USER_ID, granted_at: '2026-01-01T00:00:00.000Z' }
 
 const full = (over: Partial<AiContextInput> = {}): AiContextInput => ({
   profile,
   metrics,
+  soreness: sorenessRows,
   consents: [consentRow],
   asOf: '2026-03-01',
   ...over,
@@ -108,6 +125,8 @@ describe('allow-list (Req 7.3)', () => {
     expect(Object.keys(ctx).sort()).toEqual([...AI_CONTEXT_KEYS].sort())
     if (!ctx.shared) throw new Error('expected shared')
     for (const m of ctx.metrics) expect(Object.keys(m).sort()).toEqual([...AI_METRIC_KEYS].sort())
+    for (const r of ctx.soreness ?? [])
+      expect(Object.keys(r).sort()).toEqual([...AI_SORENESS_KEYS].sort())
   })
 
   it('never contains the date of birth, birth year, user id or email', () => {
@@ -252,9 +271,75 @@ describe('rounding, sources and omissions', () => {
   })
 
   it('handles a null profile', () => {
-    expect(buildAiHealthContext(full({ profile: null, metrics: [] }))).toEqual({
+    expect(buildAiHealthContext(full({ profile: null, metrics: [], soreness: [] }))).toEqual({
       shared: true,
       metrics: [],
     })
+  })
+})
+
+describe('soreness (Req 4.15)', () => {
+  const soreness = (rows: { local_date: string; region: string; value: number }[]) =>
+    buildAiHealthContext(full({ soreness: rows }))
+  const entries = (ctx: ReturnType<typeof buildAiHealthContext>) =>
+    ctx.shared ? (ctx.soreness ?? []) : []
+
+  it('shares the latest rating per region as { region, value } only', () => {
+    const ctx = buildAiHealthContext(full())
+    expect(entries(ctx)).toEqual([
+      { region: 'thigh_front_left', value: 6 },
+      { region: 'knee_right', value: 0 },
+    ])
+    expect(renderAiHealthContext(ctx)).toContain(
+      '- Soreness rated by the athlete (0-10): thigh_front_left 6, knee_right 0'
+    )
+  })
+
+  it('shares nothing without ai_share, also with a health_data consent', () => {
+    expect(buildAiHealthContext(full({ consents: [stored] }))).toEqual({ shared: false })
+    expect(buildAiHealthContext(full({ consents: [] }))).toEqual({ shared: false })
+    expect(JSON.stringify(buildAiHealthContext(full({ consents: [stored] })))).not.toContain(
+      'thigh_front'
+    )
+  })
+
+  it('uses a window of 7 days: day 7 is in, day 8 and future dates are out', () => {
+    expect(SORENESS_WINDOW_DAYS).toBe(7)
+    const ctx = soreness([
+      { local_date: '2026-02-22', region: 'head', value: 3 }, // 7 days before asOf
+      { local_date: '2026-02-21', region: 'neck', value: 3 }, // 8 days
+      { local_date: '2026-03-02', region: 'chest', value: 3 }, // tomorrow
+    ])
+    expect(entries(ctx)).toEqual([{ region: 'head', value: 3 }])
+  })
+
+  it('takes the latest rating even when an older one is higher, then drops it when stale', () => {
+    const ctx = soreness([
+      { local_date: '2026-02-25', region: 'abdomen', value: 9 },
+      { local_date: '2026-02-28', region: 'abdomen', value: 2 },
+    ])
+    expect(entries(ctx)).toEqual([{ region: 'abdomen', value: 2 }])
+  })
+
+  it('drops unknown regions and values that are not whole numbers 0 to 10', () => {
+    const ctx = soreness([
+      { local_date: '2026-03-01', region: 'thigh_left', value: 3 },
+      { local_date: '2026-03-01', region: 'head', value: 11 },
+      { local_date: '2026-03-01', region: 'neck', value: -1 },
+      { local_date: '2026-03-01', region: 'chest', value: 2.5 },
+      { local_date: '2026-03-01', region: 'abdomen', value: 10 },
+    ])
+    expect(entries(ctx)).toEqual([{ region: 'abdomen', value: 10 }])
+  })
+
+  it('leaves the key out when no rating qualifies and never outputs dates, ids or notes', () => {
+    const none = soreness([])
+    expect(none.shared && 'soreness' in none).toBe(false)
+    const out =
+      JSON.stringify(buildAiHealthContext(full())) +
+      renderAiHealthContext(buildAiHealthContext(full()))
+    expect(out).not.toContain(NOTES)
+    expect(out).not.toContain('b1a2c3d4')
+    expect(out).not.toContain('2026-02-28')
   })
 })

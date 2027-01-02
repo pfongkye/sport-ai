@@ -38,6 +38,13 @@ const metric = (user_id: string, date: string, m: string, value: number) => ({
   source: 'athlete_entered',
   confirmed_deviation: false,
 })
+const soreness = (user_id: string, local_date: string, region: string, value: number) => ({
+  id: `${user_id}-${local_date}-${region}`,
+  user_id,
+  local_date,
+  region,
+  value,
+})
 const mine = (table: string, uid = 'u1') => db[table].filter((r) => (r.user_id ?? r.id) === uid)
 
 beforeEach(() => {
@@ -70,13 +77,27 @@ beforeEach(() => {
       metric('u2', '2026-01-01', 'weight_kg', 60),
       metric('u2', '2026-01-01', 'max_hr', 180),
     ],
+    region_soreness: [
+      soreness('u1', '2026-01-01', 'knee_left', 3),
+      soreness('u1', '2026-01-02', 'knee_left', 5),
+      soreness('u1', '2026-01-02', 'head', 1),
+      soreness('u2', '2026-01-02', 'knee_left', 7),
+    ],
     planned_sessions: [
       { id: 's1', user_id: 'u1', description: `Easy. ${NOTE}` },
       { id: 's2', user_id: 'u2', description: `Easy. ${NOTE}` },
     ],
     training_plans: [
-      { id: 'p1', user_id: 'u1', recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } } },
-      { id: 'p2', user_id: 'u2', recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } } },
+      {
+        id: 'p1',
+        user_id: 'u1',
+        recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } },
+      },
+      {
+        id: 'p2',
+        user_id: 'u2',
+        recap: { schemaVersion: 2, maxHr: { bpm: CANARY_MAX_HR, source: 'athlete_entered' } },
+      },
     ],
     health_consents: [
       {
@@ -118,7 +139,7 @@ describe('DELETE /api/privacy/delete', () => {
     const res = await DELETE(del({ scope: 'metric', metric: 'weight_kg' }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
-      deleted: { metrics: 2, profileFields: 0 },
+      deleted: { metrics: 2, soreness: 0, profileFields: 0 },
       consentsKept: true,
     })
     expect(
@@ -142,7 +163,7 @@ describe('DELETE /api/privacy/delete', () => {
   it('answers 200 with zero when nothing matches', async () => {
     const res = await DELETE(del({ scope: 'metric', metric: 'body_fat_pct' }))
     expect(res.status).toBe(200)
-    expect((await res.json()).deleted).toEqual({ metrics: 0, profileFields: 0 })
+    expect((await res.json()).deleted).toEqual({ metrics: 0, soreness: 0, profileFields: 0 })
   })
 
   it.each(['gender', 'calc_constant', 'date_of_birth', 'height_cm', 'weight_kg'])(
@@ -150,7 +171,7 @@ describe('DELETE /api/privacy/delete', () => {
     async (field) => {
       const res = await DELETE(del({ scope: 'profile', field }))
       expect(await res.json()).toEqual({
-        deleted: { metrics: 0, profileFields: 1 },
+        deleted: { metrics: 0, soreness: 0, profileFields: 1 },
         consentsKept: true,
       })
       const p = db.profiles.find((r) => r.id === 'u1')!
@@ -164,7 +185,7 @@ describe('DELETE /api/privacy/delete', () => {
   it('all removes every metric row and every health field of the profile', async () => {
     const res = await DELETE(del({ scope: 'all' }))
     expect(await res.json()).toEqual({
-      deleted: { metrics: 4, profileFields: 5 },
+      deleted: { metrics: 4, soreness: 3, profileFields: 5 },
       consentsKept: true,
     })
     expect(mine('athlete_metrics')).toHaveLength(0)
@@ -177,9 +198,69 @@ describe('DELETE /api/privacy/delete', () => {
       weight_kg: null,
     })
     expect(mine('athlete_metrics', 'u2')).toHaveLength(2)
+    expect(mine('region_soreness')).toHaveLength(0)
+    expect(mine('region_soreness', 'u2')).toHaveLength(1)
     expect(db.profiles.find((r) => r.id === 'u2')).toMatchObject({
       gender: 'other',
       calc_constant: 'female',
+    })
+  })
+
+  describe('scope soreness', () => {
+    it('deletes every rating of the caller only', async () => {
+      const res = await DELETE(del({ scope: 'soreness' }))
+      expect(await res.json()).toEqual({
+        deleted: { metrics: 0, soreness: 3, profileFields: 0 },
+        consentsKept: true,
+      })
+      expect(mine('region_soreness')).toHaveLength(0)
+      expect(mine('region_soreness', 'u2')).toHaveLength(1)
+      expect(mine('athlete_metrics')).toHaveLength(4)
+    })
+
+    it('deletes one region on all days', async () => {
+      const res = await DELETE(del({ scope: 'soreness', region: 'knee_left' }))
+      expect((await res.json()).deleted.soreness).toBe(2)
+      expect(mine('region_soreness').map((r) => r.region)).toEqual(['head'])
+      expect(mine('region_soreness', 'u2')).toHaveLength(1)
+    })
+
+    it('deletes one region on one day', async () => {
+      const res = await DELETE(del({ scope: 'soreness', region: 'knee_left', date: '2026-01-02' }))
+      expect((await res.json()).deleted.soreness).toBe(1)
+      expect(
+        mine('region_soreness')
+          .map((r) => `${r.region}@${r.local_date}`)
+          .sort()
+      ).toEqual(['head@2026-01-02', 'knee_left@2026-01-01'])
+    })
+
+    it('400 on an unknown region, a bad date or another key', async () => {
+      const before = structuredClone(db)
+      for (const bad of [
+        { scope: 'soreness', region: 'knee' },
+        { scope: 'soreness', date: '2026-02-31' },
+        { scope: 'soreness', user_id: 'u2' },
+      ]) {
+        expect((await DELETE(del(bad))).status, JSON.stringify(bad)).toBe(400)
+      }
+      expect(db).toEqual(before)
+    })
+
+    it('500 when the table read fails and logs the code only', async () => {
+      failing = ['region_soreness']
+      const res = await DELETE(del({ scope: 'soreness' }))
+      expect(res.status).toBe(500)
+      expect(logged()).toContain('42501')
+      expect(logged()).not.toContain('secret')
+    })
+
+    it('logs counts, never regions, dates or values', async () => {
+      await DELETE(del({ scope: 'soreness', region: 'knee_left', date: '2026-01-02' }))
+      const out = logged()
+      expect(out).toContain('"soreness":1')
+      expect(out).not.toContain('knee_left')
+      expect(out).not.toContain('2026-01-02')
     })
   })
 
@@ -239,14 +320,23 @@ describe('DELETE /api/privacy/delete', () => {
   })
 
   describe('stored max HR in plan text and recaps', () => {
-    const planRows = (uid: string) => JSON.stringify([...mine('planned_sessions', uid), ...mine('training_plans', uid)].map((r) => [r.description, r.recap]))
+    const planRows = (uid: string) =>
+      JSON.stringify(
+        [...mine('planned_sessions', uid), ...mine('training_plans', uid)].map((r) => [
+          r.description,
+          r.recap,
+        ])
+      )
 
     it('deleting the max_hr metric scrubs the caller plan text and recap only', async () => {
       const res = await DELETE(del({ scope: 'metric', metric: 'max_hr' }))
       expect(res.status).toBe(200)
       expect(planRows('u1')).not.toContain(String(CANARY_MAX_HR))
       expect(mine('planned_sessions')[0].description).toBe('Easy.')
-      expect(mine('training_plans')[0].recap).toEqual({ schemaVersion: 2, maxHr: { bpm: null, source: 'athlete_entered' } })
+      expect(mine('training_plans')[0].recap).toEqual({
+        schemaVersion: 2,
+        maxHr: { bpm: null, source: 'athlete_entered' },
+      })
       expect(planRows('u2')).toContain(String(CANARY_MAX_HR))
     })
 

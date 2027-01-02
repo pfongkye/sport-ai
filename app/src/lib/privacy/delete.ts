@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import type { Database } from '@/types/database'
+import { REGION_IDS } from '@/lib/body/regions'
 import { scrubStoredMaxHr, type ScrubCounts } from '@/lib/plan/scrub-max-hr'
 
 /** Metrics stored in `athlete_metrics` (035). Same values as its CHECK constraint. */
@@ -44,6 +45,11 @@ export const deleteRequestSchema = z.discriminatedUnion('scope', [
     date: isoDate.optional(),
   }),
   z.strictObject({ scope: z.literal('profile'), field: z.enum(DELETABLE_PROFILE_FIELDS) }),
+  z.strictObject({
+    scope: z.literal('soreness'),
+    region: z.enum(REGION_IDS as [string, ...string[]]).optional(),
+    date: isoDate.optional(),
+  }),
   z.strictObject({ scope: z.literal('all') }),
 ])
 
@@ -52,6 +58,8 @@ export type DeleteRequest = z.infer<typeof deleteRequestSchema>
 export interface DeleteCounts {
   /** `athlete_metrics` rows removed. */
   metrics: number
+  /** `region_soreness` rows removed (037). */
+  soreness: number
   /** Profile fields set to null (0 when the profile row does not exist). */
   profileFields: number
 }
@@ -75,14 +83,14 @@ export type DeleteResult =
  *
  * A `max_hr` metric delete, and `all`, also run `scrubStoredMaxHr` (plan text and recap snapshots).
  *
- * Only the `metric` column is selected back from a delete, to count rows. No value is read.
+ * Only `metric` (metrics) or `id` (soreness) is selected back from a delete, to count rows. No value is read.
  */
 export async function applyDelete(
   supabase: SupabaseClient<Database>,
   userId: string,
   req: DeleteRequest
 ): Promise<DeleteResult> {
-  const counts: DeleteCounts = { metrics: 0, profileFields: 0 }
+  const counts: DeleteCounts = { metrics: 0, soreness: 0, profileFields: 0 }
   let scrubbed: ScrubCounts | undefined
 
   if (req.scope === 'metric' || req.scope === 'all') {
@@ -102,6 +110,17 @@ export async function applyDelete(
       if (!scrub.ok) return { ok: false, code: scrub.code }
       scrubbed = scrub.counts
     }
+  }
+
+  if (req.scope === 'soreness' || req.scope === 'all') {
+    let q = supabase.from('region_soreness').delete().eq('user_id', userId)
+    if (req.scope === 'soreness') {
+      if (req.region) q = q.eq('region', req.region)
+      if (req.date) q = q.eq('local_date', req.date)
+    }
+    const { data, error } = await q.select('id')
+    if (error) return { ok: false, code: error.code ?? null }
+    counts.soreness = data?.length ?? 0
   }
 
   if (req.scope === 'profile' || req.scope === 'all') {

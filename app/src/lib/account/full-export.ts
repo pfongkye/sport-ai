@@ -151,6 +151,14 @@ export const TABLE_SPECS: readonly TableSpec[] = [
     why: 'owner SELECT (035)',
   },
   {
+    name: 'region_soreness',
+    client: user,
+    filterColumn: 'user_id',
+    columns: ['local_date', 'region', 'value', 'created_at', 'updated_at'],
+    orderBy: ['local_date', 'region'],
+    why: 'owner SELECT (037)',
+  },
+  {
     name: 'strava_connections',
     client: user,
     filterColumn: 'user_id',
