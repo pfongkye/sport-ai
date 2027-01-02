@@ -168,16 +168,16 @@ A unit test fails if the table lists any muscle other than the three, or any `sp
 
 ### Day-after prompt
 
-`lib/body/day-after.ts` (pure): input is the list of sessions done on day D (`sport_type`,
+`dayAfterPromptDue` in `lib/body/exposure.ts` (pure, as built in #114): input is the list of sessions done on day D (`sport_type`,
 `session_type`, `target_duration_s`, `target_hr_zone`, `status`) and today's local date. Output is
-`{ show: boolean, regions: RegionId[] }`. `show` is true when today is D + 1 and
+`{ due: boolean, subAreas }`. `due` is true when today is D + 1 and
 `classifyDayType(sessions)` is `long` or `quality`, or any session is `isHardSession`. Both
 functions exist already, so the prompt reuses their thresholds (run 75 min, ride 120 min, football
 120 min, other 90 min, 150 min in a day, HR zone 4 or higher, and the `HARD_TYPE` words). No new
 number is added. "Done" means the activity was recorded (Strava or upload), matched to the
 planned session when one exists. Dismissal is `localStorage` only.
 
-### Data model: migration `037_region_soreness.sql` (described, not written)
+### Data model: migration `037_region_soreness.sql` (built in #114)
 
 `036` is taken by `036_strava_token_grants.sql` (checked with `ls supabase/migrations`).
 
@@ -185,14 +185,15 @@ Table `public.region_soreness`:
 
 | Column | Type | Rule |
 |---|---|---|
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` |
 | `user_id` | `uuid NOT NULL` | `REFERENCES auth.users(id) ON DELETE CASCADE` (Req 7.7) |
-| `date` | `date NOT NULL` | athlete's local day, chosen by the server from the request, not `now()` |
+| `local_date` | `date NOT NULL` | athlete's local day, chosen by the server from the request, not `now()` |
 | `region` | `text NOT NULL` | `CHECK (region IN (` the 36 ids `))` |
-| `score` | `smallint NOT NULL` | `CHECK (score BETWEEN 0 AND 10)` |
+| `value` | `smallint NOT NULL` | `CHECK (value BETWEEN 0 AND 10)` |
 | `created_at`, `updated_at` | `timestamptz NOT NULL DEFAULT now()` | `set_updated_at` trigger as in 035 |
 
-Primary key `(user_id, date, region)`. One value per region per day. Index
-`(user_id, date DESC)` for "latest per region" and for the last-7-days AI read. No `note` column.
+`UNIQUE (user_id, region, local_date)`: one value per region per day. Index
+`(user_id, local_date DESC)` for "latest per region" and for the last-7-days AI read. No `note` column.
 No side column. The CHECK list equals `REGION_IDS` in `lib/body/regions.ts`, held equal by a test, as
 `METRIC_BOUNDS` is for 035.
 
@@ -216,14 +217,14 @@ Where the existing code must change (listed so the implementation PR is not miss
 | File | Change |
 |---|---|
 | `lib/account/delete-account.ts` (step list near line 106) | add `{ table: 'region_soreness', column: 'user_id' }` |
-| `lib/account/full-export.ts` (table list near line 138) | add `region_soreness`, columns `date, region, score, created_at, updated_at`, order `date, region`, why "owner SELECT (037)" |
+| `lib/account/full-export.ts` (table list near line 138) | add `region_soreness`, columns `local_date, region, value, created_at, updated_at`, order `local_date, region`, why "owner SELECT (037)" |
 | `lib/account/migrations-cascade.test.ts` | add `region_soreness` to the expected list |
 | `lib/privacy/export.ts` | add `region_soreness` to `HealthExport`, with columns listed |
 | `lib/privacy/delete.ts` | add scope `{ scope: 'soreness', region?, date? }` and include soreness in `all` |
 | `lib/athlete/consent.ts` and `app/api/athlete/consent/route.ts` | withdrawing `health_data` also deletes all `region_soreness` rows (as it does for `athlete_metrics`) |
 | `lib/privacy/ai-context.ts` | add `soreness` to `AI_CONTEXT_KEYS` (see below) |
 
-Export scope: every row of the athlete, as `{ date, region, score, created_at, updated_at }`. Delete
+Export scope: every row of the athlete, as `{ local_date, region, value, created_at, updated_at }`. Delete
 scopes: one region on one day, one region on all days, everything (`all`). Account deletion: the
 cascade removes the rows and `delete-account.ts` lists the table explicitly as it does for
 `athlete_metrics`. Admin screens never select from it (tested, Design "Privacy design").
@@ -231,7 +232,7 @@ cascade removes the rows and `delete-account.ts` lists the table explicitly as i
 ### AI context
 
 Soreness goes to the AI only when `hasAiShareConsent` is true (the same check as today). The
-added key is `soreness: [{ region, score }]`, built key by key in `buildAiHealthContext`, for the
+added key is `soreness: [{ region, value }]`, built key by key in `buildAiHealthContext`, for the
 ratings of the last 7 days, latest rating per region. No date, no time, no note, no user id. The
 rendered line reads, for example, "Soreness rated by the athlete (0-10): thigh_front_left 6".
 `health_data` alone never allows it. `ai-context.test.ts` gets a case for "no consent, nothing" and
@@ -270,7 +271,7 @@ page. The text lives in the en and fr dictionaries.
 ### Phase 3 tests
 
 Vitest: region ids unique and equal to the SQL CHECK list; every label has en and fr; exposure
-table lists only the three muscles and valid `sport_type` values; `day-after.ts` cases (long run
+table lists only the three muscles and valid `sport_type` values; `dayAfterPromptDue` cases (long run
 yesterday, tempo, gym only, rest, two easy sessions totalling 150 min, today is D + 2); soreness
 route rejects 11, -1, 1.5, unknown region, missing consent (403), and ignores a `user_id` in the
 body; `ai-context` allow-list; export and delete include the table. Playwright: rate a region from
