@@ -127,7 +127,7 @@ A trademark check before release (Req 10.4) is still open: no register was searc
 |---|---|---|---|
 | OSIICS body-region and diagnosis lists | 3 and 4 | Yes, 31 Dec 2026 (web, secondary) | **Usable with acknowledgement.** The author's site says OSIICS is free to use provided it is appropriately acknowledged, and that four commercial injury management systems use it (johnorchard.com/about-osiics.html, quoted in search results; the page itself returned HTTP 403). The BMJ 2020 consensus article is "No commercial re-use": do not copy its text or tables; use the code list from the OSIICS release and cite it. To do before Phase 3: read the licence line of the current release (version 16, Orchard et al. 2025, J Sci Med Sport) and add the acknowledgement text to the app's credits. |
 | OSTRC overuse injury questions (OSTRC-O2, OSTRC-H2) | 4 | Yes, 31 Dec 2026 (web, secondary) | **Not usable word for word without permission.** The BMJ articles (Clarsen 2013; Clarsen 2020, Br J Sports Med 54(7):390) are "No commercial re-use" or CC BY-NC. No separate licence for the questionnaire was found. Plan: write our own questions on the same concepts (participation, training volume, performance, pain), cite the OSTRC as the basis, and do not present them as the OSTRC questionnaire. Using the exact questions needs written permission from the OSTRC (Oslo Sports Trauma Research Center) or the authors. |
-| Body-map artwork | 3 | No | Not used yet. Silhouettes are to be drawn in-house. BodyParts3D and Z-Anatomy are CC BY-SA, so derived assets would need the same licence. Check before Phase 3. |
+| Body-map artwork | 3 | No | Silhouettes are drawn in-house (decided; Req 4.16). No third-party artwork, trace or photo is used. BodyParts3D and Z-Anatomy are CC BY-SA, so derived assets would need the same licence. |
 
 ### Repository content (Req 10.2, 10.3)
 
@@ -147,3 +147,62 @@ A trademark check before release (Req 10.4) is still open: no register was searc
 | Fuller D et al. JMIR Mhealth Uhealth 2020;8(9):e18694 | Systematic review: no wearable brand measured energy expenditure accurately (authors' repository README). MAPE 9.9 to 57.4% quoted by a secondary page. Abstract not read. | https://mhealth.jmir.org/2020/9/e18694 | Justifies a wide band. The 30% width is an app choice. |
 
 Running activities with a distance do not use device calories (the net running cost comes first), so the open question affects rides, gym sessions and other sports.
+
+## Phase 3 body map (proposed 2027-01)
+
+Checked by web search snippets. Fetches of PMC, the klokeavskade.no PDFs and the IJSPT page returned
+HTTP 403, so no full text was read. Status: **confirmed** (title and citation seen, claim seen in a
+snippet or abstract), **secondary** (claim only on a non-primary page), **not verified** (could not be
+checked), **app choice** (no source claimed).
+
+| Claim or item | Source | Status | Use |
+|---|---|---|---|
+| IOC 2020 consensus exists and defines the recording method for injury and illness in sport | Bahr R et al. Br J Sports Med 2020;54(7):372-389, PMC7146946 | Confirmed (title and citation in several search results) | Cited for the region categories |
+| The IOC 2020 body-area list: head, neck, shoulder, upper arm, elbow, forearm, wrist, hand, chest, thoracic spine, abdomen, lumbosacral, hip/groin, thigh, knee, lower leg, ankle, foot | Same, Table of body areas | **Not verified.** The table was not readable (PMC and the klokeavskade.no PDF returned 403). The list is the requester's, plus abdomen. One athletics paper (IJSPT, search snippet) uses "Lumbosacral" as a body area, which is secondary and does not say which classification it follows | Region table in `design.md`. Read the paper before `regions.ts` ships |
+| OSIICS and SMDCS have revised 2020 consensus versions; the groin and ankle were hard to define as body parts | Bahr R et al. Br J Sports Med 2020;54(7):397 (klokeavskade.no listing) | Confirmed from a search snippet for the groin and ankle remark. Author list not confirmed | Note in `design.md` |
+| OSIICS is free to use if appropriately acknowledged | johnorchard.com/about-osiics.html | Secondary (search snippet). The page returned 403 | Acknowledgement line below |
+| OSIICS version 16 | Orchard et al. 2025, J Sci Med Sport; PMC13008443 | Not verified (403). Not needed: only region names are used | None |
+| OSIICS v13 and later align with the IOC 2020 body areas | Requester's statement | **Not verified** | Not relied on. The IOC list is cited on its own |
+| 0–10 numeric rating scale for pain intensity is one of the scales compared in the literature | Hjermstad MJ et al. J Pain Symptom Manage 2011;41(6):1073-93, DOI 10.1016/j.jpainsymman.2010.08.016, PMID 21621130 | Confirmed that the review exists (citation and title). Findings not read | Supports 0–10 as a familiar scale. It covers pain, not soreness |
+| Muscle soreness has been rated with pain scales (VAS, 0–10 style) and with a 7-point Likert scale | Title and abstract lines seen: PMID 10645112 (ordinal vs continuous soreness measure); PMID 17474037 (DOMS, unidimensional vs multidimensional instruments); PMID 17993794 (7-point Likert scale of lower limb muscle soreness) | Secondary (search snippets only). Authors and years not recorded | Shows that a 0–10 soreness rating is not unusual. No study found that validates 0–10 for soreness specifically |
+| Soreness scale 0–10 in this app, anchors "no soreness" and "worst soreness imaginable" | none | **App choice.** Already set in Req 4.3. Flag for the requester (open question 2) | Req 4.9 |
+| Quadriceps are the largest contributors to braking and support early in stance. Soleus and gastrocnemius are the largest contributors to propulsion and support in late stance | Hamner SR, Seth A, Delp SL. J Biomech 2010;43(14):2709-16, PMC2973845 | **Confirmed** from the abstract in a search snippet. Running simulation at set speeds | Exposure hint for `run` |
+| Quadriceps are loaded in cycling | Candidates seen: Raasch & Zajac, J Neurophysiol 1999;82(2):515-25 (pedaling muscle groups); Neptune et al., Gait Posture 2002 (PII S0966-6362(02)00068-1, muscle coordination of the leg). Titles only | **Not verified.** Neither abstract was read | Cycling hint off until read and approved |
+| Soreness follows unaccustomed or eccentric exercise, and usually peaks 24–72 h after | Clarkson & Hubal 2002; Cheung 2003 (see "Soreness and muscle load") | As stated above: the first is confirmed, the 24–72 h range is secondary. One snippet here ("Validation Study for a Model of Acute Muscle Pain", researchgate) says pain peaks 24–48 h | Day-after timing is D + 1 only. No claim about 72 h |
+| Prompt trigger: day type `long` or `quality`, or `isHardSession` | `lib/nutrition/day-type.ts`, `lib/plan/replan-rules.ts` | App choice. The thresholds inside (75, 120, 90, 150 min, zone 4) are app values. `day-type.ts` gives them no citation; its load mapping cites ACSM/AND/DC 2016 | Req 4.12. Decision 1 |
+| Stale rating shown unfilled after 7 days | none | **App choice, no source** | Req 4.10. Decision 4 |
+| AI context window of 7 days | none | **App choice, no source** | AI context. Decision 5 |
+| Target size 44 × 44 px for touch | WCAG 2.2 SC 2.5.5 Target Size (Enhanced), level AAA (W3C). The minimum level AA is 24 × 24 px (SC 2.5.8) | **Not verified in this work** (recalled, W3C page not opened) | Req 4.13. Check the W3C page before release |
+| No colour-only information | WCAG SC 1.4.1 Use of Color | **Not verified in this work** (recalled) | Req 4.13 |
+| GDPR Art. 9 health data, Art. 7(1) proof of consent | Regulation (EU) 2016/679 | Already relied on in the spec and in 035. Not re-read | Consent trigger, Req 7 |
+| Muscle names and region names | Common anatomical terms | No licence issue. Not a copy of any list | Labels |
+
+### Acknowledgement line for the UI (draft)
+
+- en: "Body regions follow the Orchard Sports Injury and Illness Classification System (OSIICS) and the IOC 2020 consensus."
+- fr: "Les zones du corps suivent l'Orchard Sports Injury and Illness Classification System (OSIICS) et le consensus du CIO de 2020."
+
+The wording is a draft. The author's licence line was read only as a search snippet. Confirm the
+exact acknowledgement the author asks for before release. No OSIICS code, code table or paper text
+is copied. Only region names are used.
+
+### Pages that returned HTTP 403 (Phase 3 work)
+
+- pmc.ncbi.nlm.nih.gov/articles/PMC7146946/ (IOC 2020)
+- pmc.ncbi.nlm.nih.gov/articles/PMC10646851/ (football extension of the IOC 2020 statement)
+- klokeavskade.no: `bahr_2020_international-olympic-committee-consensus-statement.pdf` and `bahr_2020_sport-medicine-diagnostic-coding-system.....pdf`
+- ijspt.scholasticahq.com: attachment 82556 (athletics injury paper)
+- Earlier, from the licence pass: johnorchard.com/about-osiics.html, PMC13008443 (OSIICS v16)
+
+### Open questions for the requester
+
+1. Day-after prompt: `long` only (closest to Req 4.6), or `long`, `quality` and `isHardSession` (wider, no new threshold)?
+2. Soreness scale: keep 0–10 as an app choice, or switch to the 7-point Likert scale of lower limb soreness (PMID 17993794, not read) for which a validation paper exists?
+3. Buttock: keep a `buttock_{left,right}` region, and is "hip/groin" the right IOC category? The category is not verified.
+4. Show a rating older than 7 days unfilled, or keep the colour for any age?
+5. AI context: send ratings from the last 7 days, or the latest rating per region of any age?
+6. Write path: service role through `/api/body/soreness` (like 035) or the athlete's own client with INSERT and UPDATE policies?
+7. Where to store the first-use medical acknowledgement: browser only, or an account record (needs a new column or table, and is health-adjacent)?
+8. Cycling hint: approve quadriceps as an app choice now, or keep it off until a biomechanics source is read?
+9. Free-text note: confirm "no note".
+10. Read the IOC 2020 body-area table (Bahr 2020) yourself, or give me access to a readable copy, before `regions.ts` ships.
