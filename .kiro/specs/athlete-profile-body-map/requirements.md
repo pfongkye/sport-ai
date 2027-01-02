@@ -118,9 +118,12 @@ data. Add a 2D body map where the athlete rates soreness per region and records 
     Clarkson & Hubal 2002). The UI prompts a rating the day after such sessions (long downhill, first
     long run after a break), not after every hard session.
 
-**Phase 3 details (proposed 2027-01, for the requester to review).** Every item below is a proposal
-until the requester answers "Decisions for the requester" in the PR. Source status is in
-`references.md` ("Phase 3 body map").
+**Phase 3 details (decided 2027-01).** The requester accepted the proposed default for every
+decision in PR #113 (list in `references.md`, "Decisions"). Source status is in `references.md`
+("Phase 3 body map").
+4.2 note: the region categories are the body areas of IOC 2020 Table 4 (Bahr et al. 2020, read in
+    the primary text). That table lists the OSIICS and SMDCS code letter for each area, so the IOC
+    areas and OSIICS body areas match. Only the area names are used, never the code letters.
 
 4.7 **Regions.** The map has 36 region ids in three groups. Ids are lower-case snake case and never
     change once released. The full table with the IOC 2020 category of each id is in `design.md`
@@ -153,7 +156,7 @@ until the requester answers "Decisions for the requester" in the PR. Source stat
     | Activity (`sport_type`) | Sub-areas | Source status |
     |---|---|---|
     | `run` | quadriceps, gastrocnemius, soleus | Hamner 2010 (simulation, running). Confirmed for these three groups |
-    | `cycle` | quadriceps | **Not verified.** App choice. No source was found. The hint stays off for cycling until the requester approves |
+    | `cycle` | quadriceps | **Not verified.** No source read. The hint is off for cycling (Decision 8) until a source is read and approved |
     | `football`, `gym`, `other` | none | No source. No hint |
     The hint text says: "These muscles do most of the work in this activity. This is an estimate, not
     a measure of how you feel." It never says fatigue, damage, overload or risk.
@@ -168,9 +171,8 @@ until the requester answers "Decisions for the requester" in the PR. Source stat
     - Dismiss: "Not now" hides it for the rest of D + 1. The dismissal is kept in the browser only
       (`localStorage`, key with the date, no account data). A rating on D + 1 also ends the prompt.
       There is no prompt on D + 2 or later and no reminder.
-    - This trigger is wider than Req 4.6 ("not after every hard session"). The app has no data
-      that says a session was unaccustomed. Decision 1 in the PR asks the requester to choose
-      between `long` only and the wider rule above.
+    - This trigger is wider than Req 4.6 ("not after every hard session"), because the app has no
+      data that says a session was unaccustomed. The requester chose the wider rule (Decision 1).
 4.13 **Accessibility.** The region list (Req 4.5) is a real list of the 36 regions grouped by
     body part, each row a button with the region name, the side, the latest rating and its date.
     - Keyboard: Tab reaches each row, Enter or Space opens the rating sheet, Escape closes it.
@@ -191,8 +193,10 @@ until the requester answers "Decisions for the requester" in the PR. Source stat
 4.15 **Consent and AI.** Saving a soreness rating needs an active `health_data` consent (Req 7.1).
     Without it the map opens read-only and shows the consent prompt. Withdrawing `health_data`
     deletes all `region_soreness` rows, like `athlete_metrics`. Soreness goes to the AI only with an
-    active `ai_share` consent, as region id and value 0–10 for ratings of the last 7 days (Decision 5
-    sets the window), never notes, never timestamps (the entry has no time of day, only a date).
+    active `ai_share` consent, as region id and value 0–10: the latest rating per region from the
+    last 7 days (Decision 5), never notes, never timestamps (the entry has no time of day, only a date).
+    Ratings are written only through the server API with the service role (Decision 6), like 035.
+    The first-use medical acknowledgement is kept in the browser only (Decision 7).
 4.16 **Attribution.** The body map screen and the credits page show: "Body regions follow the
     Orchard Sports Injury and Illness Classification System (OSIICS) and the IOC 2020 consensus."
     (fr: "Les zones du corps suivent l'Orchard Sports Injury and Illness Classification System

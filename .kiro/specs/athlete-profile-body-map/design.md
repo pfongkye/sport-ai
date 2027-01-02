@@ -111,40 +111,41 @@ Requirement text is Req 4.7 to 4.16. No code and no migration file are in this P
 ### Region list
 
 Ids are stable. `view` is where the region is drawn: `F` front, `B` back, `FB` both (the same id,
-drawn on both views). The IOC column is the body-area category the id maps to. **The IOC 2020 list
-was not read in this work** (every copy returned HTTP 403), so the category names are a working
-list written from memory and are marked "not verified" until someone reads Bahr et al. 2020,
-Table of body areas. Region names are used as labels only. Only the names are taken, never codes.
+drawn on both views). The IOC column is the body area of IOC 2020 Table 4 ("Recommended categories
+of body regions and areas for injuries", Bahr et al. Br J Sports Med 2020;54(7):372-389, read in the
+primary text on PMC7146946). The table also gives the OSIICS and SMDCS code letter of each area;
+the app uses the area names only, never the codes.
 
-| Id (left and right where noted) | Label (en) | View | IOC 2020 category (not verified) |
+| Id (left and right where noted) | Label (en) | View | IOC 2020 region / body area (confirmed) |
 |---|---|---|---|
-| `head` | Head | FB | head |
-| `neck` | Neck | FB | neck |
-| `chest` | Chest | F | chest |
-| `abdomen` | Abdomen | F | abdomen |
-| `thoracic_spine` | Upper and mid back | B | thoracic spine |
-| `lumbosacral` | Lower back | B | lumbosacral |
-| `shoulder_{left,right}` | Shoulder | FB | shoulder |
-| `upper_arm_{left,right}` | Upper arm | FB | upper arm |
-| `elbow_{left,right}` | Elbow | FB | elbow |
-| `forearm_{left,right}` | Forearm | FB | forearm |
-| `wrist_{left,right}` | Wrist | FB | wrist |
-| `hand_{left,right}` | Hand | FB | hand |
-| `buttock_{left,right}` | Buttock | B | **unknown.** Proposed: hip/groin. Decision 3 |
-| `hip_groin_{left,right}` | Hip and groin | F | hip/groin |
-| `thigh_front_{left,right}` | Front of thigh | F | thigh |
-| `thigh_back_{left,right}` | Back of thigh | B | thigh |
-| `knee_{left,right}` | Knee | FB | knee |
-| `lower_leg_front_{left,right}` | Shin | F | lower leg |
-| `lower_leg_back_{left,right}` | Calf | B | lower leg |
-| `ankle_{left,right}` | Ankle | FB | ankle |
-| `foot_{left,right}` | Foot | FB | foot |
+| `head` | Head | FB | Head and neck / Head |
+| `neck` | Neck | FB | Head and neck / Neck |
+| `shoulder_{left,right}` | Shoulder | FB | Upper limb / Shoulder |
+| `upper_arm_{left,right}` | Upper arm | FB | Upper limb / Upper arm |
+| `elbow_{left,right}` | Elbow | FB | Upper limb / Elbow |
+| `forearm_{left,right}` | Forearm | FB | Upper limb / Forearm |
+| `wrist_{left,right}` | Wrist | FB | Upper limb / Wrist |
+| `hand_{left,right}` | Hand | FB | Upper limb / Hand (includes fingers and thumb) |
+| `chest` | Chest | F | Trunk / Chest |
+| `abdomen` | Abdomen | F | Trunk / Abdomen |
+| `thoracic_spine` | Upper and mid back | B | Trunk / Thoracic spine |
+| `lumbosacral` | Lower back | B | Trunk / Lumbosacral |
+| `buttock_{left,right}` | Buttock | B | Trunk / Lumbosacral (Table 4 includes the buttocks in lumbosacral) |
+| `hip_groin_{left,right}` | Hip and groin | F | Lower limb / Hip/groin |
+| `thigh_front_{left,right}` | Front of thigh | F | Lower limb / Thigh (includes quadriceps) |
+| `thigh_back_{left,right}` | Back of thigh | B | Lower limb / Thigh (includes hamstrings) |
+| `knee_{left,right}` | Knee | FB | Lower limb / Knee |
+| `lower_leg_front_{left,right}` | Shin | F | Lower limb / Lower leg |
+| `lower_leg_back_{left,right}` | Calf | B | Lower limb / Lower leg (includes calf and Achilles tendon) |
+| `ankle_{left,right}` | Ankle | FB | Lower limb / Ankle |
+| `foot_{left,right}` | Foot | FB | Lower limb / Foot |
 
 Count: 6 midline + 15 two-sided ids × 2 = 36 ids. (15 = 11 single + 4 front or back split.)
 French labels are written with the consent text review and are listed in `lib/body/regions.ts`.
-The category column is the requester's list plus "abdomen". The IOC list can merge or split some
-of them (the OSIICS paper names the groin and ankle as hard to define). The ids do not depend on
-that: only the `ioc_area` field in `regions.ts` changes if the list differs.
+Every IOC body area has at least one id, except "Region unspecified" and "Multiple regions", which a
+map does not need. The buttock and the thigh and lower-leg splits are finer than the IOC areas: each
+id maps to exactly one IOC area (the `ioc_area` field in `regions.ts`), so ratings can be grouped
+by IOC area.
 
 Female and male silhouettes use the same ids and hit areas (Req 4.1). Only the drawn outline differs.
 
@@ -206,8 +207,8 @@ RLS, same pattern as 035: RLS on, one SELECT policy `auth.uid() = user_id`, one 
 `GRANT SELECT, DELETE TO authenticated` and `GRANT ALL TO service_role`. INSERT and UPDATE go
 through `/api/body/soreness` with the service role, which reads the user from
 `supabase.auth.getUser()`, checks the region id and bounds (Zod), and relies on the trigger for the
-consent check. Decision 6 asks whether the write should instead use the athlete's own client with
-an INSERT policy (the consent trigger holds either way). `REVOKE ALL` on the trigger function, the
+consent check. The requester chose this service-role path (Decision 6); the athlete's client has
+no INSERT or UPDATE policy. `REVOKE ALL` on the trigger function, the
 `IF NOT EXISTS` and `DROP ... IF EXISTS` idempotence, and `NOTIFY pgrst, 'reload schema'` follow 035.
 
 Where the existing code must change (listed so the implementation PR is not missed):
@@ -234,7 +235,7 @@ added key is `soreness: [{ region, score }]`, built key by key in `buildAiHealth
 ratings of the last 7 days, latest rating per region. No date, no time, no note, no user id. The
 rendered line reads, for example, "Soreness rated by the athlete (0-10): thigh_front_left 6".
 `health_data` alone never allows it. `ai-context.test.ts` gets a case for "no consent, nothing" and
-one for "extra columns never pass". The 7-day window is an app choice (Decision 5).
+one for "extra columns never pass". The 7-day window is an app choice, accepted by the requester (Decision 5).
 
 ### Free-text note: trade-off and default
 
@@ -258,8 +259,8 @@ its row, and is never sent to the AI (the allow-list cannot reach it).
 | Red-flag banner | Not in Phase 3. `lib/body/red-flags.ts` and its review by a sports-medicine professional stay in Phase 4. |
 
 The line is plain text with no icon of alarm and no colour from the soreness scale. The wording
-was fixed in Req 5.4 and is reused unchanged. Where to keep the acknowledgement (browser or
-account) is Decision 7.
+was fixed in Req 5.4 and is reused unchanged. The acknowledgement is kept in the browser only
+(`localStorage`, Decision 7); no account record.
 
 ### Attribution
 

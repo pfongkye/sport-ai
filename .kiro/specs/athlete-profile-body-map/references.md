@@ -150,19 +150,20 @@ Running activities with a distance do not use device calories (the net running c
 
 ## Phase 3 body map (proposed 2027-01)
 
-Checked by web search snippets. Fetches of PMC, the klokeavskade.no PDFs and the IJSPT page returned
-HTTP 403, so no full text was read. Status: **confirmed** (title and citation seen, claim seen in a
+First checked by web search snippets (PMC and johnorchard.com returned HTTP 403). After the
+requester allowed the sites (2027-01), IOC 2020 (PMC7146946) and johnorchard.com/about-osiics.html
+were read in full. Status: **confirmed** (title and citation seen, claim seen in a
 snippet or abstract), **secondary** (claim only on a non-primary page), **not verified** (could not be
 checked), **app choice** (no source claimed).
 
 | Claim or item | Source | Status | Use |
 |---|---|---|---|
 | IOC 2020 consensus exists and defines the recording method for injury and illness in sport | Bahr R et al. Br J Sports Med 2020;54(7):372-389, PMC7146946 | Confirmed (title and citation in several search results) | Cited for the region categories |
-| The IOC 2020 body-area list: head, neck, shoulder, upper arm, elbow, forearm, wrist, hand, chest, thoracic spine, abdomen, lumbosacral, hip/groin, thigh, knee, lower leg, ankle, foot | Same, Table of body areas | **Not verified.** The table was not readable (PMC and the klokeavskade.no PDF returned 403). The list is the requester's, plus abdomen. One athletics paper (IJSPT, search snippet) uses "Lumbosacral" as a body area, which is secondary and does not say which classification it follows | Region table in `design.md`. Read the paper before `regions.ts` ships |
+| IOC 2020 body areas: Head and neck (head, neck); Upper limb (shoulder, upper arm, elbow, forearm, wrist, hand); Trunk (chest, thoracic spine, lumbosacral, abdomen); Lower limb (hip/groin, thigh, knee, lower leg, ankle, foot); plus region unspecified and multiple regions. Lumbosacral includes the buttocks. Thigh includes quadriceps and hamstrings. Lower leg includes the calf and Achilles tendon | Bahr 2020, Table 4 | **Confirmed in the primary text** (PMC7146946, read 2027-01) | Region table in `design.md`, `ioc_area` in `regions.ts` |
 | OSIICS and SMDCS have revised 2020 consensus versions; the groin and ankle were hard to define as body parts | Bahr R et al. Br J Sports Med 2020;54(7):397 (klokeavskade.no listing) | Confirmed from a search snippet for the groin and ankle remark. Author list not confirmed | Note in `design.md` |
-| OSIICS is free to use if appropriately acknowledged | johnorchard.com/about-osiics.html | Secondary (search snippet). The page returned 403 | Acknowledgement line below |
-| OSIICS version 16 | Orchard et al. 2025, J Sci Med Sport; PMC13008443 | Not verified (403). Not needed: only region names are used | None |
-| OSIICS v13 and later align with the IOC 2020 body areas | Requester's statement | **Not verified** | Not relied on. The IOC list is cited on its own |
+| OSIICS is free to use, provided it is appropriately acknowledged. The author asks for an acknowledgement of OSIICS whenever it is used in a commercial project or a scientific paper | johnorchard.com/about-osiics.html | **Confirmed in the primary text** (read 2027-01). The IOC 2020 paper also calls OSICS and SMDCS open access, free of charge with acknowledgement | Acknowledgement line below |
+| OSIICS version 16 | Orchard et al. 2025, JSAMS Plus (released 1 Nov 2025 per the author's site); PMC13008443 | Text read; it adds breast codes in the chest region and Italian and Spanish translations. The article licence line was not in the PMC text (the journal uses CC BY or CC BY-NC-ND, DOAJ). Not needed: only area names are used, from IOC 2020 | None |
+| OSIICS v13 and later align with the IOC 2020 body areas | Bahr 2020, Table 4 (OSIICS column per area); OSIICS v16 text (aligned with the consensus categories) | **Confirmed** | Acknowledgement names both |
 | 0–10 numeric rating scale for pain intensity is one of the scales compared in the literature | Hjermstad MJ et al. J Pain Symptom Manage 2011;41(6):1073-93, DOI 10.1016/j.jpainsymman.2010.08.016, PMID 21621130 | Confirmed that the review exists (citation and title). Findings not read | Supports 0–10 as a familiar scale. It covers pain, not soreness |
 | Muscle soreness has been rated with pain scales (VAS, 0–10 style) and with a 7-point Likert scale | Title and abstract lines seen: PMID 10645112 (ordinal vs continuous soreness measure); PMID 17474037 (DOMS, unidimensional vs multidimensional instruments); PMID 17993794 (7-point Likert scale of lower limb muscle soreness) | Secondary (search snippets only). Authors and years not recorded | Shows that a 0–10 soreness rating is not unusual. No study found that validates 0–10 for soreness specifically |
 | Soreness scale 0–10 in this app, anchors "no soreness" and "worst soreness imaginable" | none | **App choice.** Already set in Req 4.3. Flag for the requester (open question 2) | Req 4.9 |
@@ -182,27 +183,25 @@ checked), **app choice** (no source claimed).
 - en: "Body regions follow the Orchard Sports Injury and Illness Classification System (OSIICS) and the IOC 2020 consensus."
 - fr: "Les zones du corps suivent l'Orchard Sports Injury and Illness Classification System (OSIICS) et le consensus du CIO de 2020."
 
-The wording is a draft. The author's licence line was read only as a search snippet. Confirm the
-exact acknowledgement the author asks for before release. No OSIICS code, code table or paper text
+The author asks for "an acknowledgement of OSIICS" in commercial projects and gives no fixed wording
+(about-osiics.html, read 2027-01). This line names OSIICS and meets that request. No OSIICS code, code table or paper text
 is copied. Only region names are used.
 
 ### Pages that returned HTTP 403 (Phase 3 work)
 
-- pmc.ncbi.nlm.nih.gov/articles/PMC7146946/ (IOC 2020)
-- pmc.ncbi.nlm.nih.gov/articles/PMC10646851/ (football extension of the IOC 2020 statement)
-- klokeavskade.no: `bahr_2020_international-olympic-committee-consensus-statement.pdf` and `bahr_2020_sport-medicine-diagnostic-coding-system.....pdf`
-- ijspt.scholasticahq.com: attachment 82556 (athletics injury paper)
-- Earlier, from the licence pass: johnorchard.com/about-osiics.html, PMC13008443 (OSIICS v16)
+Before the requester allowed the sites: PMC7146946, PMC10646851, PMC13008443, johnorchard.com,
+the klokeavskade.no PDFs and the IJSPT attachment. PMC7146946, PMC13008443 and johnorchard.com were
+read after that. PMC10646851, klokeavskade.no and IJSPT were not needed and not retried.
 
-### Open questions for the requester
+### Decisions (requester, 2027-01: "agree with defaults")
 
-1. Day-after prompt: `long` only (closest to Req 4.6), or `long`, `quality` and `isHardSession` (wider, no new threshold)?
-2. Soreness scale: keep 0–10 as an app choice, or switch to the 7-point Likert scale of lower limb soreness (PMID 17993794, not read) for which a validation paper exists?
-3. Buttock: keep a `buttock_{left,right}` region, and is "hip/groin" the right IOC category? The category is not verified.
-4. Show a rating older than 7 days unfilled, or keep the colour for any age?
-5. AI context: send ratings from the last 7 days, or the latest rating per region of any age?
-6. Write path: service role through `/api/body/soreness` (like 035) or the athlete's own client with INSERT and UPDATE policies?
-7. Where to store the first-use medical acknowledgement: browser only, or an account record (needs a new column or table, and is health-adjacent)?
-8. Cycling hint: approve quadriceps as an app choice now, or keep it off until a biomechanics source is read?
-9. Free-text note: confirm "no note".
-10. Read the IOC 2020 body-area table (Bahr 2020) yourself, or give me access to a readable copy, before `regions.ts` ships.
+1. Day-after prompt: `long`, `quality` or `isHardSession` (wider rule).
+2. Soreness scale: 0–10, app choice.
+3. Buttock: keep `buttock_{left,right}`. IOC area: lumbosacral (Table 4), not hip/groin as first proposed.
+4. A rating older than 7 days is shown with its date and no fill.
+5. AI context: the latest rating per region from the last 7 days, with `ai_share` only.
+6. Writes through `/api/body/soreness` with the service role, like 035.
+7. First-use medical acknowledgement in the browser only.
+8. Cycling hint off until a source is read and approved.
+9. No free-text note.
+10. IOC 2020 Table 4 read (see above); `regions.ts` can ship with the confirmed areas.
