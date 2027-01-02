@@ -19,6 +19,7 @@ import { GET } from './route'
 
 const CANARY_WEIGHT = 71.31
 const CANARY_DOB = '1987-06-05'
+const CANARY_SORENESS = 7
 
 const logged = () => JSON.stringify([...spies.flatMap((s) => s.mock.calls)])
 let spies: ReturnType<typeof vi.spyOn>[] = []
@@ -72,6 +73,35 @@ beforeEach(() => {
         updated_at: 'u',
       },
     ],
+    region_soreness: [
+      {
+        id: 'r1',
+        user_id: 'u1',
+        local_date: '2026-01-02',
+        region: 'knee_left',
+        value: CANARY_SORENESS,
+        created_at: 'c',
+        updated_at: 'u',
+      },
+      {
+        id: 'r0',
+        user_id: 'u1',
+        local_date: '2026-01-01',
+        region: 'head',
+        value: 0,
+        created_at: 'c',
+        updated_at: 'u',
+      },
+      {
+        id: 'r2',
+        user_id: 'u2',
+        local_date: '2026-01-02',
+        region: 'knee_left',
+        value: 9,
+        created_at: 'c',
+        updated_at: 'u',
+      },
+    ],
     health_consents: [
       {
         id: 'c1',
@@ -106,12 +136,20 @@ describe('GET /api/privacy/export', () => {
     expect((await GET()).status).toBe(401)
   })
 
-  it('returns exactly the three sections with only the caller rows', async () => {
+  it('returns exactly the four sections with only the caller rows', async () => {
     const res = await GET()
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(Object.keys(body).sort()).toEqual(
-      ['athlete_metrics', 'exported_at', 'health_consents', 'profile', 'schema', 'version'].sort()
+      [
+        'athlete_metrics',
+        'exported_at',
+        'health_consents',
+        'profile',
+        'region_soreness',
+        'schema',
+        'version',
+      ].sort()
     )
     expect(body.schema).toBe('sport-ai.health-export')
     expect(body.version).toBe(1)
@@ -127,6 +165,16 @@ describe('GET /api/privacy/export', () => {
     expect(body.athlete_metrics.map((r: { value: number }) => r.value).sort()).toEqual([
       190,
       CANARY_WEIGHT,
+    ])
+    expect(body.region_soreness).toEqual([
+      { local_date: '2026-01-01', region: 'head', value: 0, created_at: 'c', updated_at: 'u' },
+      {
+        local_date: '2026-01-02',
+        region: 'knee_left',
+        value: CANARY_SORENESS,
+        created_at: 'c',
+        updated_at: 'u',
+      },
     ])
     expect(body.health_consents).toEqual([
       { id: 'c1', kind: 'health_data', version: 'v1', granted_at: 'g', withdrawn_at: null },
@@ -149,7 +197,15 @@ describe('GET /api/privacy/export', () => {
     const body = await (await GET()).json()
     expect(body.profile).toBeNull()
     expect(body.athlete_metrics).toEqual([])
+    expect(body.region_soreness).toEqual([])
     expect(body.health_consents).toEqual([])
+  })
+
+  it('500 when the soreness read fails', async () => {
+    failing = ['region_soreness']
+    const res = await GET()
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('api.privacyExportFailed')
   })
 
   it('500 with an i18n key when a read fails, and logs no database message', async () => {

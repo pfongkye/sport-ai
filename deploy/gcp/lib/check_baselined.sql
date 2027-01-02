@@ -74,4 +74,8 @@ SELECT '036_strava_token_grants.sql',
    AND NOT has_column_privilege('anon', 'public.strava_connections', 'access_token_enc', 'SELECT')
    AND NOT has_column_privilege('anon', 'public.strava_connections', 'refresh_token_enc', 'SELECT')
    AND has_column_privilege('authenticated', 'public.strava_connections', 'athlete_id', 'SELECT'))
+UNION ALL
+SELECT '037_region_soreness.sql',
+  (to_regclass('public.region_soreness') IS NOT NULL
+   AND to_regprocedure('public.region_soreness_require_consent()') IS NOT NULL)
 ORDER BY 1;

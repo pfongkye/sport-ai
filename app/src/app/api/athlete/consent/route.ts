@@ -53,10 +53,10 @@ async function activeConsent(
  *
  * grant    200 `{ consent, created }`. Inserts a row with `HEALTH_CONSENT_VERSION`. When a consent of
  *          that kind is already active, that row is returned with `created: false`.
- * withdraw 200 `{ withdrawn, deletedMetrics }`. Sets `withdrawn_at` on the active row (`withdrawn:
- *          false` when none was active). For `health_data` it first deletes the athlete's resting HR,
- *          max HR and body fat rows, which were stored under that consent (GDPR Art. 7(3), 17(1)(b)).
- *          Weight rows stay. Both kinds then remove the stored max HR from old plan text and recaps
+ * withdraw 200 `{ withdrawn, deletedMetrics, deletedSoreness }`. Sets `withdrawn_at` on the active row (`withdrawn:
+ *          false` when none was active). For `health_data` it first deletes the athlete's metric rows
+ *          and every `region_soreness` row, which were stored under that consent (GDPR Art. 7(3),
+ *          17(1)(b)). Both kinds then remove the stored max HR from old plan text and recaps
  *          (`scrubStoredMaxHr`). Delete first, then withdraw: when the delete fails the consent stays
  *          active and the athlete can retry. Consent rows are never deleted.
  * 400 invalid body | 401 | 500. Logs carry ids and counts only (Req 7.6).
@@ -102,6 +102,7 @@ export async function POST(request: Request) {
   }
 
   let deletedMetrics = 0
+  let deletedSoreness = 0
   if (kind === 'health_data') {
     const { data, error } = await admin
       .from('athlete_metrics')
@@ -111,6 +112,10 @@ export async function POST(request: Request) {
       .select('metric')
     if (error) return dbError('metrics delete failed', error, user.id)
     deletedMetrics = data?.length ?? 0
+
+    const soreness = await admin.from('region_soreness').delete().eq('user_id', user.id).select('id')
+    if (soreness.error) return dbError('soreness delete failed', soreness.error, user.id)
+    deletedSoreness = soreness.data?.length ?? 0
   }
 
   // Either withdrawal ends the use of the stored max HR outside the athlete's own screen: remove it
@@ -128,6 +133,6 @@ export async function POST(request: Request) {
     .select('id')
   if (error) return dbError('consent withdraw failed', error, user.id)
   const withdrawn = (updated?.length ?? 0) > 0
-  console.warn('[athlete/consent] withdrawn', { userId: user.id, kind, withdrawn, deletedMetrics })
-  return NextResponse.json({ withdrawn, deletedMetrics })
+  console.warn('[athlete/consent] withdrawn', { userId: user.id, kind, withdrawn, deletedMetrics, deletedSoreness })
+  return NextResponse.json({ withdrawn, deletedMetrics, deletedSoreness })
 }

@@ -82,6 +82,7 @@ describe('supabase/migrations account deletion cascade (Req 5.1)', () => {
       'recipes',
       'ai_usage',
       'athlete_metrics',
+      'region_soreness',
       'strava_webhook_events',
     ]) {
       expect(result.checked).toContain(t)

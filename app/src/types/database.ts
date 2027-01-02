@@ -97,6 +97,31 @@ export type _Database = {
           updated_at?: string
         }
       }
+      // 037: written by the server with the service role; the athlete reads and deletes own rows.
+      region_soreness: {
+        Row: {
+          id: string
+          user_id: string
+          local_date: string
+          region: string
+          value: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          local_date: string
+          region: string
+          value: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          value?: number
+          updated_at?: string
+        }
+      }
       // 035: consent records, written by the server; the athlete reads own rows.
       health_consents: {
         Row: {
@@ -807,6 +832,17 @@ export interface AthleteMetricRow {
   value: number
   source: AthleteMetricSource
   confirmed_deviation: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** 037_region_soreness.sql. `region` is a `RegionId` from `lib/body/regions.ts`; `value` is 0 to 10. */
+export interface RegionSorenessRow {
+  id: string
+  user_id: string
+  local_date: string
+  region: string
+  value: number
   created_at: string
   updated_at: string
 }

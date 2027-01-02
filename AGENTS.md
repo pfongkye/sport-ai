@@ -15,7 +15,7 @@ re-learn them the hard way. Read this before touching Docker, Supabase, auth, or
 
 - `app/` — Next.js 16 (App Router, TypeScript, Tailwind 4). All application code.
 - `docker/` — Supabase self-hosted stack + the `app` service. Run compose from here.
-- `supabase/migrations/` — ordered SQL (`001`–`036`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
+- `supabase/migrations/` — ordered SQL (`001`–`037`). NOT auto-run on deploy. Apply with the manual GitHub workflow `migrate.yml` (or `deploy/gcp/migrate.sh`), which records files in `schema_migrations`; see `deploy/gcp/CI_DEPLOY.md` "Database migrations". New files must match `^[0-9]{3}_[a-z0-9_]+\.sql$`.
 - `.kiro/specs/sportai-coaching-app/` — requirements, design, tasks (source of truth for scope).
 
 Run everything with an explicit env file: `docker compose --env-file .env <cmd>` from `docker/`.
@@ -23,6 +23,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 ---
 
 ## Critical gotchas (in priority order)
+
+### 134. Body map soreness (037): applies MANUALLY before deploy, service-role writes, consent trigger, 36-id CHECK
+
+- Migration `037_region_soreness.sql` applies MANUALLY with the "Apply DB migrations" workflow (`migrate.yml`) BEFORE the deploy. Until then `/api/body/soreness` answers 500 `api.bodySorenessMigrationMissing` (`code: db_migration_missing`). It needs 035 (`health_consents`). Do not use `baseline_through` for it.
+- Same pattern as 035: the athlete has SELECT and DELETE (RLS `auth.uid() = user_id`), no INSERT or UPDATE. `POST` and `PUT /api/body/soreness` write with the service role and the session user id only, after Zod (region in the list, whole 0 to 10, date not after the athlete's today) and a consent pre-check (403 `api.bodySorenessConsentRequired`). The trigger `region_soreness_require_consent` rejects any insert or update without an active `health_data` consent, also for the service role.
+- The 36 ids in the `region` CHECK must equal `REGION_IDS` in `app/src/lib/body/regions.ts`. `region-soreness-migration.test.ts` ("region CHECK lists the same 36 ids as REGION_IDS in regions.ts") fails otherwise. Ids never change once released. The column is `local_date`, the value column is `value`, and there is no note column.
+- Withdrawing `health_data` deletes every `region_soreness` row (`/api/athlete/consent`, response field `deletedSoreness`). `DELETE /api/privacy/delete` has scope `soreness` and `all` removes the rows too. The health export and the full account export list the table with explicit columns. Account deletion cascades from `auth.users` and `USER_TABLES` lists the table.
+- The AI gets soreness only through `buildAiHealthContext` (latest rating per region, last 7 days, `ai_share`). `ai-context.ts` is not wired into a prompt yet.
+- Fakes for this route must apply `.select(cols)` (see #129).
 
 ### 133. Nutrition e2e stub tokens, AI privacy gate, population weight, device calories, stored max HR (#108–#111)
 

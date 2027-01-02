@@ -17,6 +17,13 @@
  * - Output is built key by key from `AI_CONTEXT_KEYS` and `AI_METRIC_KEYS`. Anything else in the
  *   input (ids, emails, notes, timestamps) cannot reach the output.
  *
+ * - Soreness (Phase 3, spec Req 4.15): `soreness` is `[{ region, value }]`, the latest rating per region
+ *   from the last `SORENESS_WINDOW_DAYS` (7) days, region id and value 0-10 only. A rating is in the
+ *   window when it is dated from `asOf` minus 7 days up to `asOf`, the same limit after which the
+ *   map shows a rating unfilled. No date, no time, no note, no id. The key is left out when no rating
+ *   qualifies. Region ids come from `lib/body/regions.ts`; an unknown id or a value that is not a
+ *   whole number 0 to 10 is dropped. The 7-day window is an app choice (Decision 5).
+ *
  * Extension point for injuries (Phase 4): add `injuries` to `AI_CONTEXT_KEYS` and to
  * `AiHealthContext`, add an `injuries` input, and build it in `buildAiHealthContext` from derived
  * categories only (body region, pain 0-10), never notes or timestamps.
@@ -30,6 +37,8 @@ import type {
   Profile,
 } from '@/types/database'
 import { ageYears } from '@/lib/athlete/formulas'
+import { REGION_IDS, isRegionId } from '@/lib/body/regions'
+import { diffDays, isIsoDate } from '@/lib/plan/dates'
 
 /** Keys of a shared context. A new field needs a change here. */
 export const AI_CONTEXT_KEYS = [
@@ -39,10 +48,17 @@ export const AI_CONTEXT_KEYS = [
   'heightCm',
   'weightKg',
   'metrics',
+  'soreness',
 ] as const
 
 /** Keys of one metric entry. */
 export const AI_METRIC_KEYS = ['metric', 'value', 'source'] as const
+
+/** Ratings older than this many days are not shared (app choice, Decision 5). */
+export const SORENESS_WINDOW_DAYS = 7
+
+/** Keys of one soreness entry. */
+export const AI_SORENESS_KEYS = ['region', 'value'] as const
 
 /** Metrics that can be shared. `weight_kg` is left out on purpose, see the file header. */
 const SHAREABLE_METRICS: readonly AthleteMetric[] = ['resting_hr', 'max_hr', 'body_fat_pct']
@@ -62,14 +78,28 @@ export interface AiContextMetric {
   source: AthleteMetricSource
 }
 
+export interface AiContextSoreness {
+  /** Used only to pick the latest rating per region and the 7-day window. Never output. */
+  local_date: string
+  region: string
+  value: number
+}
+
 export type AiContextConsent = Pick<HealthConsent, 'kind' | 'withdrawn_at'>
 
 export interface AiContextInput {
   profile: AiContextProfile | null | undefined
   metrics: readonly AiContextMetric[]
+  /** Ratings of the athlete. Only read when consent allows sharing. */
+  soreness?: readonly AiContextSoreness[]
   consents: readonly AiContextConsent[]
   /** `YYYY-MM-DD`. The caller owns the clock. */
   asOf: string
+}
+
+export interface AiContextSorenessEntry {
+  region: string
+  value: number
 }
 
 export interface AiContextMetricEntry {
@@ -87,6 +117,7 @@ export type AiHealthContext =
       heightCm?: number
       weightKg?: number
       metrics: AiContextMetricEntry[]
+      soreness?: AiContextSorenessEntry[]
     }
 
 const GENDERS: readonly AthleteGender[] = ['female', 'male', 'other', 'unspecified']
@@ -126,6 +157,7 @@ export function buildAiHealthContext(input: AiContextInput): AiHealthContext {
     heightCm: isPositive(profile.height_cm) ? Math.round(profile.height_cm) : undefined,
     weightKg: isPositive(profile.weight_kg) ? Math.round(profile.weight_kg) : undefined,
     metrics: latestMetrics(input.metrics),
+    soreness: recentSoreness(input.soreness ?? [], input.asOf),
   }
 
   const out: Record<string, unknown> = {}
@@ -156,6 +188,32 @@ function latestMetrics(rows: readonly AiContextMetric[]): AiContextMetricEntry[]
   return out
 }
 
+function recentSoreness(
+  rows: readonly AiContextSoreness[],
+  asOf: string
+): AiContextSorenessEntry[] | undefined {
+  if (!isIsoDate(asOf)) return undefined
+  const latest = new Map<string, AiContextSoreness>()
+  for (const r of rows) {
+    if (!isRegionId(r.region) || !Number.isInteger(r.value) || r.value < 0 || r.value > 10) continue
+    if (!isIsoDate(r.local_date)) continue
+    const age = diffDays(r.local_date, asOf)
+    if (age < 0 || age > SORENESS_WINDOW_DAYS) continue
+    const best = latest.get(r.region)
+    if (!best || r.local_date >= best.local_date) latest.set(r.region, r)
+  }
+  const out: AiContextSorenessEntry[] = []
+  for (const region of REGION_IDS) {
+    const r = latest.get(region)
+    if (!r) continue
+    const candidate: Record<(typeof AI_SORENESS_KEYS)[number], unknown> = { region, value: r.value }
+    const entry: Record<string, unknown> = {}
+    for (const key of AI_SORENESS_KEYS) entry[key] = candidate[key]
+    out.push(entry as unknown as AiContextSorenessEntry)
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export const AI_METRIC_SOURCE_LABEL: Record<AthleteMetricSource, string> = {
   athlete_entered: 'entered by the athlete',
   medical_test: 'medical test',
@@ -184,6 +242,11 @@ export function renderAiHealthContext(ctx: AiHealthContext): string {
   for (const m of ctx.metrics) {
     const { name, unit } = METRIC_LABEL[m.metric]
     lines.push(`- ${name}: ${m.value} ${unit} (${AI_METRIC_SOURCE_LABEL[m.source]})`)
+  }
+  if (ctx.soreness && ctx.soreness.length > 0) {
+    lines.push(
+      `- Soreness rated by the athlete (0-10): ${ctx.soreness.map((s) => `${s.region} ${s.value}`).join(', ')}`
+    )
   }
   lines.push(
     'Say which of these values drove a suggestion. Present numbers as suggestions, not orders. Never name a diagnosis.'

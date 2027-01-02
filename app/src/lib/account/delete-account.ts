@@ -105,6 +105,7 @@ export const USER_TABLES: ReadonlyArray<{ table: string; column: 'id' | 'user_id
   { table: 'ai_usage', column: 'user_id' },
   { table: 'health_consents', column: 'user_id' },
   { table: 'athlete_metrics', column: 'user_id' },
+  { table: 'region_soreness', column: 'user_id' },
 ]
 
 /** A step failed. `code` is safe to log and to return. */
