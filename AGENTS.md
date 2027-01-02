@@ -24,6 +24,15 @@ Run everything with an explicit env file: `docker compose --env-file .env <cmd>`
 
 ## Critical gotchas (in priority order)
 
+### 133. Nutrition e2e stub tokens, AI privacy gate, population weight, device calories, stored max HR (#108–#111)
+
+- e2e stub activities for `e2e-nutrition-*-ea-*` tokens honour `source=eq`, `started_at=gte` and `started_at=lt`. Symptom: no activity came back. Cause: the first version cut `lt.` with `slice(4)` but the prefix is 3 chars, so the first digit of the date was lost and every activity was dropped. Fix: `e.slice(prefix.length)`.
+- Stub tokens: `e2e-nutrition-` has no weight. `-weight-` sets 72 kg. `-estimate-` has no weight, 175 cm, age 35, male (`-estimate-any-`: gender null). `-ride-` adds a 3 h ride. `-ea-` supplies energy availability inputs: `-ea-fit-`, `-ea-strava-`, `-ea-low-`, `-ea-strava-history-` (six older Strava rides 20–70 days ago).
+- Privacy rule for AI nutrition tools (`lib/ai/tools/nutrition.ts`, `aiShareAllowed`, `fuelingForModel`, `intakeForModel`): weight, the population estimate and every gram or ml figure reach the model only with an active `ai_share` consent, because grams reveal the weight. A read error counts as no consent. A new tool that returns weight-derived numbers must go through the same gate.
+- Population weight estimate (`lib/athlete/population-weight.ts`): the French interface uses ESTEBAN 2015 by sex. Every other language uses NHANES 2021–2023 Table 10 by sex and 10-year age group. It feeds nutrition grams only, never hydration ml or energy availability. An entered weight always wins.
+- Device calories (`lib/athlete/device-calories.ts`): Strava calories are a range [device − resting, device]. FIT and Garmin are gross. The total-or-active check reads 90 days of Strava activities (`DEVICE_HISTORY_DAYS`) and never changes the value. pacompendium.com and PMC return HTTP 403 from the sandbox, so MET values have status `secondary`. Swimming and walking are stored as sport `other` and have no MET mapping.
+- Recap and plan text (#109): the stored max HR is never written into plan text or recap. bpm is computed at render time. `scrubStoredMaxHr` runs on delete and on consent withdrawal.
+
 ### 132. Auth callback `next` goes through `safeNextPath`
 
 - `app/src/lib/auth/safe-next.ts` (`safeNextPath`) checks the `next` parameter of the auth callback. Only same-origin paths that start with a single `/` pass. Anything else goes to `/dashboard`. The open redirect was fixed in #104.
