@@ -18,27 +18,27 @@
 - [x] Licence pass: code comments with citations, no pasted source text, neutral UI names (Req 10).
 
 ## Phase 2 — Nutrition targets
-- [ ] Targets from formulas wired into `lib/ai/data/nutrition.ts` and `day-type.ts` (Req 3).
-- [ ] Energy availability value with the 45 and 30 reference points and no pass/fail verdict, hidden when inputs are missing. Unit test: stand's example gives 39.6 (Req 3.4).
-- [ ] Hydration as typical ranges plus the sweat-rate method, never above sweat rate (Req 3.5).
+- [x] Targets from formulas wired into `lib/ai/data/nutrition.ts` and `day-type.ts` (Req 3). (#108: ranges from ACSM/AND/DC 2016 Table 2; population weight estimate when no weight.)
+- [x] Energy availability value with the 45 and 30 reference points and no pass/fail verdict, hidden when inputs are missing. Unit test: stand's example gives 39.6 (Req 3.4). (#106 service, #108 card on the nutrition page, #111 Strava range and position indicator.)
+- [x] Hydration as typical ranges plus the sweat-rate method, never above sweat rate (Req 3.5). (#108)
 - [x] Check for a newer ACSM/AND/DC position, since the 2016 stand runs to 2019 (Req 9.5).
   Checked 31 Dec 2026: no newer version is published. An update to the 2016 stand was approved in
   2026 and authors were being recruited (ACSM Science Spotlight, May/June 2026:
   https://acsm.org/science-spotlight-may-2026/ ; Dietitians of Canada call for a lead author,
   12 May 2026: https://www.dietitians.ca/News/2026).
   - [ ] Re-check when the update is published, and update the ranges and `references.md` then.
-- [ ] Nutrition UI shows ranges with formula tooltips.
+- [x] Nutrition UI shows ranges with formula tooltips. (#108, the "Formula and source" disclosure.)
 
 ## Phase 3 — 2D body map and soreness
 > Licences checked 31 Dec 2026 (references.md "Licences of lists and artwork"): OSIICS usable with acknowledgement; OSTRC questions only in our own words unless permission is obtained.
-- [ ] Migration `036_region_soreness.sql` (Req 4).
+- [ ] Migration `037_region_soreness.sql` (Req 4).
 - [ ] `lib/body/regions.ts`, `exposure.ts` with tests.
 - [ ] SVG front/back, female/male, `RegionSheet`, accessible `RegionList`.
 - [ ] Exposure hint layer, visually distinct from soreness.
 - [ ] Day-after prompt for hard or long sessions (Req 4.6).
 
 ## Phase 4 — Injuries, medical warning, planning
-- [ ] Migration `037_injuries.sql` (Req 5).
+- [ ] Migration `038_injuries.sql` (Req 5).
 - [ ] Injury form, status, pain log and trend.
 - [ ] Medical warning: first-use modal, persistent line, `red-flags.ts` banner, coach sentence in code (Req 5.4).
 - [ ] Sports-medicine review of red-flag wording. Do not ship before this.
